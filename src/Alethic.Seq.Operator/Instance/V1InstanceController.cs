@@ -38,6 +38,9 @@ namespace Alethic.Seq.Operator.Instance
     [EntityRbac(typeof(V1Service), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(V1ServiceAccount), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(V1StatefulSet), Verbs = RbacVerb.All)]
+    // The data volume's claim is created by the StatefulSet, never by the operator; it is read so that the login
+    // Secret can name it as an owner, and live as long as the data that Secret's password unlocks.
+    [EntityRbac(typeof(V1PersistentVolumeClaim), Verbs = RbacVerb.Get | RbacVerb.List | RbacVerb.Watch)]
     [EntityRbac(typeof(V1ApiKey), Verbs = RbacVerb.All)]
     public partial class V1InstanceController :
         V1Controller<V1Instance, V1InstanceSpec, V1InstanceStatus, InstanceConf, InstanceInfo>,
@@ -203,59 +206,77 @@ namespace Alethic.Seq.Operator.Instance
         /// <exception cref="RetryException"></exception>
         async Task<V1Secret?> ReconcileDeploymentLoginSecretAsync(V1Instance instance, InstanceDeploymentSpec? deployment, CancellationToken cancellationToken)
         {
-            var operatorLoginSecret = await GetRelatedObject<V1Secret>(instance, "operator-login", cancellationToken);
-
             // no deployment, we have an existing admin secret owned by us, delete
-            if (deployment is null && operatorLoginSecret is not null && operatorLoginSecret.IsOwnedByEntity(instance))
+            if (deployment is null)
             {
-                await Kube.DeleteAsync(operatorLoginSecret, cancellationToken);
-                operatorLoginSecret = null;
+                var existing = await GetRelatedObject<V1Secret>(instance, "operator-login", cancellationToken);
+                if (existing is not null && existing.IsOwnedByEntity(instance))
+                    await Kube.DeleteAsync(existing, cancellationToken);
+
+                return null;
             }
 
-            // we have deployment
-            if (deployment is not null)
+            var operatorLoginSecretName = deployment.LoginSecretRef?.Name ?? instance.Name() + "-operator-login";
+            var operatorLoginSecretNamespace = deployment.LoginSecretRef?.NamespaceProperty ?? instance.Namespace();
+            if (operatorLoginSecretNamespace != instance.Namespace())
+                throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not deploy: LoginSecret must be in same namespace as Instance.");
+
+            // the claim holding Seq's data, which the StatefulSet creates some time after it is itself created; the
+            // Secret is owned by it once it exists, so that the password lives as long as the data it unlocks
+            var dataVolumeClaim = await Kube.GetAsync<V1PersistentVolumeClaim>(LoginSecretOwnership.DataVolumeClaimName(instance), instance.Namespace(), cancellationToken);
+
+            // looked up by name, so a Secret the user supplied is found and used as it is
+            var operatorLoginSecret = await Kube.GetAsync<V1Secret>(operatorLoginSecretName, operatorLoginSecretNamespace, cancellationToken);
+
+            // login Secrets the operator created for this Instance, or one of the same name before it, under another
+            // name: the Secret's name has been changed since, and theirs may be the credentials the data volume holds
+            var previousLoginSecrets = (await Kube.ListAsync<V1Secret>(instance.Namespace(), $"seq.k8s.datalust.co/instance={instance.Name()},seq.k8s.datalust.co/resource=operator-login", cancellationToken: cancellationToken))
+                .Where(i => i.Name() != operatorLoginSecretName && (i.IsOwnedByEntity(instance) || LoginSecretOwnership.IsAdoptable(i, instance)))
+                .ToList();
+
+            // no secret, but we need one
+            if (operatorLoginSecret is null)
             {
-                var operatorLoginSecretName = deployment.LoginSecretRef?.Name ?? instance.Name() + "-operator-login";
-                var operatorLoginSecretNamespace = deployment.LoginSecretRef?.NamespaceProperty ?? instance.Namespace();
-                if (operatorLoginSecretNamespace != instance.Namespace())
-                    throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not deploy: LoginSecret must be in same namespace as Instance.");
+                var secret = new V1Secret() { Metadata = new V1ObjectMeta() { NamespaceProperty = operatorLoginSecretNamespace, Name = operatorLoginSecretName } }.WithOwnerReference(instance);
 
-                // we have an existing secret, owned by us
-                if (operatorLoginSecret is not null && operatorLoginSecret.IsOwnedByEntity(instance))
+                // keep the credentials Seq was set up with, rather than generating ones it would not accept
+                if (previousLoginSecrets.FirstOrDefault(i => i.Data?.ContainsKey("password") == true) is { } previous)
                 {
-                    // existing secret does not match our specification
-                    if (operatorLoginSecret.Name() != operatorLoginSecretName || operatorLoginSecret.Namespace() != operatorLoginSecretNamespace)
-                    {
-                        await Kube.DeleteAsync(operatorLoginSecret, cancellationToken);
-                        operatorLoginSecret = null;
-                    }
+                    Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} deployment required Secret {OperatorLoginSecretName} which does not exist: creating with the credentials from Secret {PreviousLoginSecretName}.", EntityTypeName, instance.Namespace(), instance.Name(), operatorLoginSecretName, previous.Name());
+                    secret.Data = new Dictionary<string, byte[]>(previous.Data);
                 }
-
-                // no secret remaining, but we need one
-                if (operatorLoginSecret is null)
+                else
                 {
                     Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} deployment required Secret {OperatorLoginSecretName} which does not exist: creating.", EntityTypeName, instance.Namespace(), instance.Name(), operatorLoginSecretName);
-                    operatorLoginSecret = await Kube.CreateAsync(
-                        ApplyDeploymentResource(
-                            instance,
-                            deployment,
-                            "operator-login",
-                            ApplyDeploymentLoginSecret(
-                                instance,
-                                deployment,
-                                new V1Secret() { Metadata = new V1ObjectMeta() { NamespaceProperty = operatorLoginSecretNamespace, Name = operatorLoginSecretName } }.WithOwnerReference(instance))),
-                        cancellationToken);
                 }
 
-                // we have a secret at this point, and it is owned by us, we can ensure the login information is set to defaults
-                if (operatorLoginSecret.IsOwnedByEntity(instance))
-                {
-                    ApplyDeploymentLoginSecret(instance, deployment, operatorLoginSecret);
-                    ApplyDeploymentResource(instance, deployment, "operator-login", operatorLoginSecret);
-
-                    operatorLoginSecret = await Kube.UpdateAsync(operatorLoginSecret, cancellationToken);
-                }
+                ApplyDeploymentLoginSecret(instance, deployment, secret);
+                ApplyDeploymentResource(instance, deployment, "operator-login", secret);
+                LoginSecretOwnership.ApplyOwners(secret, instance, dataVolumeClaim);
+                operatorLoginSecret = await Kube.CreateAsync(secret, cancellationToken);
             }
+            else if (LoginSecretOwnership.IsAdoptable(operatorLoginSecret, instance))
+            {
+                // an earlier Instance of the same name created this Secret, and the data volume it left behind was
+                // set up with these passwords: take the Secret over rather than replacing them
+                Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} deployment found Secret {OperatorLoginSecretName} left by an earlier Instance of the same name: adopting it and its credentials.", EntityTypeName, instance.Namespace(), instance.Name(), operatorLoginSecretName);
+                LoginSecretOwnership.ApplyOwners(operatorLoginSecret, instance, dataVolumeClaim);
+            }
+
+            // we have a secret at this point, and it is owned by us, we can ensure the login information is set to defaults
+            if (operatorLoginSecret.IsOwnedByEntity(instance))
+            {
+                ApplyDeploymentLoginSecret(instance, deployment, operatorLoginSecret);
+                ApplyDeploymentResource(instance, deployment, "operator-login", operatorLoginSecret);
+                LoginSecretOwnership.ApplyOwners(operatorLoginSecret, instance, dataVolumeClaim);
+
+                operatorLoginSecret = await Kube.UpdateAsync(operatorLoginSecret, cancellationToken);
+            }
+
+            // only once the current Secret holds the credentials, remove the ones it replaced
+            foreach (var previous in previousLoginSecrets)
+                if (previous.IsOwnedByEntity(instance))
+                    await Kube.DeleteAsync(previous, cancellationToken);
 
             return operatorLoginSecret;
         }
@@ -459,7 +480,7 @@ namespace Alethic.Seq.Operator.Instance
                 if (service is null)
                     throw new InvalidOperationException("Service missing.");
 
-                var statefulSetName = instance.Name() + "-server";
+                var statefulSetName = LoginSecretOwnership.StatefulSetName(instance);
                 var statefulSetNamespace = instance.Namespace();
                 if (statefulSetNamespace != instance.Namespace())
                     throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not deploy: StatefulSet must be in same namespace as Instance.");
@@ -529,12 +550,12 @@ namespace Alethic.Seq.Operator.Instance
             statefulSet.Spec.UpdateStrategy.RollingUpdate.MaxUnavailable = 1;
 
             statefulSet.Spec.VolumeClaimTemplates ??= new List<V1PersistentVolumeClaim>();
-            var vct = statefulSet.Spec.VolumeClaimTemplates.FirstOrDefault(i => i.Name() == "seq-data");
+            var vct = statefulSet.Spec.VolumeClaimTemplates.FirstOrDefault(i => i.Name() == LoginSecretOwnership.DataVolumeClaimTemplateName);
             if (vct is null)
                 statefulSet.Spec.VolumeClaimTemplates.Add(vct = new V1PersistentVolumeClaim());
 
             vct.EnsureMetadata();
-            vct.Metadata.Name = "seq-data";
+            vct.Metadata.Name = LoginSecretOwnership.DataVolumeClaimTemplateName;
             vct.Spec ??= new V1PersistentVolumeClaimSpec();
             vct.Spec.AccessModes ??= new List<string>();
             vct.Spec.AccessModes.Clear();
@@ -607,7 +628,7 @@ namespace Alethic.Seq.Operator.Instance
 
             container.VolumeMounts ??= new List<V1VolumeMount>(0);
             container.VolumeMounts.Clear();
-            container.VolumeMounts.Add(new V1VolumeMount() { MountPath = "/data", Name = "seq-data" });
+            container.VolumeMounts.Add(new V1VolumeMount() { MountPath = "/data", Name = LoginSecretOwnership.DataVolumeClaimTemplateName });
 
             // A probe given on the deployment replaces ours outright rather than merging into it. Merging would let a
             // caller set one field and silently inherit the rest of ours, so the probe they read back would be neither

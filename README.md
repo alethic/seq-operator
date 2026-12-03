@@ -84,6 +84,15 @@ The operator then:
 
 The admin login is in the `seq-operator-login` Secret.
 
+Seq's data volume, the PersistentVolumeClaim `seq-data-seq-server-0`, is kept when the Instance is deleted, and so
+is the login Secret: once the claim exists it owns the Secret too, so the password lasts as long as the data it
+unlocks. Recreate an Instance with the same name, after a `helm uninstall` and reinstall for example, and it picks
+up the volume and the Secret where the last one left them. To start again with an empty Seq, delete the claim as
+well as the Instance; the Secret goes with them.
+
+If the Secret is lost while the volume is kept, the passwords generated in its place can't sign in, and the Instance
+reports that the volume was set up with a different admin password. Restore the Secret, or delete the claim.
+
 The `deployment` section adjusts the deployment. It accepts the usual pod settings: `image`, `resources`,
 `env`, `affinity`, `nodeSelector`, `tolerations`, `topologySpreadConstraints`, `imagePullSecrets`, the three
 probe types, `annotations` and `labels`. It also takes `persistence` and `service`:
