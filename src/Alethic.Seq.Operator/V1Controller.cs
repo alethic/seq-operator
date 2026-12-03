@@ -130,6 +130,17 @@ namespace Alethic.Seq.Operator
         }
 
         /// <summary>
+        /// The outcome of signing in with a login Secret.
+        /// </summary>
+        /// <param name="Connection">The signed in connection, if signing in succeeded.</param>
+        /// <param name="CredentialsRejected">Seq refused every password the Secret holds as invalid, as opposed to
+        /// signing in failing for some other reason, such as Seq being unreachable or the Secret incomplete.</param>
+        readonly record struct LoginResult(SeqConnection? Connection, bool CredentialsRejected);
+
+        static bool IsInvalidCredentials(SeqApiException e) =>
+            e.StatusCode == HttpStatusCode.BadRequest && e.Message.Contains("Invalid", StringComparison.InvariantCultureIgnoreCase);
+
+        /// <summary>
         /// Creates a new instance connection for the Login authentication method.
         /// </summary>
         /// <param name="instance"></param>
@@ -141,29 +152,43 @@ namespace Alethic.Seq.Operator
         /// <exception cref="RetryException"></exception>
         async Task<SeqConnection?> CreateSeqLoginConnectionAsync(V1Instance instance, string endpoint, V1SecretReference secretRef, CancellationToken cancellationToken)
         {
+            return (await LoginAsync(instance, endpoint, secretRef, cancellationToken)).Connection;
+        }
+
+        /// <summary>
+        /// Signs in to Seq with the login Secret, falling back to its <c>firstRun</c> password and replacing it with
+        /// <c>password</c> if that is what Seq accepts.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="endpoint"></param>
+        /// <param name="secretRef"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task<LoginResult> LoginAsync(V1Instance instance, string endpoint, V1SecretReference secretRef, CancellationToken cancellationToken)
+        {
             if (string.IsNullOrWhiteSpace(secretRef.Name))
             {
                 Logger.LogError("Instance {EntityNamespace}/{EntityName} has no login secret name.", instance.Namespace(), instance.Name());
-                return null;
+                return default;
             }
 
             var secret = await Lookup.ResolveSecretRefAsync(secretRef, instance.Namespace(), cancellationToken);
             if (secret == null)
             {
                 Logger.LogError("Instance {EntityNamespace}/{EntityName} has missing login secret.", instance.Namespace(), instance.Name());
-                return null;
+                return default;
             }
 
             if (secret.Data.TryGetValue("username", out var usernameBuf) == false)
             {
                 Logger.LogError("Instance {EntityNamespace}/{EntityName} has missing login username value on secret.", instance.Namespace(), instance.Name());
-                return null;
+                return default;
             }
 
             if (secret.Data.TryGetValue("password", out var passwordBuf) == false)
             {
                 Logger.LogError("Instance {EntityNamespace}/{EntityName} has missing login password value on secret.", instance.Namespace(), instance.Name());
-                return null;
+                return default;
             }
 
             // create connection
@@ -183,10 +208,10 @@ namespace Alethic.Seq.Operator
                 if (await TestConnectionAsync(connection, cancellationToken) == false)
                 {
                     Logger.LogError("Instance {InstanceNamespace}/{InstanceName} was unable to authenticate with password.", instance.Namespace(), instance.Name());
-                    return null;
+                    return default;
                 }
             }
-            catch (SeqApiException e) when (e.StatusCode == HttpStatusCode.BadRequest && e.Message.Contains("Invalid", StringComparison.InvariantCultureIgnoreCase))
+            catch (SeqApiException e) when (IsInvalidCredentials(e))
             {
                 // if we cannot authenticate with the primary password, we might have 'firstRun' password available
                 // if we authenticate with the firstRun password, we should be sure to change the password to the normal one as soon as we succeed
@@ -194,7 +219,7 @@ namespace Alethic.Seq.Operator
                 if (secret.Data.TryGetValue("firstRun", out var firstRunBuf) == false)
                 {
                     Logger.LogError(e, "Instance {InstanceNamespace}/{InstanceName} has was unable to authenticate with password, and firstRun was not present.", instance.Namespace(), instance.Name());
-                    return null;
+                    return new LoginResult(null, true);
                 }
 
                 try
@@ -211,7 +236,7 @@ namespace Alethic.Seq.Operator
                     if (await TestConnectionAsync(connection, cancellationToken) == false)
                     {
                         Logger.LogError("Instance {InstanceNamespace}/{InstanceName} was unable to authenticate with firstRun password.", instance.Namespace(), instance.Name());
-                        return null;
+                        return default;
                     }
 
                     try
@@ -224,17 +249,17 @@ namespace Alethic.Seq.Operator
                     catch (SeqApiException e2)
                     {
                         Logger.LogError(e2, "Instance {InstanceNamespace}/{InstanceName} was unable to update password after authenticating with firstRun password.", instance.Namespace(), instance.Name());
-                        return null;
+                        return default;
                     }
                 }
                 catch (SeqApiException e2)
                 {
                     Logger.LogError(e2, "Instance {InstanceNamespace}/{InstanceName} was unable to authenticate with firstRun password.", instance.Namespace(), instance.Name());
-                    return null;
+                    return new LoginResult(null, IsInvalidCredentials(e2));
                 }
             }
 
-            return connection;
+            return new LoginResult(connection, false);
         }
 
         /// <summary>
@@ -406,12 +431,17 @@ namespace Alethic.Seq.Operator
                     // a login is available from the deployment
                     if (instance.Status.Deployment.LoginSecretRef is { } adminSecretRef)
                     {
-                        var connection = await CreateSeqLoginConnectionAsync(instance, endpoint, adminSecretRef, cancellationToken);
-                        if (connection is not null)
+                        var login = await LoginAsync(instance, endpoint, adminSecretRef, cancellationToken);
+                        if (login.Connection is { } connection)
                         {
                             entry.SetAbsoluteExpiration(TimeSpan.FromMinutes(1));
                             return connection;
                         }
+
+                        // Seq is up and has an admin password, but not one the Secret holds; retrying won't change
+                        // that, so say what has happened rather than that no connection could be had
+                        if (login.CredentialsRejected)
+                            throw new RetryException(LoginSecretOwnership.CredentialsRejectedMessage(instance, adminSecretRef));
                     }
                 }
 
