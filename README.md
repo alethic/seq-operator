@@ -260,6 +260,33 @@ env:
       key: token
 ```
 
+Every reconcile writes `conf` to Seq, reverting any change made in Seq itself. A key's minimum level is often worth
+changing live: clients that honour Seq's level control follow it, so it can be lowered to Debug while chasing a
+problem and raised again, without a deployment. For that, give the starting level in `init` instead of `conf`.
+`init` is applied only when the operator creates the key, and never again:
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: ApiKey
+metadata:
+  name: orders
+  namespace: orders
+spec:
+  instanceRef:
+    name: seq
+    namespace: logging
+  conf:
+    title: Orders service
+    permissions:
+    - Ingest
+  init:
+    inputSettings:
+      minimumLevel: Information
+```
+
+`init.inputSettings.minimumLevel` is the only field `init` accepts. Setting `minimumLevel` in both `init` and `conf`
+is rejected, because `conf` would override it on every reconcile.
+
 ### Signals and retention policies
 
 ```yaml
@@ -295,35 +322,6 @@ spec:
 ```
 
 `retentionTime` is a .NET `TimeSpan`, written `d.hh:mm:ss`.
-
-### Initial values
-
-Every reconcile writes `spec.conf` to Seq, reverting any change made in Seq itself. To give an object a starting
-value that can then be adjusted live in Seq, put it in `spec.init` instead. `init` has the same shape as `conf`, is
-merged beneath it (`conf` wins where both set a field), and is applied only when the operator creates the object.
-ApiKey, Signal, RetentionPolicy and Alert all accept it.
-
-Here the key starts at Information, and its minimum level can be lowered to Debug in Seq while chasing a problem
-without the operator setting it back:
-
-```yaml
-apiVersion: seq.k8s.datalust.co/v1
-kind: ApiKey
-metadata:
-  name: orders
-  namespace: orders
-spec:
-  instanceRef:
-    name: seq
-    namespace: logging
-  conf:
-    title: Orders service
-    permissions:
-    - Ingest
-  init:
-    inputSettings:
-      minimumLevel: Information
-```
 
 ### Which namespaces may use an Instance
 
