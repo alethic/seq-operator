@@ -16,6 +16,13 @@ namespace Alethic.Seq.Operator.Signals
         [Required]
         public SignalConf? Conf { get; set; }
 
+        /// <summary>
+        /// Configuration applied only when the operator creates the object. Merged beneath <see cref="Conf"/>, which wins where both
+        /// specify a value. Never reapplied on update, so these values may be changed in Seq afterwards.
+        /// </summary>
+        [JsonPropertyName("init")]
+        public SignalConf? Init { get; set; }
+
     }
 
 }

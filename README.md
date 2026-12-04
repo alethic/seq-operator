@@ -69,6 +69,25 @@ spec:
 
 ```
 
+Every reconcile writes `spec.conf` to Seq, reverting any change made in Seq itself. To give an object a starting value that may then be adjusted live, put it in `spec.init` instead. `init` has the same shape as `conf`, is merged beneath it (`conf` wins where both set a field), and is applied only when the operator creates the object. This is available on `ApiKey`, `Signal`, `RetentionPolicy` and `Alert`.
+
+```
+apiVersion: seq.k8s.datalust.co/v1alpha1
+kind: ApiKey
+metadata:
+  name: myapp-ingest
+spec:
+  instanceRef:
+    name: seqinstance
+  conf:
+    title: MyApp
+    permissions:
+    - Ingest
+  init:
+    inputSettings:
+      minimumLevel: Information
+```
+
 This is an example for deploying a new Seq instance. Simply don't specify the `remote` section.
 
 ```

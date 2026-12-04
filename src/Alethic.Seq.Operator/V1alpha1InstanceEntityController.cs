@@ -165,12 +165,15 @@ namespace Alethic.Seq.Operator
                     if (await CanCreateFromAsync(instance, entity, cancellationToken) == false)
                         throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: referenced Seq instance does not permit creating from this namespace.");
 
+                    // initial configuration is init overlaid with conf
+                    var createConf = ConfMerge.Merge(entity.Spec.Init, entity.Spec.Conf);
+
                     // validate configuration version used for initialization
-                    if (await ValidateCreateAsync(instance, entity, entity.Spec.Conf, cancellationToken) is string msg)
+                    if (await ValidateCreateAsync(instance, entity, createConf, cancellationToken) is string msg)
                         throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: {msg}");
 
                     // create new entity and associate
-                    entity.Status.Id = await CreateAsync(instance, entity, api, entity.Spec.Conf, entity.Namespace(), cancellationToken);
+                    entity.Status.Id = await CreateAsync(instance, entity, api, createConf, entity.Namespace(), cancellationToken);
                     Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} created with {Id}", EntityTypeName, entity.Namespace(), entity.Name(), entity.Status.Id);
                 }
                 else

@@ -24,6 +24,13 @@ namespace Alethic.Seq.Operator.ApiKey
         [Required]
         public ApiKeyConf? Conf { get; set; }
 
+        /// <summary>
+        /// Configuration applied only when the operator creates the object. Merged beneath <see cref="Conf"/>, which wins where both
+        /// specify a value. Never reapplied on update, so these values may be changed in Seq afterwards.
+        /// </summary>
+        [JsonPropertyName("init")]
+        public ApiKeyConf? Init { get; set; }
+
     }
 
 }

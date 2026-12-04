@@ -137,6 +137,16 @@ spec:
                     nullable: true
                     type: string
                 type: object
+              init:
+                nullable: true
+                properties:
+                  title:
+                    nullable: true
+                    type: string
+                  description:
+                    nullable: true
+                    type: string
+                type: object
             required:
             - instanceRef
             - conf

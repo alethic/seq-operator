@@ -199,6 +199,66 @@ spec:
                         type: boolean
                     type: object
                 type: object
+              init:
+                nullable: true
+                properties:
+                  title:
+                    nullable: true
+                    type: string
+                  permissions:
+                    items:
+                      enum:
+                      - Undefined
+                      - Public
+                      - Ingest
+                      - Read
+                      - Write
+                      - Setup
+                      - Project
+                      - System
+                      - Organization
+                      type: string
+                    nullable: true
+                    type: array
+                  inputSettings:
+                    nullable: true
+                    properties:
+                      appliedProperties:
+                        additionalProperties:
+                          type: string
+                        nullable: true
+                        type: object
+                      filter:
+                        nullable: true
+                        properties:
+                          description:
+                            nullable: true
+                            type: string
+                          descriptionIsExcluded:
+                            nullable: true
+                            type: boolean
+                          filter:
+                            nullable: true
+                            type: string
+                          filterNonStrict:
+                            nullable: true
+                            type: string
+                        type: object
+                      minimumLevel:
+                        enum:
+                        - Verbose
+                        - Debug
+                        - Information
+                        - Warning
+                        - Error
+                        - Fatal
+                        nullable: true
+                        type: string
+                      useServerTimestamps:
+                        nullable: true
+                        type: boolean
+                    type: object
+                type: object
             required:
             - instanceRef
             - conf
