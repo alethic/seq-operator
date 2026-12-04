@@ -260,6 +260,33 @@ env:
       key: token
 ```
 
+Every reconcile writes `conf` to Seq, reverting any change made in Seq itself. A key's minimum level is often worth
+changing live: clients that honour Seq's level control follow it, so it can be lowered to Debug while chasing a
+problem and raised again, without a deployment. For that, give the starting level in `init` instead of `conf`.
+`init` is applied only when the operator creates the key, and never again:
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: ApiKey
+metadata:
+  name: orders
+  namespace: orders
+spec:
+  instanceRef:
+    name: seq
+    namespace: logging
+  conf:
+    title: Orders service
+    permissions:
+    - Ingest
+  init:
+    inputSettings:
+      minimumLevel: Information
+```
+
+`init.inputSettings.minimumLevel` is the only field `init` accepts. Setting `minimumLevel` in both `init` and `conf`
+is rejected, because `conf` would override it on every reconcile.
+
 ### Signals and retention policies
 
 ```yaml

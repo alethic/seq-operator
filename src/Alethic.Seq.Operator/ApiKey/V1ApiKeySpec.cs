@@ -24,6 +24,12 @@ namespace Alethic.Seq.Operator.ApiKey
         [Required]
         public ApiKeyConf? Conf { get; set; }
 
+        /// <summary>
+        /// Values applied only when the operator creates the key, and never reapplied, so they may be changed in Seq afterwards.
+        /// </summary>
+        [JsonPropertyName("init")]
+        public ApiKeyInit? Init { get; set; }
+
     }
 
 }

@@ -221,11 +221,24 @@ namespace Alethic.Seq.Operator.ApiKey
         }
 
         /// <inheritdoc />
+        protected override async Task<string?> ValidateCreateAsync(V1Instance instance, V1ApiKey entity, ApiKeyConf? conf, CancellationToken cancellationToken)
+        {
+            if (entity.Spec.Init?.Validate(conf) is string msg)
+                return msg;
+
+            return await base.ValidateCreateAsync(instance, entity, conf, cancellationToken);
+        }
+
+        /// <inheritdoc />
         protected override async Task<string> CreateAsync(V1Instance instance, V1ApiKey entity, SeqConnection api, ApiKeyConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
             // create a new entity
             var create = new ApiKeyEntity();
             ApplyToApi(entity, create, conf);
+
+            // starting values, which later reconciles leave alone
+            if (entity.Spec.Init?.InputSettings?.MinimumLevel is Shared.LogEventLevel minimumLevel)
+                create.InputSettings.MinimumLevel = ToApi(minimumLevel);
 
             // entity specifies an existing secret, this may be a token source
             if (entity.Spec.SecretRef is not null)
