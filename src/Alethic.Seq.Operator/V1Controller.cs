@@ -1,0 +1,690 @@
+﻿using System;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Alethic.Seq.Operator.Finalizers;
+using Alethic.Seq.Operator.Instance;
+using Alethic.Seq.Operator.Options;
+
+using k8s;
+using k8s.Models;
+
+using KubeOps.Abstractions.Entities;
+using KubeOps.Abstractions.Rbac;
+using KubeOps.Abstractions.Reconciliation;
+using KubeOps.Abstractions.Reconciliation.Controller;
+using KubeOps.KubernetesClient;
+
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using Seq.Api;
+using Seq.Api.Client;
+
+namespace Alethic.Seq.Operator
+{
+
+    public abstract class V1Controller
+    {
+
+        readonly IKubernetesClient _kube;
+        readonly IMemoryCache _cache;
+        readonly LookupService _lookup;
+        readonly IOptions<OperatorOptions> _options;
+        readonly ILogger _logger;
+
+        /// <summary>
+        /// Initializes a new instance.
+        /// </summary>
+        /// <param name="kube"></param>
+        /// <param name="cache"></param>
+        /// <param name="options"></param>
+        /// <param name="logger"></param>
+        public V1Controller(IKubernetesClient kube, IMemoryCache cache, LookupService lookup, IOptions<OperatorOptions> options, ILogger logger)
+        {
+            _cache = cache ?? throw new ArgumentNullException(nameof(cache));
+            _lookup = lookup ?? throw new ArgumentNullException(nameof(lookup));
+            _options = options ?? throw new ArgumentNullException(nameof(options));
+            _kube = kube ?? throw new ArgumentNullException(nameof(kube));
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        }
+
+        /// <summary>
+        /// Gets the Kubernetes API client.
+        /// </summary>
+        protected IKubernetesClient Kube => _kube;
+
+        /// <summary>
+        /// Gets a memory cache that can be used for simple values.
+        /// </summary>
+        protected IMemoryCache Cache => _cache;
+
+        /// <summary>
+        /// Gets a service that can be used to lookup various entities.
+        /// </summary>
+        protected LookupService Lookup => _lookup;
+
+        /// <summary>
+        /// Gets the operator options.
+        /// </summary>
+        protected OperatorOptions Options => _options.Value;
+
+        /// <summary>
+        /// Gets the logger.
+        /// </summary>
+        protected ILogger Logger => _logger;
+
+    }
+
+    [EntityRbac(typeof(V1Namespace), Verbs = RbacVerb.List | RbacVerb.Get | RbacVerb.Watch)]
+    [EntityRbac(typeof(V1Secret), Verbs = RbacVerb.List | RbacVerb.Get | RbacVerb.Watch)]
+    [EntityRbac(typeof(Eventsv1Event), Verbs = RbacVerb.Create)]
+    public abstract class V1Controller<TEntity, TSpec, TStatus, TConf, TInfo> : V1Controller, IEntityController<TEntity>
+        where TEntity : IKubernetesObject<V1ObjectMeta>, V1Entity<TSpec, TStatus, TConf, TInfo>
+        where TSpec : V1EntitySpec<TConf>
+        where TStatus : V1EntityStatus<TInfo>
+        where TConf : class
+        where TInfo : class
+    {
+
+        /// <summary>
+        /// Initializes a new instance.
+        /// </summary>
+        /// <param name="kube"></param>
+        /// <param name="cache"></param>
+        /// <param name="lookup"></param>
+        /// <param name="options"></param>
+        /// <param name="logger"></param>
+        public V1Controller(IKubernetesClient kube, IMemoryCache cache, LookupService lookup, IOptions<OperatorOptions> options, ILogger logger) :
+            base(kube, cache, lookup, options, logger)
+        {
+
+        }
+
+        /// <summary>
+        /// Gets the type name of the entity used in messages.
+        /// </summary>
+        protected abstract string EntityTypeName { get; }
+
+        /// <summary>
+        /// Tests that the conncetion is able to retrieve server status.
+        /// </summary>
+        /// <param name="connection"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task<bool> TestConnectionAsync(SeqConnection connection, CancellationToken cancellationToken)
+        {
+            try
+            {
+                await connection.Diagnostics.GetServerStatusAsync(cancellationToken);
+                return true;
+            }
+            catch (SeqApiException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// The outcome of signing in with a login Secret.
+        /// </summary>
+        /// <param name="Connection">The signed in connection, if signing in succeeded.</param>
+        /// <param name="CredentialsRejected">Seq refused every password the Secret holds as invalid, as opposed to
+        /// signing in failing for some other reason, such as Seq being unreachable or the Secret incomplete.</param>
+        readonly record struct LoginResult(SeqConnection? Connection, bool CredentialsRejected);
+
+        static bool IsInvalidCredentials(SeqApiException e) =>
+            e.StatusCode == HttpStatusCode.BadRequest && e.Message.Contains("Invalid", StringComparison.InvariantCultureIgnoreCase);
+
+        /// <summary>
+        /// Creates a new instance connection for the Login authentication method.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="endpoint"></param>
+        /// <param name="secretRef"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        /// <exception cref="InvalidOperationException"></exception>
+        /// <exception cref="RetryException"></exception>
+        async Task<SeqConnection?> CreateSeqLoginConnectionAsync(V1Instance instance, string endpoint, V1SecretReference secretRef, CancellationToken cancellationToken)
+        {
+            return (await LoginAsync(instance, endpoint, secretRef, cancellationToken)).Connection;
+        }
+
+        /// <summary>
+        /// Signs in to Seq with the login Secret, falling back to its <c>firstRun</c> password and replacing it with
+        /// <c>password</c> if that is what Seq accepts.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="endpoint"></param>
+        /// <param name="secretRef"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task<LoginResult> LoginAsync(V1Instance instance, string endpoint, V1SecretReference secretRef, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(secretRef.Name))
+            {
+                Logger.LogError("Instance {EntityNamespace}/{EntityName} has no login secret name.", instance.Namespace(), instance.Name());
+                return default;
+            }
+
+            var secret = await Lookup.ResolveSecretRefAsync(secretRef, instance.Namespace(), cancellationToken);
+            if (secret == null)
+            {
+                Logger.LogError("Instance {EntityNamespace}/{EntityName} has missing login secret.", instance.Namespace(), instance.Name());
+                return default;
+            }
+
+            if (secret.Data.TryGetValue("username", out var usernameBuf) == false)
+            {
+                Logger.LogError("Instance {EntityNamespace}/{EntityName} has missing login username value on secret.", instance.Namespace(), instance.Name());
+                return default;
+            }
+
+            if (secret.Data.TryGetValue("password", out var passwordBuf) == false)
+            {
+                Logger.LogError("Instance {EntityNamespace}/{EntityName} has missing login password value on secret.", instance.Namespace(), instance.Name());
+                return default;
+            }
+
+            // create connection
+            var connection = new SeqConnection(endpoint);
+
+            // initiate login
+            try
+            {
+                var user = await connection.Users.LoginAsync(
+                    Encoding.UTF8.GetString(usernameBuf),
+                    Encoding.UTF8.GetString(passwordBuf),
+                    cancellationToken);
+                if (user is null)
+                    throw new InvalidOperationException("No user returned.");
+
+                // test that connection is usable
+                if (await TestConnectionAsync(connection, cancellationToken) == false)
+                {
+                    Logger.LogError("Instance {InstanceNamespace}/{InstanceName} was unable to authenticate with password.", instance.Namespace(), instance.Name());
+                    return default;
+                }
+            }
+            catch (SeqApiException e) when (IsInvalidCredentials(e))
+            {
+                // if we cannot authenticate with the primary password, we might have 'firstRun' password available
+                // if we authenticate with the firstRun password, we should be sure to change the password to the normal one as soon as we succeed
+
+                if (secret.Data.TryGetValue("firstRun", out var firstRunBuf) == false)
+                {
+                    Logger.LogError(e, "Instance {InstanceNamespace}/{InstanceName} has was unable to authenticate with password, and firstRun was not present.", instance.Namespace(), instance.Name());
+                    return new LoginResult(null, true);
+                }
+
+                try
+                {
+                    // try again with the firstRun
+                    var user = await connection.Users.LoginAsync(
+                        Encoding.UTF8.GetString(usernameBuf),
+                        Encoding.UTF8.GetString(firstRunBuf),
+                        cancellationToken);
+                    if (user is null)
+                        throw new InvalidOperationException("No user returned.");
+
+                    // test that connection is usable
+                    if (await TestConnectionAsync(connection, cancellationToken) == false)
+                    {
+                        Logger.LogError("Instance {InstanceNamespace}/{InstanceName} was unable to authenticate with firstRun password.", instance.Namespace(), instance.Name());
+                        return default;
+                    }
+
+                    try
+                    {
+                        // attempt to update password
+                        user.NewPassword = Encoding.UTF8.GetString(passwordBuf);
+                        await connection.Users.UpdateAsync(user, cancellationToken);
+
+                    }
+                    catch (SeqApiException e2)
+                    {
+                        Logger.LogError(e2, "Instance {InstanceNamespace}/{InstanceName} was unable to update password after authenticating with firstRun password.", instance.Namespace(), instance.Name());
+                        return default;
+                    }
+                }
+                catch (SeqApiException e2)
+                {
+                    Logger.LogError(e2, "Instance {InstanceNamespace}/{InstanceName} was unable to authenticate with firstRun password.", instance.Namespace(), instance.Name());
+                    return new LoginResult(null, IsInvalidCredentials(e2));
+                }
+            }
+
+            return new LoginResult(connection, false);
+        }
+
+        /// <summary>
+        /// Creates a new instance connection for the Login authentication method.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="endpoint"></param>
+        /// <param name="loginDef"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        /// <exception cref="InvalidOperationException"></exception>
+        /// <exception cref="RetryException"></exception>
+        async Task<SeqConnection?> CreateSeqLoginConnectionAsync(V1Instance instance, string endpoint, InstanceLoginRemoteAuthenticationSpec loginDef, CancellationToken cancellationToken)
+        {
+            var secretRef = loginDef.SecretRef;
+            if (secretRef == null)
+            {
+                Logger.LogError("Instance {InstanceNamespace}/{InstanceName} has no login authentication secret.", instance.Namespace(), instance.Name());
+                return null;
+            }
+
+            return await CreateSeqLoginConnectionAsync(instance, endpoint, secretRef, cancellationToken);
+        }
+
+        /// <summary>
+        /// Creates a new Seq connection for the token authentication method.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="endpoint"></param>
+        /// <param name="secretRef"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        /// <exception cref="RetryException"></exception>
+        async Task<SeqConnection?> CreateSeqTokenConnectionAsync(V1Instance instance, string endpoint, V1SecretReference secretRef, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(secretRef.Name))
+            {
+                Logger.LogError("Instance {InstanceNamespace}/{InstanceName} has no secret name.", instance.Namespace(), instance.Name());
+                return null;
+            }
+
+            var secret = await Lookup.ResolveSecretRefAsync(secretRef, instance.Namespace(), cancellationToken);
+            if (secret == null)
+            {
+                Logger.LogError("Instance {InstanceNamespace}/{InstanceName} has missing secret.", instance.Namespace(), instance.Name());
+                return null;
+            }
+
+            if (secret.Data.TryGetValue("token", out var tokenBuf) == false || tokenBuf.Length == 0)
+            {
+                Logger.LogError("Instance {InstanceNamespace}/{InstanceName} has missing token value on secret.", instance.Namespace(), instance.Name());
+                return null;
+            }
+
+            // create connection
+            var connection = new SeqConnection(endpoint, Encoding.UTF8.GetString(tokenBuf));
+
+            // test that connection is usable
+            if (await TestConnectionAsync(connection, cancellationToken) == false)
+            {
+                Logger.LogError("Instance {InstanceNamespace}/{InstanceName} was unable to authenticate with token.", instance.Namespace(), instance.Name());
+                return null;
+            }
+
+            return connection;
+        }
+
+        /// <summary>
+        /// Creates a new Seq connection for the ApiKey authentication method.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="endpoint"></param>
+        /// <param name="tokenDef"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        /// <exception cref="RetryException"></exception>
+        async Task<SeqConnection?> CreateSeqTokenConnectionAsync(V1Instance instance, string endpoint, InstanceTokenRemoteAuthenticationSpec tokenDef, CancellationToken cancellationToken)
+        {
+            var secretRef = tokenDef.SecretRef;
+            if (secretRef is null)
+            {
+                Logger.LogError("Instance {InstanceNamespace}/{InstanceName} has no token authentication secret.", instance.Namespace(), instance.Name());
+                return null;
+            }
+
+            return await CreateSeqTokenConnectionAsync(instance, endpoint, secretRef, cancellationToken);
+        }
+
+        /// <summary>
+        /// Creates a new Seq connection for the specified instance.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        /// <exception cref="InvalidOperationException"></exception>
+        async Task<SeqConnection?> CreateSeqConnectionAsync(V1Instance instance, InstanceRemoteSpec remote, CancellationToken cancellationToken)
+        {
+            var endpoint = remote.Endpoint;
+            if (string.IsNullOrWhiteSpace(endpoint))
+                throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} has no remote endpoint.");
+
+            if (remote.Authentication is null || remote.Authentication is null || remote.Authentication.Length == 0)
+                throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} has no remote authentication information.");
+
+            // we try the proposed connection items in order to allow firstRun
+            foreach (var connectionDef in remote.Authentication)
+            {
+                // this is a token connection
+                if (connectionDef.Token != null)
+                {
+                    var connection = await CreateSeqTokenConnectionAsync(instance, endpoint, connectionDef.Token, cancellationToken);
+                    if (connection is not null)
+                        return connection;
+                }
+
+                // this is a login connection
+                if (connectionDef.Login != null)
+                {
+                    var connection = await CreateSeqLoginConnectionAsync(instance, endpoint, connectionDef.Login, cancellationToken);
+                    if (connection is not null)
+                        return connection;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Gets an active <see cref="SeqConnection"/> for the specified instance.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        protected async Task<SeqConnection> GetInstanceConnectionAsync(V1Instance instance, CancellationToken cancellationToken)
+        {
+            var connection = await Cache.GetOrCreateAsync((typeof(V1Controller<,,,,>), nameof(GetInstanceConnectionAsync), instance.Namespace(), instance.Name()), async entry =>
+            {
+                // use specified remote connection(s) if present
+                if (instance.Spec.Remote is not null)
+                {
+                    // search for connection from available connection options
+                    var connection = await CreateSeqConnectionAsync(instance, instance.Spec.Remote, cancellationToken);
+                    if (connection is not null)
+                    {
+                        // cache connection for 1 minute
+                        entry.SetAbsoluteExpiration(TimeSpan.FromMinutes(1));
+                        return connection;
+                    }
+                }
+
+                // otherwise, fall back to deployed instance
+                if (instance.Status.Deployment is { Endpoint: string endpoint } && string.IsNullOrWhiteSpace(endpoint) == false)
+                {
+                    // override connection to deployed endpoint
+                    if (instance.Spec.Deployment is { Endpoint: string alternateEndpoint } && string.IsNullOrWhiteSpace(alternateEndpoint) == false)
+                        endpoint = alternateEndpoint;
+
+                    // a token is available from the deployment
+                    if (instance.Status.Deployment.TokenSecretRef is { } tokenSecretRef)
+                    {
+                        var connection = await CreateSeqTokenConnectionAsync(instance, endpoint, tokenSecretRef, cancellationToken);
+                        if (connection is not null)
+                        {
+                            entry.SetAbsoluteExpiration(TimeSpan.FromMinutes(1));
+                            return connection;
+                        }
+                    }
+
+                    // a login is available from the deployment
+                    if (instance.Status.Deployment.LoginSecretRef is { } adminSecretRef)
+                    {
+                        var login = await LoginAsync(instance, endpoint, adminSecretRef, cancellationToken);
+                        if (login.Connection is { } connection)
+                        {
+                            entry.SetAbsoluteExpiration(TimeSpan.FromMinutes(1));
+                            return connection;
+                        }
+
+                        // Seq is up and has an admin password, but not one the Secret holds; retrying won't change
+                        // that, so say what has happened rather than that no connection could be had
+                        if (login.CredentialsRejected)
+                            throw new RetryException(LoginSecretOwnership.CredentialsRejectedMessage(instance, adminSecretRef));
+                    }
+                }
+
+                throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not retrieve connection.");
+            });
+
+            if (connection is null)
+                throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not retrieve connection.");
+
+            return connection;
+        }
+
+        /// <summary>
+        /// Updates the Reconcile event to a warning.
+        /// </summary>
+        /// <param name="entity"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        protected async Task ReconcileSuccessAsync(TEntity entity, CancellationToken cancellationToken)
+        {
+            await Kube.CreateAsync(new Eventsv1Event()
+            {
+                EventTime = DateTime.Now,
+                Metadata = new V1ObjectMeta() { NamespaceProperty = entity.Namespace(), GenerateName = "seq" },
+                ReportingController = "seq.k8s.datalust.co/operator",
+                ReportingInstance = Dns.GetHostName(),
+                Regarding = entity.MakeObjectReference(),
+                Action = "Reconcile",
+                Type = "Normal",
+                Reason = "Success",
+            }, cancellationToken);
+        }
+
+        /// <summary>
+        /// Updates the Reconcile event to a warning.
+        /// </summary>
+        /// <param name="entity"></param>
+        /// <param name="reason"></param>
+        /// <param name="note"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        protected async Task ReconcileWarningAsync(TEntity entity, string reason, string note, CancellationToken cancellationToken)
+        {
+            await Kube.CreateAsync(new Eventsv1Event()
+            {
+                EventTime = DateTime.Now,
+                Metadata = new V1ObjectMeta() { NamespaceProperty = entity.Namespace(), GenerateName = "seq" },
+                ReportingController = "seq.k8s.datalust.co/operator",
+                ReportingInstance = Dns.GetHostName(),
+                Regarding = entity.MakeObjectReference(),
+                Action = "Reconcile",
+                Type = "Warning",
+                Reason = reason,
+                Note = note,
+            }, cancellationToken);
+        }
+
+        /// <summary>
+        /// Updates the Deleting event to a warning.
+        /// </summary>
+        /// <param name="entity"></param>
+        /// <param name="reason"></param>
+        /// <param name="note"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        protected async Task DeletingWarningAsync(TEntity entity, string reason, string note, CancellationToken cancellationToken)
+        {
+            await Kube.CreateAsync(new Eventsv1Event()
+            {
+                EventTime = DateTime.Now,
+                Metadata = new V1ObjectMeta() { NamespaceProperty = entity.Namespace(), GenerateName = "seq" },
+                ReportingController = "seq.k8s.datalust.co/operator",
+                ReportingInstance = Dns.GetHostName(),
+                Regarding = entity.MakeObjectReference(),
+                Action = "Deleting",
+                Type = "Warning",
+                Reason = reason,
+                Note = note,
+            }, cancellationToken);
+        }
+
+        /// <summary>
+        /// Implement this method to attempt the reconcillation.
+        /// </summary>
+        /// <param name="entity"></param>
+        /// <param name="cancellationToken"></param>
+        protected abstract Task<TEntity> Reconcile(TEntity entity, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Brings the entity's finalizer list in line with <see cref="EntityFinalizers"/>: the current finalizer is
+        /// attached, and any identifier attached by a previous release is removed. Returns the entity as the API
+        /// server returned it, so the caller continues with a current resource version.
+        /// </summary>
+        /// <param name="entity"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task<TEntity> ReconcileFinalizers(TEntity entity, CancellationToken cancellationToken)
+        {
+            var changed = false;
+
+            foreach (var retired in EntityFinalizers.Retired<TEntity>())
+                if (entity.RemoveFinalizer(retired))
+                {
+                    Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} removing finalizer {Finalizer} (reason: retired by a previous release).", EntityTypeName, entity.Namespace(), entity.Name(), retired);
+                    changed = true;
+                }
+
+            if (EntityFinalizers.Current<TEntity>() is string current)
+                if (entity.AddFinalizer(current))
+                {
+                    Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} adding finalizer {Finalizer}.", EntityTypeName, entity.Namespace(), entity.Name(), current);
+                    changed = true;
+                }
+
+            if (changed == false)
+                return entity;
+
+            return await Kube.UpdateAsync(entity, cancellationToken);
+        }
+
+        /// <inheritdoc />
+        public async Task<ReconciliationResult<TEntity>> ReconcileAsync(TEntity entity, CancellationToken cancellationToken)
+        {
+            try
+            {
+                // AutoAttachFinalizers is disabled operator-wide, so this is the only place finalizers are attached
+                entity = await ReconcileFinalizers(entity, cancellationToken);
+
+                // set initial ready status
+                var ready = entity.Status.Conditions.FirstOrDefault(i => i.Type == "Ready");
+                if (ready is null)
+                {
+                    entity.Status.Conditions.Add(ready = new V1EntityCondition() { Type = "Ready", Status = "False" });
+                    entity = await Kube.UpdateStatusAsync(entity, cancellationToken);
+                }
+
+                // set initial healthy status
+                var healthy = entity.Status.Conditions.FirstOrDefault(i => i.Type == "Healthy");
+                if (healthy is null)
+                {
+                    entity.Status.Conditions.Add(healthy = new V1EntityCondition() { Type = "Healthy", Status = "False" });
+                    entity = await Kube.UpdateStatusAsync(entity, cancellationToken);
+                }
+
+                // does the actual work of reconciling
+                entity = await Reconcile(entity, cancellationToken);
+                await ReconcileSuccessAsync(entity, cancellationToken);
+
+                // update conditions
+                entity = await UpdateStatusAsync(entity, "Ready", "True", null, null, cancellationToken);
+                entity = await UpdateStatusAsync(entity, "Healthy", "True", null, null, cancellationToken);
+
+                // schedule periodic reconciliation to detect external changes (e.g., manual deletion from Seq)
+                var interval = Options.Reconciliation.Interval;
+                Logger.LogDebug("{EntityTypeName} {Namespace}/{Name} scheduling next reconciliation in {IntervalSeconds}s", EntityTypeName, entity.Namespace(), entity.Name(), interval.TotalSeconds);
+                return ReconciliationResult<TEntity>.Success(entity, interval);
+            }
+            catch (SeqApiException e)
+            {
+                try
+                {
+                    Logger.LogError("Seq error hit reconciling {EntityTypeName} {EntityNamespace}/{EntityName}: {Message}", EntityTypeName, entity.Namespace(), entity.Name(), e.Message);
+                    await ReconcileWarningAsync(entity, "Retry", e.Message, cancellationToken);
+
+                    // update conditions
+                    entity = await UpdateStatusAsync(entity, "Ready", "False", e.Message, null, cancellationToken);
+                    entity = await UpdateStatusAsync(entity, "Healthy", "False", e.Message, null, cancellationToken);
+                }
+                catch (Exception e2)
+                {
+                    Logger.LogCritical(e2, "Unexpected exception creating event.");
+                }
+
+                var interval = Options.Reconciliation.RetryInterval;
+                Logger.LogDebug("{EntityTypeName} {Namespace}/{Name} rescheduling next reconciliation in {IntervalSeconds}s", EntityTypeName, entity.Namespace(), entity.Name(), interval.TotalSeconds);
+                return ReconciliationResult<TEntity>.Failure(entity, e.Message, e, interval);
+            }
+            catch (RetryException e)
+            {
+                try
+                {
+                    Logger.LogError("Retry hit reconciling {EntityTypeName} {EntityNamespace}/{EntityName}: {Message}", EntityTypeName, entity.Namespace(), entity.Name(), e.Message);
+                    await ReconcileWarningAsync(entity, "Retry", e.Message, cancellationToken);
+
+                    // update conditions
+                    entity = await UpdateStatusAsync(entity, "Ready", "False", e.Message, null, cancellationToken);
+                    entity = await UpdateStatusAsync(entity, "Healthy", "False", e.Message, null, cancellationToken);
+                }
+                catch (Exception e2)
+                {
+                    Logger.LogCritical(e2, "Unexpected exception creating event.");
+                }
+
+                var interval = Options.Reconciliation.RetryInterval;
+                Logger.LogDebug("{EntityTypeName} {Namespace}/{Name} rescheduling next reconciliation in {IntervalSeconds}s", EntityTypeName, entity.Namespace(), entity.Name(), interval.TotalSeconds);
+                return ReconciliationResult<TEntity>.Failure(entity, e.Message, e, interval);
+            }
+            catch (Exception e)
+            {
+                try
+                {
+                    Logger.LogError(e, "Unexpected exception reconciling {EntityTypeName} {EntityNamespace}/{EntityName}: {Message}", EntityTypeName, entity.Namespace(), entity.Name(), e.Message);
+                    await ReconcileWarningAsync(entity, "Error", e.Message, cancellationToken);
+
+                    // update conditions
+                    entity = await UpdateStatusAsync(entity, "Ready", "False", e.Message, null, cancellationToken);
+                    entity = await UpdateStatusAsync(entity, "Healthy", "False", e.Message, null, cancellationToken);
+                }
+                catch (Exception e2)
+                {
+                    Logger.LogCritical(e2, "Unexpected exception creating event.");
+                }
+
+                var interval = Options.Reconciliation.RetryInterval;
+                Logger.LogDebug("{EntityTypeName} {Namespace}/{Name} rescheduling next reconciliation in {IntervalSeconds}s", EntityTypeName, entity.Namespace(), entity.Name(), interval.TotalSeconds);
+                return ReconciliationResult<TEntity>.Failure(entity, e.Message, e, interval);
+            }
+        }
+
+        /// <inheritdoc />
+        public abstract Task<ReconciliationResult<TEntity>> DeletedAsync(TEntity entity, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Updates the specified status type.
+        /// </summary>
+        /// <param name="type"></param>
+        /// <param name="status"></param>
+        /// <param name="error"></param>
+        /// <param name="message"></param>
+        /// <param name="cancellationToken"></param>
+        async Task<TEntity> UpdateStatusAsync(TEntity entity, string type, string status, string? error, string? message, CancellationToken cancellationToken)
+        {
+            var condition = entity.Status.Conditions.FirstOrDefault(i => i.Type == type);
+            if (condition is null)
+                entity.Status.Conditions.Add(condition = new V1EntityCondition());
+
+            condition.Type = type;
+            condition.Status = status;
+            condition.Error = error;
+            condition.Message = message;
+            return await Kube.UpdateStatusAsync(entity, cancellationToken);
+        }
+
+    }
+
+}

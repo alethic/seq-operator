@@ -17,35 +17,30 @@ on:
 jobs:
   build:
     name: Build
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
     - name: Checkout Source
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         fetch-depth: 0
-    - name: Setup .NET 8.0
-      uses: actions/setup-dotnet@v4
+    - name: Setup .NET 10
+      uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: 8.0.x
-    - name: Setup .NET 9.0
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: 9.0.101
+        dotnet-version: 10.x
     - name: Install GitVersion
-      uses: gittools/actions/gitversion/setup@v3
+      uses: gittools/actions/gitversion/setup@v4
       with:
-        versionSpec: 5.x
+        versionSpec: 6.x
     - name: Execute GitVersion
-      uses: gittools/actions/gitversion/execute@v3
-      with:
-        useConfigFile: true
-        configFilePath: GitVersion.yml
+      uses: gittools/actions/gitversion/execute@v4
     - name: Add NuGet Source (GitHub)
       shell: pwsh
       run: dotnet nuget add source --username USERNAME --password $env:GITHUB_TOKEN --store-password-in-clear-text --name alethic $env:GITHUB_REPOS
       env:
         GITHUB_REPOS: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    - name: DotNet Tool Restore
+      run: dotnet tool restore
     - name: NuGet Restore
       run: dotnet restore Alethic.Seq.Operator.sln
     - name: Build
@@ -70,7 +65,7 @@ jobs:
           Alethic.Seq.Operator.dist.msbuildproj
     - name: Upload MSBuild Log
       if: ${{ always() }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: msbuild.binlog
         path: msbuild.binlog
@@ -78,7 +73,7 @@ jobs:
       run: tar czvf /tmp/containers.tar.gz containers
       working-directory: dist
     - name: Upload Containers
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: containers
         path: /tmp/containers.tar.gz
@@ -86,7 +81,7 @@ jobs:
       run: tar czvf /tmp/charts.tar.gz charts
       working-directory: dist
     - name: Upload Charts
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: charts
         path: /tmp/charts.tar.gz
@@ -94,39 +89,92 @@ jobs:
       run: tar czvf /tmp/tests.tar.gz tests
       working-directory: dist
     - name: Upload Tests
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: tests
         path: /tmp/tests.tar.gz
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+        - Alethic.Seq.Operator.Tests
+        sys:
+        - win-x64
+        - linux-x64
+        - linux-arm64
+        tfm:
+        - net10.0
+    name: Test (${{ matrix.run }}:${{ matrix.tfm }}:${{ matrix.sys }})
+    needs:
+    - build
+    runs-on: ${{ fromJSON('{"win-x64":["windows-2022"],"linux-x64":["ubuntu-24.04"],"linux-arm64":["ubuntu-24.04-arm"]}')[matrix.sys] }}
+    steps:
+    - name: Setup .NET 10
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.x
+    - name: Download Tests
+      uses: actions/download-artifact@v8
+      with:
+        name: tests
+    - name: Restore Tests
+      run: tar xzvf tests.tar.gz
+    - name: Execute Tests
+      timeout-minutes: 60
+      shell: pwsh
+      run: |
+        # assign powershell variables
+        $run = "${{ matrix.run }}"
+        $tfm = "${{ matrix.tfm }}"
+        $sys = "${{ matrix.sys }}"
+
+        # tests use Microsoft.Testing.Platform: execute the published test assembly directly, not `dotnet test`
+        $test = $(gi .\tests\$run\$tfm\$run.dll)
+        if ($test) {
+            Add-Content $env:GITHUB_ENV "`nRET=TestResults--$run--$tfm--$sys"
+            dotnet exec $test.FullName --results-directory TestResults --report-trx
+        } else {
+            throw "no test assembly found for $run/$tfm"
+        }
+    - name: Archive Test Results
+      if: always() && startsWith(env.RET, 'TestResults--')
+      shell: pwsh
+      run: tar czvf TestResults.tar.gz TestResults
+    - name: Upload Test Results
+      if: always() && startsWith(env.RET, 'TestResults--')
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ env.RET }}
+        path: TestResults.tar.gz
+
   release:
     name: Release
     if: github.event_name != 'pull_request'
     needs:
-    - build
-    runs-on: ubuntu-22.04
+    - test
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
       packages: write
     steps:
     - name: Checkout Source
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         fetch-depth: 0
-    - name: Setup .NET 9.0
-      uses: actions/setup-dotnet@v4
+    - name: Setup .NET 10
+      uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: 9.0.101
+        dotnet-version: 10.x
     - name: Install GitVersion
-      uses: gittools/actions/gitversion/setup@v3
+      uses: gittools/actions/gitversion/setup@v4
       with:
-        versionSpec: 5.x
+        versionSpec: 6.x
     - name: Execute GitVersion
       id: GitVersion
-      uses: gittools/actions/gitversion/execute@v3
-      with:
-        useConfigFile: true
+      uses: gittools/actions/gitversion/execute@v4
     - name: Download Containers
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8
       with:
         name: containers
         path: dist
@@ -134,7 +182,7 @@ jobs:
       run: tar xzvf containers.tar.gz
       working-directory: dist
     - name: Download Charts
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8
       with:
         name: charts
         path: dist
@@ -152,7 +200,7 @@ jobs:
         makeLatest: true
         token: ${{ secrets.GITHUB_TOKEN }}
     - name: Login To Repository (GitHub)
-      uses: redhat-actions/podman-login@v1
+      uses: redhat-actions/podman-login@v2
       with:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
