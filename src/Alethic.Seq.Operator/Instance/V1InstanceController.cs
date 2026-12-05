@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -10,6 +11,7 @@ using Alethic.Seq.Operator.ApiKey;
 using Alethic.Seq.Operator.Options;
 
 using k8s;
+using k8s.Autorest;
 using k8s.Models;
 
 using KubeOps.Abstractions.Entities;
@@ -39,8 +41,9 @@ namespace Alethic.Seq.Operator.Instance
     [EntityRbac(typeof(V1ServiceAccount), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(V1StatefulSet), Verbs = RbacVerb.All)]
     // The data volume's claim is created by the StatefulSet, never by the operator; it is read so that the login
-    // Secret can name it as an owner, and live as long as the data that Secret's password unlocks.
-    [EntityRbac(typeof(V1PersistentVolumeClaim), Verbs = RbacVerb.Get | RbacVerb.List | RbacVerb.Watch)]
+    // Secret can name it as an owner, and live as long as the data that Secret's password unlocks, and updated to grow
+    // it when the Instance's capacity is raised.
+    [EntityRbac(typeof(V1PersistentVolumeClaim), Verbs = RbacVerb.Get | RbacVerb.List | RbacVerb.Watch | RbacVerb.Update)]
     [EntityRbac(typeof(V1ApiKey), Verbs = RbacVerb.All)]
     public partial class V1InstanceController :
         V1Controller<V1Instance, V1InstanceSpec, V1InstanceStatus, InstanceConf, InstanceInfo>,
@@ -161,6 +164,7 @@ namespace Alethic.Seq.Operator.Instance
             var serviceAccount = await ReconcileDeploymentServiceAccountAsync(instance, deployment, cancellationToken);
             var service = await ReconcileDeploymentServiceAsync(instance, deployment, cancellationToken);
             var statefulSet = await ReconcileDeploymentStatefulSetAsync(instance, deployment, loginSecret, serviceAccount, service, cancellationToken);
+            await ReconcileDeploymentDataVolumeAsync(instance, deployment, cancellationToken);
 
             if (service != null)
             {
@@ -529,6 +533,50 @@ namespace Alethic.Seq.Operator.Instance
         }
 
         /// <summary>
+        /// Grows the data volume's claim to the deployment's capacity. The StatefulSet creates the claim at the capacity in
+        /// its volume claim template, which is fixed when the set is created; a larger capacity given later is applied
+        /// to the claim, and the storage driver expands the volume. A smaller one can't be, and is reported.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="deployment"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task ReconcileDeploymentDataVolumeAsync(V1Instance instance, InstanceDeploymentSpec deployment, CancellationToken cancellationToken)
+        {
+            // the StatefulSet creates the claim some time after it is itself created
+            var claim = await Kube.GetAsync<V1PersistentVolumeClaim>(LoginSecretOwnership.DataVolumeClaimName(instance), instance.Namespace(), cancellationToken);
+            if (claim is null)
+                return;
+
+            var desired = DataVolumeCapacity.Desired(deployment);
+
+            if (DataVolumeCapacity.IsShrink(claim, desired))
+            {
+                var note = $"Instance {instance.Namespace()}/{instance.Name()} asks for a data volume of {desired}, but PersistentVolumeClaim {claim.Namespace()}/{claim.Name()} already requests {DataVolumeCapacity.Requested(claim)}, and a volume can't be shrunk. The claim is left as it is.";
+                Logger.LogWarning("{Note}", note);
+                await ReconcileWarningAsync(instance, "DataVolumeShrink", note, cancellationToken);
+                return;
+            }
+
+            if (DataVolumeCapacity.Grow(claim, desired) == false)
+                return;
+
+            Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} growing PersistentVolumeClaim {ClaimName} to {Capacity}.", EntityTypeName, instance.Namespace(), instance.Name(), claim.Name(), desired);
+
+            try
+            {
+                await Kube.UpdateAsync(claim, cancellationToken);
+            }
+            catch (HttpOperationException e) when (e.Response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.UnprocessableEntity)
+            {
+                // most often a storage class that does not allow volume expansion; Seq keeps running on the volume it has
+                var note = $"Instance {instance.Namespace()}/{instance.Name()} could not grow PersistentVolumeClaim {claim.Namespace()}/{claim.Name()} to {desired}: {e.Response.Content}";
+                Logger.LogWarning("{Note}", note);
+                await ReconcileWarningAsync(instance, "DataVolumeGrow", note, cancellationToken);
+            }
+        }
+
+        /// <summary>
         /// Applies the given deployment information to the specified StatefulSet.
         /// </summary>
         /// <param name="statefulSet"></param>
@@ -549,22 +597,23 @@ namespace Alethic.Seq.Operator.Instance
             statefulSet.Spec.UpdateStrategy.RollingUpdate ??= new V1RollingUpdateStatefulSetStrategy();
             statefulSet.Spec.UpdateStrategy.RollingUpdate.MaxUnavailable = 1;
 
+            // The volume claim template is written only when the StatefulSet is created: Kubernetes rejects any change to
+            // it afterwards, and with it every other change to the set. A later capacity is applied to the claim itself
+            // (ReconcileDeploymentDataVolumeAsync); a later storage class can't be applied at all.
             statefulSet.Spec.VolumeClaimTemplates ??= new List<V1PersistentVolumeClaim>();
-            var vct = statefulSet.Spec.VolumeClaimTemplates.FirstOrDefault(i => i.Name() == LoginSecretOwnership.DataVolumeClaimTemplateName);
-            if (vct is null)
-                statefulSet.Spec.VolumeClaimTemplates.Add(vct = new V1PersistentVolumeClaim());
-
-            vct.EnsureMetadata();
-            vct.Metadata.Name = LoginSecretOwnership.DataVolumeClaimTemplateName;
-            vct.Spec ??= new V1PersistentVolumeClaimSpec();
-            vct.Spec.AccessModes ??= new List<string>();
-            vct.Spec.AccessModes.Clear();
-            vct.Spec.AccessModes.Add("ReadWriteOnce");
-            vct.Spec.VolumeMode = "Filesystem";
-            vct.Spec.StorageClassName = deployment.Persistence?.StorageClassName;
-            vct.Spec.Resources ??= new V1VolumeResourceRequirements();
-            vct.Spec.Resources.Requests ??= new Dictionary<string, ResourceQuantity>();
-            vct.Spec.Resources.Requests["storage"] = new ResourceQuantity(deployment.Persistence?.Capacity ?? "32Gi");
+            if (statefulSet.Spec.VolumeClaimTemplates.Any(i => i.Name() == LoginSecretOwnership.DataVolumeClaimTemplateName) == false)
+            {
+                var vct = new V1PersistentVolumeClaim();
+                vct.EnsureMetadata();
+                vct.Metadata.Name = LoginSecretOwnership.DataVolumeClaimTemplateName;
+                vct.Spec = new V1PersistentVolumeClaimSpec();
+                vct.Spec.AccessModes = new List<string>() { "ReadWriteOnce" };
+                vct.Spec.VolumeMode = "Filesystem";
+                vct.Spec.StorageClassName = deployment.Persistence?.StorageClassName;
+                vct.Spec.Resources = new V1VolumeResourceRequirements();
+                vct.Spec.Resources.Requests = new Dictionary<string, ResourceQuantity>() { ["storage"] = DataVolumeCapacity.Desired(deployment) };
+                statefulSet.Spec.VolumeClaimTemplates.Add(vct);
+            }
 
             // get and update template object
             var template = statefulSet.Spec.Template ??= new V1PodTemplateSpec();
