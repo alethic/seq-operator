@@ -120,6 +120,13 @@ spec:
 Pin `image` to a specific Seq version. The default, `datalust/seq:latest`, can upgrade Seq whenever the pod is
 rescheduled.
 
+`persistence.capacity` defaults to `32Gi`. Raise it later and the operator grows the data volume's claim to match,
+provided its storage class sets `allowVolumeExpansion: true`; the storage driver expands the volume, in most cases
+while Seq keeps running. A volume can't be shrunk: a lower capacity leaves the claim as it is, and the Instance
+reports a `DataVolumeShrink` warning event. A claim the storage class won't expand is reported as `DataVolumeGrow`.
+`persistence.storageClassName` applies only when the volume is created. The StatefulSet's volume claim template
+keeps the values it was created with, since Kubernetes allows no change to it.
+
 ### Connecting to an existing Seq server
 
 Give an Instance a `remote` section to manage a server the operator didn't deploy. `remote.auth` lists the
