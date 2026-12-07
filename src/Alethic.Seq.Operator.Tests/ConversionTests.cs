@@ -1,5 +1,6 @@
-using System.Collections.Generic;
 using System.Runtime.Versioning;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 using Alethic.Seq.Operator.Alerts;
 using Alethic.Seq.Operator.Conversion;
@@ -8,6 +9,8 @@ using Alethic.Seq.Operator.Shared;
 
 using k8s;
 using k8s.Models;
+
+using KubeOps.Operator.Web.Webhooks.Conversion;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -22,113 +25,83 @@ namespace Alethic.Seq.Operator.Tests
         static readonly AlertConverter.V1alpha1ToV1 Alerts = new();
         static readonly InstanceConverter.V1alpha1ToV1 Instances = new();
 
-        static string Json(object? value) => KubernetesJson.Serialize(value);
-
-        static V1Alert PlainAlert() => new()
+        static V1Alert Alert() => new()
         {
-            Metadata = new V1ObjectMeta { Name = "errors", NamespaceProperty = "logging", Annotations = new Dictionary<string, string> { ["team"] = "payments" } },
-            Spec = new V1AlertSpec { InstanceRef = new V1InstanceReference { Name = "seq" }, Conf = new AlertConf { Title = "Errors", Description = "Too many" } },
+            Metadata = new V1ObjectMeta { Name = "errors", NamespaceProperty = "logging" },
+            Spec = new V1AlertSpec
+            {
+                InstanceRef = new V1InstanceReference { Name = "seq" },
+                Conf = new AlertConf
+                {
+                    Title = "Errors",
+                    Description = "Too many",
+                    IsProtected = true,
+                    SignalExpression = new SignalExpression { Id = "signal-1" },
+                },
+            },
             Status = new V1AlertStatus
             {
                 Id = "alert-1",
-                Info = new AlertInfo { Title = "Errors", IsProtected = true, IsDisabled = false, Having = "count > 0", TimeGrouping = "00:01:00" },
+                LastAppliedHash = "abc",
+                Info = new AlertInfo { Title = "Errors", IsProtected = true, IsDisabled = false, Having = "count > 0", SignalExpression = "signal-1" },
                 Conditions = [new V1EntityCondition { Type = "Ready", Status = "True" }],
             },
         };
 
-        static V1Alert FullAlert()
+        [TestMethod]
+        public void AlertRevertSetsEveryV1alpha1Field()
         {
-            var alert = PlainAlert();
-            alert.Spec.Conf!.IsProtected = true;
-            alert.Spec.Conf.SignalExpression = new SignalExpression { Union = [new() { Id = "signal-1" }, new() { SignalRef = new() { Name = "orders" } }] };
-            alert.Spec.Conf.NotificationChannels = [new() { AppInstanceRef = new() { Name = "ops-email" }, AppSettingOverrides = [new() { Name = "To", Value = "ops@example.com" }] }];
-            alert.Status.LastAppliedHash = "abc";
-            alert.Status.Info!.SignalExpression = "signal-1~signal-2";
-            return alert;
+            var alert = Alerts.Revert(Alert());
+            Assert.AreEqual("errors", alert.Metadata.Name);
+            Assert.AreEqual("seq", alert.Spec.InstanceRef!.Name);
+            Assert.AreEqual("Errors", alert.Spec.Conf!.Title);
+            Assert.AreEqual("Too many", alert.Spec.Conf.Description);
+            Assert.AreEqual("alert-1", alert.Status.Id);
+            Assert.IsTrue(alert.Status.Info!.Protected);
+            Assert.IsFalse(alert.Status.Info.Disabled);
+            Assert.AreEqual("count > 0", alert.Status.Info.Having);
+            Assert.AreEqual("Ready", alert.Status.Conditions[0].Type);
         }
 
         [TestMethod]
-        public void AlertV1alpha1CanHoldIsLeftUnannotated()
+        public void AlertConvertSetsEveryV1alpha1Field()
         {
-            var down = Alerts.Revert(PlainAlert());
-            Assert.AreEqual("Errors", down.Spec.Conf!.Title);
-            Assert.IsTrue(down.Status.Info!.Protected);
-            Assert.IsFalse(down.Metadata.Annotations.ContainsKey(V1alpha1Conversion.PreservedAnnotation));
-            Assert.AreEqual("payments", down.Metadata.Annotations["team"]);
-
-            var up = Alerts.Convert(down);
-            Assert.AreEqual(Json(PlainAlert().Spec), Json(up.Spec));
-            Assert.AreEqual(Json(PlainAlert().Status), Json(up.Status));
-        }
-
-        [TestMethod]
-        public void AlertRoundTripsThroughV1alpha1WithoutLoss()
-        {
-            var down = Alerts.Revert(FullAlert());
-            Assert.IsTrue(down.Metadata.Annotations.ContainsKey(V1alpha1Conversion.PreservedAnnotation));
-
-            // v1alpha1 has no place for these, so the frozen schema would otherwise drop them
-            var up = Alerts.Convert(KubernetesJson.Deserialize<V1alpha1Alert>(KubernetesJson.Serialize(down)));
-            Assert.AreEqual(Json(FullAlert().Spec), Json(up.Spec));
-            Assert.AreEqual(Json(FullAlert().Status), Json(up.Status));
-            Assert.IsFalse(up.Metadata.Annotations.ContainsKey(V1alpha1Conversion.PreservedAnnotation));
-            Assert.AreEqual("payments", up.Metadata.Annotations["team"]);
-        }
-
-        [TestMethod]
-        public void AlertV1alpha1ChangesWinOverWhatWasPreserved()
-        {
-            var down = Alerts.Revert(FullAlert());
-            down.Spec.Conf!.Title = "Fatal errors";
-            down.Spec.Conf.Description = null;
-
-            var up = Alerts.Convert(down);
-            Assert.AreEqual("Fatal errors", up.Spec.Conf!.Title);
-            Assert.IsNull(up.Spec.Conf.Description);
-            Assert.IsTrue(up.Spec.Conf.IsProtected);
-            Assert.AreEqual("ops-email", up.Spec.Conf.NotificationChannels![0].AppInstanceRef!.Name);
-        }
-
-        [TestMethod]
-        public void AlertWithoutARecordConvertsFromV1alpha1Alone()
-        {
-            var old = new V1alpha1Alert
+            var alert = Alerts.Convert(new V1alpha1Alert
             {
                 Metadata = new V1ObjectMeta { Name = "errors" },
-                Spec = new V1alpha1AlertSpec { InstanceRef = new V1InstanceReference { Name = "seq" }, Conf = new V1alpha1AlertConf { Title = "Errors" } },
-                Status = new V1alpha1AlertStatus { Id = "alert-1", Info = new V1alpha1AlertInfo { Protected = true, Disabled = true } },
-            };
+                Spec = new V1alpha1AlertSpec { InstanceRef = new V1InstanceReference { Name = "seq" }, Conf = new V1alpha1AlertConf { Title = "Errors", Description = "Too many" } },
+                Status = new V1alpha1AlertStatus { Id = "alert-1", Info = new V1alpha1AlertInfo { Protected = true, Disabled = true, Having = "count > 0" } },
+            });
 
-            var up = Alerts.Convert(old);
-            Assert.AreEqual("Errors", up.Spec.Conf!.Title);
-            Assert.IsNull(up.Spec.Conf.SignalExpression);
-            Assert.AreEqual("alert-1", up.Status.Id);
-            Assert.IsTrue(up.Status.Info!.IsProtected);
-            Assert.IsTrue(up.Status.Info.IsDisabled);
+            Assert.AreEqual("seq", alert.Spec.InstanceRef!.Name);
+            Assert.AreEqual("Errors", alert.Spec.Conf!.Title);
+            Assert.AreEqual("Too many", alert.Spec.Conf.Description);
+            Assert.AreEqual("alert-1", alert.Status.Id);
+            Assert.IsTrue(alert.Status.Info!.IsProtected);
+            Assert.IsTrue(alert.Status.Info.IsDisabled);
+            Assert.AreEqual("count > 0", alert.Status.Info.Having);
+        }
+
+        /// <summary>
+        /// v1alpha1 has no place for what v1 added, so an Alert written back through v1alpha1 loses it.
+        /// </summary>
+        [TestMethod]
+        public void AlertWrittenThroughV1alpha1LosesWhatOnlyV1Has()
+        {
+            var alert = Alerts.Convert(Alerts.Revert(Alert()));
+            Assert.AreEqual("Errors", alert.Spec.Conf!.Title);
+            Assert.IsNull(alert.Spec.Conf.IsProtected);
+            Assert.IsNull(alert.Spec.Conf.SignalExpression);
+            Assert.IsNull(alert.Status.LastAppliedHash);
+            Assert.IsNull(alert.Status.Info!.SignalExpression);
         }
 
         [TestMethod]
-        public void UnreadableRecordIsIgnored()
+        public void AlertWithoutConfOrStatusConverts()
         {
-            var down = Alerts.Revert(FullAlert());
-            down.Metadata.Annotations[V1alpha1Conversion.PreservedAnnotation] = "{not json";
-
-            var up = Alerts.Convert(down);
-            Assert.AreEqual("Errors", up.Spec.Conf!.Title);
-            Assert.IsNull(up.Spec.Conf.SignalExpression);
-            Assert.IsFalse(up.Metadata.Annotations.ContainsKey(V1alpha1Conversion.PreservedAnnotation));
-        }
-
-        [TestMethod]
-        public void ConvertedObjectsCarryTheirOwnVersion()
-        {
-            var down = Alerts.Revert(FullAlert());
-            Assert.AreEqual("seq.k8s.datalust.co/v1alpha1", down.ApiVersion);
-            Assert.AreEqual("Alert", down.Kind);
-
-            var up = Alerts.Convert(down);
-            Assert.AreEqual("seq.k8s.datalust.co/v1", up.ApiVersion);
-            Assert.AreEqual("Alert", up.Kind);
+            var alert = Alerts.Convert(new V1alpha1Alert { Metadata = new V1ObjectMeta { Name = "errors" }, Spec = new V1alpha1AlertSpec() });
+            Assert.IsNull(alert.Spec.Conf);
+            Assert.IsNull(alert.Status.Info);
         }
 
         static V1Instance Instance() => new()
@@ -139,44 +112,68 @@ namespace Alethic.Seq.Operator.Tests
                 Remote = new InstanceRemoteSpec { Endpoint = "http://seq" },
                 Permissions =
                 [
-                    new InstancePermission { Namespaces = new() { From = InstancePermissionNamespaceFrom.Same }, Alerts = new() { Create = true }, Apps = new() { Create = true }, NuGetFeeds = new() { Create = true } },
-                    new InstancePermission { Namespaces = new() { From = InstancePermissionNamespaceFrom.All }, AppInstances = new() { Attach = true } },
+                    new InstancePermission { Namespaces = new() { From = InstancePermissionNamespaceFrom.Same }, Alerts = new() { Create = true }, Apps = new() { Create = true } },
+                    new InstancePermission { Namespaces = new() { From = InstancePermissionNamespaceFrom.All }, Signals = new() { Attach = true }, AppInstances = new() { Attach = true } },
                 ],
             },
+            Status = new V1InstanceStatus { Conditions = [new V1EntityCondition { Type = "Ready", Status = "True" }] },
         };
 
         [TestMethod]
-        public void InstancePermissionsRoundTripThroughV1alpha1()
+        public void InstanceRevertSetsEveryV1alpha1Field()
         {
-            var down = Instances.Revert(Instance());
-            Assert.AreEqual(2, down.Spec.Permissions!.Length);
-            Assert.IsTrue(down.Spec.Permissions[0].Alerts!.Create);
-            Assert.IsTrue(down.Metadata.Annotations.ContainsKey(V1alpha1Conversion.PreservedAnnotation));
-
-            var up = Instances.Convert(KubernetesJson.Deserialize<V1alpha1Instance>(KubernetesJson.Serialize(down)));
-            Assert.AreEqual(Json(Instance().Spec), Json(up.Spec));
+            var instance = Instances.Revert(Instance());
+            Assert.AreEqual("http://seq", instance.Spec.Remote!.Endpoint);
+            Assert.AreEqual(2, instance.Spec.Permissions!.Length);
+            Assert.AreEqual(InstancePermissionNamespaceFrom.Same, instance.Spec.Permissions[0].Namespaces!.From);
+            Assert.IsTrue(instance.Spec.Permissions[0].Alerts!.Create);
+            Assert.IsTrue(instance.Spec.Permissions[1].Signals!.Attach);
+            Assert.AreEqual("Ready", instance.Status.Conditions[0].Type);
         }
 
+        /// <summary>
+        /// v1alpha1 permissions have no place for nuGetFeeds, apps and appInstances, so an Instance written back through
+        /// v1alpha1 loses them.
+        /// </summary>
         [TestMethod]
-        public void InstancePermissionsAddedThroughV1alpha1HaveNoneOfTheNewKinds()
+        public void InstanceWrittenThroughV1alpha1LosesTheNewPermissions()
         {
-            var down = Instances.Revert(Instance());
-            down.Spec.Permissions = [down.Spec.Permissions![0], down.Spec.Permissions[1], new V1alpha1InstancePermission { Signals = new() { Create = true } }];
-
-            var up = Instances.Convert(down);
-            Assert.AreEqual(3, up.Spec.Permissions!.Length);
-            Assert.IsTrue(up.Spec.Permissions[0].Apps!.Create);
-            Assert.IsTrue(up.Spec.Permissions[1].AppInstances!.Attach);
-            Assert.IsNull(up.Spec.Permissions[2].Apps);
-            Assert.IsTrue(up.Spec.Permissions[2].Signals!.Create);
+            var instance = Instances.Convert(Instances.Revert(Instance()));
+            Assert.IsTrue(instance.Spec.Permissions![0].Alerts!.Create);
+            Assert.IsNull(instance.Spec.Permissions[0].Apps);
+            Assert.IsNull(instance.Spec.Permissions[1].AppInstances);
         }
 
+        /// <summary>
+        /// Sends a ConversionReview through the webhook as the API server would, and checks each converted object comes
+        /// back as the version asked for.
+        /// </summary>
         [TestMethod]
-        public void InstanceWithoutNewPermissionsIsLeftUnannotated()
+        [DataRow("seq.k8s.datalust.co/v1", "seq.k8s.datalust.co/v1alpha1")]
+        [DataRow("seq.k8s.datalust.co/v1alpha1", "seq.k8s.datalust.co/v1")]
+        public void WebhookReturnsTheDesiredVersion(string from, string desired)
         {
-            var instance = Instance();
-            instance.Spec.Permissions = null;
-            Assert.IsNull(Instances.Revert(instance).Metadata.Annotations);
+            var source = from.EndsWith("/v1") ? KubernetesJson.Serialize(Alert()) : KubernetesJson.Serialize(Alerts.Revert(Alert()));
+            var review = new JsonObject
+            {
+                ["apiVersion"] = "apiextensions.k8s.io/v1",
+                ["kind"] = "ConversionReview",
+                ["request"] = new JsonObject
+                {
+                    ["uid"] = "request-1",
+                    ["desiredAPIVersion"] = desired,
+                    ["objects"] = new JsonArray(JsonNode.Parse(source)),
+                },
+            };
+
+            var request = JsonSerializer.Deserialize<ConversionRequest>(review.ToJsonString(), new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+            var result = new AlertConverter().Convert(request);
+
+            var response = JsonNode.Parse(JsonSerializer.Serialize(result, result.GetType(), new JsonSerializerOptions(JsonSerializerDefaults.Web)))!;
+            var converted = response["response"]!["convertedObjects"]![0]!;
+            Assert.AreEqual(desired, converted["apiVersion"]!.GetValue<string>(), response.ToJsonString());
+            Assert.AreEqual("Alert", converted["kind"]!.GetValue<string>());
+            Assert.AreEqual("Errors", converted["spec"]!["conf"]!["title"]!.GetValue<string>());
         }
 
     }

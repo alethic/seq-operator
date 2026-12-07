@@ -13,7 +13,7 @@ It can:
 - **Hand API keys to workloads** as Kubernetes Secrets containing the Seq endpoint and token.
 
 > [!NOTE]
-> The resources are at `v1`, and their shape is now stable. `v1alpha1` is still served, with the same schema, for
+> The resources are at `v1`, and their shape is now stable. `v1alpha1` is still served, as it was released, for
 > existing manifests; see [Moving to v1](#moving-to-v1).
 
 ## Installation
@@ -596,9 +596,10 @@ therefore converts these two kinds between versions through a conversion webhook
 still have identical schemas and need none.
 
 - Nothing changes for clients of `v1`, the operator included.
-- A `v1alpha1` client sees only the fields `v1alpha1` has. The rest are carried in the
-  `seq.k8s.datalust.co/v1-preserved` annotation, so writing the object back through `v1alpha1` loses nothing, and
-  the fields it does change take effect. To use the new fields, move the manifest to `v1`.
+- A `v1alpha1` client sees only the fields `v1alpha1` has. Writing an Alert or Instance through `v1alpha1` replaces
+  it with what `v1alpha1` can hold, so the fields only `v1` has are lost: the new Alert settings, and the `nuGetFeeds`,
+  `apps` and `appInstances` permissions. Move a manifest to `v1` before you use any of them, and from then on write
+  it only through `v1`.
 - Requests for Alerts and Instances through `v1alpha1`, and reads of any of their objects still stored as `v1alpha1`,
   need the operator to be running; while it's down they fail. Objects are stored as `v1` once they're written, which
   the operator does when it updates their status.

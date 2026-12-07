@@ -10,7 +10,8 @@ namespace Alethic.Seq.Operator.Conversion
 {
 
     /// <summary>
-    /// Converts Instances between v1, which is stored, and the frozen v1alpha1.
+    /// Converts Instances between v1, which is stored, and the frozen v1alpha1. v1alpha1 permissions have no place for
+    /// <c>nuGetFeeds</c>, <c>apps</c> and <c>appInstances</c>, so an Instance written through v1alpha1 loses them.
     /// </summary>
     [RequiresPreviewFeatures]
     [ConversionWebhook(typeof(V1Instance))]
@@ -27,57 +28,41 @@ namespace Alethic.Seq.Operator.Conversion
         {
 
             /// <inheritdoc />
-            public V1Instance Convert(V1alpha1Instance from) => V1alpha1Conversion.Up<V1alpha1Instance, V1Instance, V1InstanceSpec, V1InstanceStatus>(from, Overlay);
-
-            /// <inheritdoc />
-            public V1alpha1Instance Revert(V1Instance to) => V1alpha1Conversion.Down<V1Instance, V1InstanceSpec, V1InstanceStatus, V1alpha1Instance>(to, Down, Overlay);
-
-            static V1alpha1Instance Down(V1Instance source) => new V1alpha1Instance
+            public V1Instance Convert(V1alpha1Instance from)
             {
-                Spec = new V1alpha1InstanceSpec
-                {
-                    Remote = source.Spec.Remote,
-                    Deployment = source.Spec.Deployment,
-                    Permissions = source.Spec.Permissions?.Select(i => new V1alpha1InstancePermission
-                    {
-                        Namespaces = i.Namespaces,
-                        Alerts = i.Alerts,
-                        ApiKeys = i.ApiKeys,
-                        RetentionPolicies = i.RetentionPolicies,
-                        Signals = i.Signals,
-                    }).ToArray(),
-                    Conf = source.Spec.Conf,
-                },
-                Status = source.Status,
-            };
-
-            /// <summary>
-            /// Lays every field v1alpha1 has over <paramref name="target"/>, leaving the fields only v1 has as they are.
-            /// The permissions v1alpha1 has no place for are kept by position, as they are matched in order.
-            /// </summary>
-            static void Overlay(V1alpha1Instance source, V1Instance target)
-            {
-                target.Spec ??= new V1InstanceSpec();
-                target.Spec.Remote = source.Spec?.Remote;
-                target.Spec.Deployment = source.Spec?.Deployment;
-                target.Spec.Conf = source.Spec?.Conf;
-
-                var preserved = target.Spec.Permissions;
-                target.Spec.Permissions = source.Spec?.Permissions?.Select((i, n) => new InstancePermission
+                var result = new V1Instance { Metadata = from.Metadata };
+                result.Spec.Remote = from.Spec?.Remote;
+                result.Spec.Deployment = from.Spec?.Deployment;
+                result.Spec.Permissions = from.Spec?.Permissions?.Select(i => new InstancePermission
                 {
                     Namespaces = i.Namespaces,
                     Alerts = i.Alerts,
                     ApiKeys = i.ApiKeys,
                     RetentionPolicies = i.RetentionPolicies,
                     Signals = i.Signals,
-                    AppInstances = preserved?.ElementAtOrDefault(n)?.AppInstances,
-                    Apps = preserved?.ElementAtOrDefault(n)?.Apps,
-                    NuGetFeeds = preserved?.ElementAtOrDefault(n)?.NuGetFeeds,
                 }).ToArray();
+                result.Spec.Conf = from.Spec?.Conf;
+                result.Status = from.Status;
+                return result;
+            }
 
-                // the status has the same schema in both versions
-                if (source.Status is { } status)
-                    target.Status = status;
+            /// <inheritdoc />
+            public V1alpha1Instance Revert(V1Instance to)
+            {
+                var result = new V1alpha1Instance { Metadata = to.Metadata };
+                result.Spec.Remote = to.Spec?.Remote;
+                result.Spec.Deployment = to.Spec?.Deployment;
+                result.Spec.Permissions = to.Spec?.Permissions?.Select(i => new V1alpha1InstancePermission
+                {
+                    Namespaces = i.Namespaces,
+                    Alerts = i.Alerts,
+                    ApiKeys = i.ApiKeys,
+                    RetentionPolicies = i.RetentionPolicies,
+                    Signals = i.Signals,
+                }).ToArray();
+                result.Spec.Conf = to.Spec?.Conf;
+                result.Status = to.Status;
+                return result;
             }
 
         }

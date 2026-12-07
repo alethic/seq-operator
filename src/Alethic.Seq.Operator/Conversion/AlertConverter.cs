@@ -9,7 +9,8 @@ namespace Alethic.Seq.Operator.Conversion
 {
 
     /// <summary>
-    /// Converts Alerts between v1, which is stored, and the frozen v1alpha1.
+    /// Converts Alerts between v1, which is stored, and the frozen v1alpha1. v1alpha1 has no place for what v1 added,
+    /// so an Alert written through v1alpha1 loses it.
     /// </summary>
     [RequiresPreviewFeatures]
     [ConversionWebhook(typeof(V1Alert))]
@@ -26,88 +27,57 @@ namespace Alethic.Seq.Operator.Conversion
         {
 
             /// <inheritdoc />
-            public V1Alert Convert(V1alpha1Alert from) => V1alpha1Conversion.Up<V1alpha1Alert, V1Alert, V1AlertSpec, V1AlertStatus>(from, Overlay);
+            public V1Alert Convert(V1alpha1Alert from)
+            {
+                var result = new V1Alert { Metadata = from.Metadata };
+                result.Spec.InstanceRef = from.Spec?.InstanceRef;
+                result.Spec.Conf = from.Spec?.Conf is { } conf ? new AlertConf { Title = conf.Title, Description = conf.Description } : null;
+                result.Status.Id = from.Status?.Id;
+                result.Status.Info = from.Status?.Info is { } info ? new AlertInfo
+                {
+                    Title = info.Title,
+                    Description = info.Description,
+                    OwnerId = info.OwnerId,
+                    IsProtected = info.Protected,
+                    IsDisabled = info.Disabled,
+                    Where = info.Where,
+                    GroupBy = info.GroupBy,
+                    TimeGrouping = info.TimeGrouping,
+                    Select = info.Select,
+                    Having = info.Having,
+                    NotificationLevel = info.NotificationLevel,
+                    NotificationProperties = info.NotificationProperties,
+                    SuppressionTime = info.SuppressionTime,
+                } : null;
+                result.Status.Conditions = from.Status?.Conditions ?? [];
+                return result;
+            }
 
             /// <inheritdoc />
-            public V1alpha1Alert Revert(V1Alert to) => V1alpha1Conversion.Down<V1Alert, V1AlertSpec, V1AlertStatus, V1alpha1Alert>(to, Down, Overlay);
-
-            static V1alpha1Alert Down(V1Alert source) => new V1alpha1Alert
+            public V1alpha1Alert Revert(V1Alert to)
             {
-                Spec = new V1alpha1AlertSpec
+                var result = new V1alpha1Alert { Metadata = to.Metadata };
+                result.Spec.InstanceRef = to.Spec?.InstanceRef;
+                result.Spec.Conf = to.Spec?.Conf is { } conf ? new V1alpha1AlertConf { Title = conf.Title, Description = conf.Description } : null;
+                result.Status.Id = to.Status?.Id;
+                result.Status.Info = to.Status?.Info is { } info ? new V1alpha1AlertInfo
                 {
-                    InstanceRef = source.Spec.InstanceRef,
-                    Conf = source.Spec.Conf is { } conf ? new V1alpha1AlertConf { Title = conf.Title, Description = conf.Description } : null,
-                },
-                Status = source.Status is { } status ? new V1alpha1AlertStatus
-                {
-                    Id = status.Id,
-                    Info = status.Info is { } info ? new V1alpha1AlertInfo
-                    {
-                        Title = info.Title,
-                        Description = info.Description,
-                        OwnerId = info.OwnerId,
-                        Protected = info.IsProtected,
-                        Disabled = info.IsDisabled,
-                        Where = info.Where,
-                        GroupBy = info.GroupBy,
-                        TimeGrouping = info.TimeGrouping,
-                        Select = info.Select,
-                        Having = info.Having,
-                        NotificationLevel = info.NotificationLevel,
-                        NotificationProperties = info.NotificationProperties,
-                        SuppressionTime = info.SuppressionTime,
-                    } : null,
-                    Conditions = status.Conditions,
-                } : new V1alpha1AlertStatus(),
-            };
-
-            /// <summary>
-            /// Lays every field v1alpha1 has over <paramref name="target"/>, leaving the fields only v1 has as they are.
-            /// </summary>
-            static void Overlay(V1alpha1Alert source, V1Alert target)
-            {
-                target.Spec ??= new V1AlertSpec();
-                target.Spec.InstanceRef = source.Spec?.InstanceRef;
-
-                if (source.Spec?.Conf is { } conf)
-                {
-                    target.Spec.Conf ??= new AlertConf();
-                    target.Spec.Conf.Title = conf.Title;
-                    target.Spec.Conf.Description = conf.Description;
-                }
-                else
-                {
-                    target.Spec.Conf = null;
-                }
-
-                if (source.Status is not { } status)
-                    return;
-
-                target.Status ??= new V1AlertStatus();
-                target.Status.Id = status.Id;
-                target.Status.Conditions = status.Conditions ?? [];
-
-                if (status.Info is { } info)
-                {
-                    target.Status.Info ??= new AlertInfo();
-                    target.Status.Info.Title = info.Title;
-                    target.Status.Info.Description = info.Description;
-                    target.Status.Info.OwnerId = info.OwnerId;
-                    target.Status.Info.IsProtected = info.Protected;
-                    target.Status.Info.IsDisabled = info.Disabled;
-                    target.Status.Info.Where = info.Where;
-                    target.Status.Info.GroupBy = info.GroupBy;
-                    target.Status.Info.TimeGrouping = info.TimeGrouping;
-                    target.Status.Info.Select = info.Select;
-                    target.Status.Info.Having = info.Having;
-                    target.Status.Info.NotificationLevel = info.NotificationLevel;
-                    target.Status.Info.NotificationProperties = info.NotificationProperties;
-                    target.Status.Info.SuppressionTime = info.SuppressionTime;
-                }
-                else
-                {
-                    target.Status.Info = null;
-                }
+                    Title = info.Title,
+                    Description = info.Description,
+                    OwnerId = info.OwnerId,
+                    Protected = info.IsProtected,
+                    Disabled = info.IsDisabled,
+                    Where = info.Where,
+                    GroupBy = info.GroupBy,
+                    TimeGrouping = info.TimeGrouping,
+                    Select = info.Select,
+                    Having = info.Having,
+                    NotificationLevel = info.NotificationLevel,
+                    NotificationProperties = info.NotificationProperties,
+                    SuppressionTime = info.SuppressionTime,
+                } : null;
+                result.Status.Conditions = to.Status?.Conditions ?? [];
+                return result;
             }
 
         }

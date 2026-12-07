@@ -13,13 +13,13 @@ namespace Alethic.Seq.Operator.Alerts
     /// </summary>
     /// <remarks>
     /// v1 has grown since, so the API server converts between the two through the operator's conversion webhook,
-    /// <see cref="Conversion.AlertConverter"/>, which carries what v1alpha1 cannot hold in an annotation. Never change this
-    /// type's schema: v1alpha1 stays as it was released.
+    /// <see cref="Conversion.AlertConverter"/>. v1alpha1 has no place for what v1 added, so an object written through v1alpha1 loses
+    /// it. Never change this type's schema: v1alpha1 stays as it was released.
     /// </remarks>
     [EntityScope(EntityScope.Namespaced)]
     [KubernetesEntity(Group = "seq.k8s.datalust.co", ApiVersion = "v1alpha1", Kind = "Alert")]
     [KubernetesEntityShortNames("seqalert")]
-    public class V1alpha1Alert : CustomKubernetesEntity<V1alpha1AlertSpec, V1alpha1AlertStatus>
+    public partial class V1alpha1Alert : CustomKubernetesEntity<V1alpha1AlertSpec, V1alpha1AlertStatus>
     {
 
     }

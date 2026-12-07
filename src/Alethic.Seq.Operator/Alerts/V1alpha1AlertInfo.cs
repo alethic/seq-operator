@@ -7,8 +7,8 @@ namespace Alethic.Seq.Operator.Alerts
 {
 
     /// <remarks>
-    /// Frozen as v1alpha1 was released: never change it. v1 has grown since, and the conversion webhook carries what
-    /// v1alpha1 cannot hold; see <see cref="Conversion.V1alpha1Conversion"/>.
+    /// Frozen as v1alpha1 was released: never change it. v1 has grown since; the conversion webhook converts between
+    /// the two.
     /// </remarks>
     public class V1alpha1AlertInfo
     {
