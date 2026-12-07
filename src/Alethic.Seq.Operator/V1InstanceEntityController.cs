@@ -1,9 +1,13 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Alethic.Seq.Operator.Instance;
 using Alethic.Seq.Operator.Options;
+using Alethic.Seq.Operator.Shared;
+using Alethic.Seq.Operator.Signals;
 
 using k8s;
 using k8s.Models;
@@ -16,6 +20,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using Seq.Api;
+using Seq.Api.Model.Signals;
 
 namespace Alethic.Seq.Operator
 {
@@ -154,6 +159,105 @@ namespace Alethic.Seq.Operator
             {
                 Logger.LogError(e, "{EntityTypeName} {Namespace}/{Name} could not remove {Id} from Seq; it is now orphaned and must be removed by hand.", EntityTypeName, entity.Namespace(), entity.Name(), id);
             }
+        }
+
+        /// <summary>
+        /// Resolves a reference to another resource of the operator to the ID of the object it created in Seq. The
+        /// resource must belong to the same Seq instance; one that does not exist, or has not been created in Seq yet,
+        /// is retried.
+        /// </summary>
+        /// <typeparam name="TTarget"></typeparam>
+        /// <param name="instance">The Seq instance of <paramref name="entity"/>.</param>
+        /// <param name="entity">The resource holding the reference.</param>
+        /// <param name="kind">The kind of the referenced resource, for messages.</param>
+        /// <param name="reference"></param>
+        /// <param name="instanceRefOf">Gives the Seq instance of the referenced resource.</param>
+        /// <param name="idOf">Gives the Seq ID of the referenced resource.</param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        protected async Task<string> ResolveReferenceIdAsync<TTarget>(V1Instance instance, TEntity entity, string kind, V1EntityReference reference, Func<TTarget, V1InstanceReference?> instanceRefOf, Func<TTarget, string?> idOf, CancellationToken cancellationToken)
+            where TTarget : IKubernetesObject<V1ObjectMeta>
+        {
+            if (string.IsNullOrWhiteSpace(reference.Name))
+                throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: a {kind} reference has no name.");
+
+            var ns = reference.Namespace ?? entity.Namespace();
+
+            // read past the lookup cache: the ID appears in the status of the resource only once it has been created in Seq
+            var target = await Kube.GetAsync<TTarget>(reference.Name, ns, cancellationToken: cancellationToken);
+            if (target is null)
+                throw new RetryException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} references {kind} {ns}/{reference.Name}, which does not exist.");
+
+            // an ID means nothing to any other Seq server
+            var targetInstanceRef = instanceRefOf(target);
+            var targetInstanceName = targetInstanceRef?.Name;
+            var targetInstanceNamespace = targetInstanceRef?.Namespace ?? target.Namespace();
+            if (targetInstanceName != instance.Name() || targetInstanceNamespace != instance.Namespace())
+                throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: {kind} {ns}/{reference.Name} belongs to Seq instance {targetInstanceNamespace}/{targetInstanceName}, not {instance.Namespace()}/{instance.Name()}.");
+
+            if (idOf(target) is not { Length: > 0 } id)
+                throw new RetryException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} references {kind} {ns}/{reference.Name}, which has not been created in Seq yet.");
+
+            return id;
+        }
+
+        /// <summary>
+        /// Resolves the Signal resources a signal expression references, and builds the expression Seq uses, or
+        /// <c>null</c> for no signals.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="entity"></param>
+        /// <param name="expression"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        protected async Task<SignalExpressionPart?> ResolveSignalExpressionAsync(V1Instance instance, TEntity entity, SignalExpression expression, CancellationToken cancellationToken)
+        {
+            var ids = new Dictionary<(string Namespace, string Name), string>();
+
+            foreach (var reference in expression.References())
+            {
+                var key = (reference.Namespace ?? entity.Namespace(), reference.Name ?? "");
+                if (ids.ContainsKey(key) == false)
+                    ids[key] = await ResolveReferenceIdAsync<V1Signal>(instance, entity, "Signal", reference, i => i.Spec.InstanceRef, i => i.Status?.Id, cancellationToken);
+            }
+
+            return expression.ToApi(reference => ids[(reference.Namespace ?? entity.Namespace(), reference.Name ?? "")]);
+        }
+
+        /// <summary>
+        /// Resolves the values of app settings, reading those from Secrets in the namespace of the resource.
+        /// </summary>
+        /// <param name="entity"></param>
+        /// <param name="settings"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        protected async Task<ResolvedAppSettings> ResolveSettingsAsync(TEntity entity, IEnumerable<AppSetting> settings, CancellationToken cancellationToken)
+        {
+            var values = new Dictionary<string, string?>();
+            var fromSecrets = new HashSet<string>();
+            var lines = new List<string>();
+
+            foreach (var setting in settings)
+            {
+                if (setting.Name is not { } name)
+                    continue;
+
+                if (setting.ValueFrom?.SecretKeyRef is { } secretKeyRef)
+                {
+                    var (value, resourceVersion) = await Lookup.ResolveSecretKeyAsync(secretKeyRef, entity.Namespace(), cancellationToken);
+                    values[name] = value;
+                    fromSecrets.Add(name);
+                    lines.Add($"{name}<-{secretKeyRef.Name}/{secretKeyRef.Key}@{resourceVersion}");
+                }
+                else
+                {
+                    values[name] = setting.Value;
+                    lines.Add($"{name}={setting.Value}");
+                }
+            }
+
+            lines.Sort(StringComparer.Ordinal);
+            return new ResolvedAppSettings(values, fromSecrets, AppSettingValues.Hash(lines));
         }
 
         /// <inheritdoc />

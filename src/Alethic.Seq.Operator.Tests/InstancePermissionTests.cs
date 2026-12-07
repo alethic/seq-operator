@@ -31,6 +31,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.RetentionPolicies?.Create));
             Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.Signals?.Create));
             Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.Signals?.Attach));
+            Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.NuGetFeeds?.Create));
+            Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.NuGetFeeds?.Attach));
+            Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.Apps?.Create));
+            Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.AppInstances?.Create));
         }
 
         [TestMethod]
@@ -39,6 +43,8 @@ namespace Alethic.Seq.Operator.Tests
             var ns = Namespace("app");
             Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.ApiKeys?.Create));
             Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.Signals?.Create));
+            Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.Apps?.Create));
+            Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.AppInstances?.Create));
         }
 
     }

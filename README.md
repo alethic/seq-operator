@@ -9,7 +9,7 @@ It can:
   issue itself a management API key.
 - **Manage an existing Seq server**, inside or outside the cluster, given a login or an API key.
 - **Configure Seq declaratively**: server settings, authentication providers, licensing, API keys, signals,
-  alerts and retention policies.
+  retention policies, alerts, and the Seq apps and feeds that alerts notify through.
 - **Hand API keys to workloads** as Kubernetes Secrets containing the Seq endpoint and token.
 
 > [!NOTE]
@@ -56,6 +56,9 @@ All resources are in the `seq.k8s.datalust.co/v1` API group.
 | `Signal` | `seqsignal` | A shared Seq signal. |
 | `RetentionPolicy` | `seqretentionpolicy` | A Seq retention policy. |
 | `Alert` | `seqalert` | A Seq alert. |
+| `NuGetFeed` | `seqnugetfeed` | A NuGet feed Seq installs apps from. |
+| `App` | `seqapp` | A Seq app: a package installed from a feed. |
+| `AppInstance` | `seqappinstance` | A configured instance of a Seq app, such as one that sends email. |
 
 Everything other than `Instance` points at an Instance with `spec.instanceRef`, and puts the settings it
 manages under `spec.conf`.
@@ -330,6 +333,105 @@ spec:
 
 `retentionTime` is a .NET `TimeSpan`, written `d.hh:mm:ss`.
 
+### Apps and app instances
+
+Seq sends alert notifications through apps: an App installs an app's NuGet package, and an AppInstance runs it with
+its settings filled in, such as the addresses an email app sends to. Alerts then name AppInstances as their
+notification channels.
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: App
+metadata:
+  name: email
+  namespace: logging
+spec:
+  instanceRef:
+    name: seq
+  conf:
+    packageId: Seq.App.EmailPlus
+    version: 5.0.0
+---
+apiVersion: seq.k8s.datalust.co/v1
+kind: AppInstance
+metadata:
+  name: ops-email
+  namespace: logging
+spec:
+  instanceRef:
+    name: seq
+  conf:
+    appRef:
+      name: email
+    title: Ops email
+    settings:
+    - name: From
+      value: seq@example.com
+    - name: To
+      value: ops@example.com
+    - name: Host
+      value: smtp.example.com
+    - name: Password
+      valueFrom:
+        secretKeyRef:
+          name: smtp
+          key: password
+    invocationOverridableSettings:
+    - To
+```
+
+**App.** `packageId` and `version` are required. Raising `version` updates the app, and with it every instance of
+it. The package comes from Seq's nuget.org feed unless `feedRef` names a NuGetFeed resource or `feedId` a feed
+already in Seq. The package and feed can't change once the app is installed: delete the App and create it again.
+The App's status lists the settings the package defines, with their types, which is where to look up what its
+instances can set.
+
+**AppInstance.** `appRef` names an App resource, or `appId` an app already in Seq, such as `hostedapp-20`; it can't
+change once the instance exists. `title` is required. `settings` works like a container's `env`: each entry has a
+`name` and either a `value` or a `valueFrom.secretKeyRef` to a Secret in the AppInstance's namespace. When set, the
+list is every setting the instance has, and anything left out is cleared. The status shows the settings Seq has,
+with values from Secrets, and the sensitive ones Seq never returns, shown as `<set>`.
+
+Seq doesn't return sensitive values such as passwords, so the operator can't tell by looking whether one has
+changed. Instead it records a hash of what it last sent in `status.lastAppliedHash`, made from the spec and the
+versions of the Secrets it read, and sends the settings again when that changes. So an edit to a Secret an
+AppInstance reads from reaches the app instance at the next reconcile.
+
+The rest of the conf follows Seq's own names:
+
+- `invocationOverridableSettings`: the settings an alert's notification channel may override
+- `acceptDirectInvocation`: whether users may send events to the instance by hand
+- `acceptPrivilegedInvocation`: whether alerts may notify through it
+- `acceptStreamedEvents`, with `streamedSignalExpression`: whether events arriving in Seq are sent to it, and
+  which ones
+- `suppressionTime` and `eventsPerSuppressionWindow`
+- `inputSettings`, the same as an ApiKey's, for apps that bring events into Seq
+
+A **NuGetFeed** adds a feed to install private packages from:
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: NuGetFeed
+metadata:
+  name: private
+  namespace: logging
+spec:
+  instanceRef:
+    name: seq
+  conf:
+    name: Private packages
+    location: https://nuget.example.com/v3/index.json
+    username: seq
+    passwordRef:
+      name: nuget-feed
+      key: password
+```
+
+A NuGetFeed whose `location` matches a feed Seq already has adopts that feed rather than adding a second one, if
+the Instance permits attaching. Its password works like an AppInstance's sensitive settings. Deleting the NuGetFeed
+deletes the feed in Seq, an adopted one included; to keep Seq's own nuget.org feed, leave it out, since an App given
+no feed installs from it anyway.
+
 ### Alerts
 
 An Alert creates a shared Seq alert. As on the other resources, anything left out of `conf` is not changed in Seq,
@@ -347,11 +449,15 @@ spec:
     name: seq
   conf:
     title: Orders errors
-    description: More than ten errors in five minutes from the orders service
-    signals:
-    - signalRef:
-        name: orders
-    - id: signal-m33301
+    description: More than ten errors in five minutes from the orders or payments service
+    signalExpression:
+      intersection:
+      - id: signal-m33301
+      - union:
+        - signalRef:
+            name: orders
+        - signalRef:
+            name: payments
     where: Environment = 'production'
     groupBy:
     - value: Environment
@@ -364,39 +470,52 @@ spec:
     notificationProperties:
       Team: payments
     notificationChannels:
-    - appInstanceTitle: Ops email
+    - appInstanceRef:
+        name: ops-email
       message: Orders are failing
       includeContributingEvents: true
       includedContributingEventLimit: 5
+      appSettingOverrides:
+      - name: To
+        value: payments@example.com
     suppressionTime: "01:00:00"
 ```
 
-`signals` limits the events the alert looks at to those matching every signal listed. Name a Signal resource with
-`signalRef`, or a signal already in Seq with `id`, such as `signal-m33301`, the built-in Errors signal. A `signalRef`
-must point at a Signal for the same Instance, and the Alert waits until that Signal has been created in Seq.
+`signalExpression` limits the events the alert looks at. Each level sets exactly one of:
 
-`notificationChannels` lists the Seq apps that receive the alert's notifications. Each names an app instance by
-`appInstanceId` or, so the same manifest works against more than one Seq server, by `appInstanceTitle`, which must
-match exactly one app instance. A channel's `appSettingOverrides` only work for settings the app instance allows to
-be overridden. Seq never returns the values of sensitive settings, so a channel still sending to the same app keeps
-them, along with any field the spec leaves out.
+- `id`: a signal already in Seq, such as `signal-m33301`, the built-in Errors signal
+- `signalRef`: a Signal resource for the same Instance; the Alert waits until it has been created in Seq
+- `union`: events matching any of a list
+- `intersection`: events matching all of a list
 
-`timeGrouping` and `suppressionTime` are .NET `TimeSpan`s, written `d.hh:mm:ss`. `select`, `groupBy`, `signals`,
-`notificationProperties` and `notificationChannels` replace what Seq has when they're set; an empty list clears
-it. The alert's status shows it as Seq has it, with its signals written in Seq's own notation (`,` for "and", `~` for
+The operands of a `union` or `intersection` can themselves be a `union` or `intersection` of single signals, so an
+expression can be an "and" of "or"s, as above, or an "or" of "and"s. `signalExpression: {}` means no signals.
+AppInstance's `streamedSignalExpression` works the same way.
+
+`notificationChannels` lists the app instances that receive the alert's notifications. Each names an AppInstance
+resource with `appInstanceRef`, or an app instance already in Seq with `appInstanceId`. `appSettingOverrides` takes
+the same entries as an AppInstance's `settings`, Secrets included, and only works for settings the app instance
+lists in `invocationOverridableSettings`. A channel still sending to the same app instance keeps its id in Seq,
+along with any field the spec leaves out.
+
+`timeGrouping` and `suppressionTime` are .NET `TimeSpan`s, written `d.hh:mm:ss`. `select`, `groupBy`,
+`notificationProperties` and `notificationChannels` replace what Seq has when they're set; an empty list clears it.
+The alert's status shows it as Seq has it, with its signals written in Seq's own notation (`,` for "and", `~` for
 "or").
 
 ### Which namespaces may use an Instance
 
-By default an Instance accepts ApiKeys, Signals, RetentionPolicies and Alerts from its own namespace only. To change
-this, set `spec.permissions`.
+By default an Instance accepts every kind of resource from its own namespace only. To change this, set
+`spec.permissions`.
 
 `spec.permissions` is a list of entries. For each resource, the first entry whose `namespaces` matches the
 resource's namespace decides what it may do. `from` is one of `Same` (the default), `All`, `Selector` or `None`.
 Setting `spec.permissions` replaces the defaults entirely.
 
-Each entry takes `apiKeys`, `alerts`, `signals` and `retentionPolicies`, each with `create` (create new objects in
-Seq) and `attach` (adopt existing ones). `apiKeys` also controls what a key may be:
+Each entry takes `apiKeys`, `alerts`, `signals`, `retentionPolicies`, `nuGetFeeds`, `apps` and `appInstances`, each
+with `create` (create new objects in Seq) and `attach` (adopt existing ones). A kind an entry leaves out may do
+neither. Of the new kinds, only NuGetFeed ever adopts an existing object; Apps and AppInstances are always created.
+`apiKeys` also controls what a key may be:
 
 | flag | controls | when not set |
 | --- | --- | --- |
@@ -451,8 +570,8 @@ take that away.
 
 ### Deletion
 
-Each resource carries a finalizer. Deleting an ApiKey, Signal, RetentionPolicy or Alert deletes the matching
-object in Seq. If Seq can't be reached, the operator keeps retrying, so a brief outage doesn't leave objects
+Each resource carries a finalizer. Deleting any resource other than an Instance deletes the matching object in
+Seq: an App is uninstalled. If Seq can't be reached, the operator keeps retrying, so a brief outage doesn't leave objects
 behind in Seq.
 
 If the Instance itself is gone or being deleted, the operator tries once and then lets the resource go, leaving the
@@ -460,6 +579,13 @@ object in Seq. Without the Instance it has no way to reach Seq, and holding on w
 namespace being deleted with it, stuck in `Terminating`. A deployed Instance takes its Seq server with it anyway.
 
 ## Upgrading
+
+### Apps, app instances and feeds
+
+This release adds the `NuGetFeed`, `App` and `AppInstance` kinds. If you manage the CRDs yourself
+(`crds.enabled: false`), apply the new CRDs before upgrading the operator. An Instance that sets
+`spec.permissions` must add `nuGetFeeds`, `apps` and `appInstances` to the entries that should use them; the
+defaults only apply when `spec.permissions` is not set.
 
 ### Moving to v1
 

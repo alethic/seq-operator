@@ -4,8 +4,11 @@ using System.Linq;
 
 using Alethic.Seq.Operator.Alerts;
 using Alethic.Seq.Operator.ApiKey;
+using Alethic.Seq.Operator.AppInstances;
+using Alethic.Seq.Operator.Apps;
 using Alethic.Seq.Operator.Finalizers;
 using Alethic.Seq.Operator.Instance;
+using Alethic.Seq.Operator.NuGetFeeds;
 using Alethic.Seq.Operator.RetentionPolicy;
 using Alethic.Seq.Operator.Signals;
 
@@ -45,7 +48,10 @@ namespace Alethic.Seq.Operator.Tests
         {
             yield return (typeof(V1Alert), "seq.k8s.datalust.co/alertfinalizer");
             yield return (typeof(V1ApiKey), "seq.k8s.datalust.co/apikeyfinalizer");
+            yield return (typeof(V1App), "seq.k8s.datalust.co/appfinalizer");
+            yield return (typeof(V1AppInstance), "seq.k8s.datalust.co/appinstancefinalizer");
             yield return (typeof(V1Instance), "seq.k8s.datalust.co/instancefinalizer");
+            yield return (typeof(V1NuGetFeed), "seq.k8s.datalust.co/nugetfeedfinalizer");
             yield return (typeof(V1RetentionPolicy), "seq.k8s.datalust.co/retentionpolicyfinalizer");
             yield return (typeof(V1Signal), "seq.k8s.datalust.co/signalfinalizer");
         }

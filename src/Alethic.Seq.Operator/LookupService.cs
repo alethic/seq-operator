@@ -152,6 +152,29 @@ namespace Alethic.Seq.Operator
         /// <param name="namespaceName"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
+        /// <summary>
+        /// Reads the value of a key of a Secret in the namespace of the resource, with the version of the Secret it was
+        /// read from. A missing Secret or key is an error, unless the selector is optional, when the value is <c>null</c>.
+        /// </summary>
+        /// <param name="secretKeySelector"></param>
+        /// <param name="ownerNamespace"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        public async Task<(string? Value, string? ResourceVersion)> ResolveSecretKeyAsync(V1SecretKeySelector secretKeySelector, string ownerNamespace, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(secretKeySelector.Name) || string.IsNullOrWhiteSpace(secretKeySelector.Key))
+                throw new InvalidOperationException($"Secret key reference {secretKeySelector.Name}/{secretKeySelector.Key} must name a Secret and a key.");
+
+            var secret = await ResolveSecretAsync(secretKeySelector.Name, ownerNamespace, cancellationToken);
+            if (secret is null)
+                return secretKeySelector.Optional == true ? (null, null) : throw new RetryException($"Secret {ownerNamespace}/{secretKeySelector.Name} does not exist.");
+
+            if (secret.Data is null || secret.Data.TryGetValue(secretKeySelector.Key, out var buf) == false)
+                return secretKeySelector.Optional == true ? (null, secret.ResourceVersion()) : throw new RetryException($"Secret {ownerNamespace}/{secretKeySelector.Name} has no key {secretKeySelector.Key}.");
+
+            return (System.Text.Encoding.UTF8.GetString(buf), secret.ResourceVersion());
+        }
+
         public async Task<V1Instance?> ResolveInstanceAsync(string name, string namespaceName, CancellationToken cancellationToken)
         {
             return await _cache.GetOrCreateAsync((typeof(LookupService), nameof(ResolveInstanceAsync), name, namespaceName), async entry =>

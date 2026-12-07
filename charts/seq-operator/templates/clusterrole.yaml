@@ -17,6 +17,9 @@ rules:
   - retentionpolicys
   - apikeys
   - alerts
+  - nugetfeeds
+  - apps
+  - appinstances
   verbs:
   - '*'
 - apiGroups:
@@ -137,6 +140,30 @@ rules:
   - seq.k8s.datalust.co
   resources:
   - alerts/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - seq.k8s.datalust.co
+  resources:
+  - nugetfeeds/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - seq.k8s.datalust.co
+  resources:
+  - apps/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - seq.k8s.datalust.co
+  resources:
+  - appinstances/status
   verbs:
   - get
   - update

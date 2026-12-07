@@ -1,13 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Alethic.Seq.Operator.AppInstances;
 using Alethic.Seq.Operator.Instance;
 using Alethic.Seq.Operator.Options;
+using Alethic.Seq.Operator.Shared;
 using Alethic.Seq.Operator.Signals;
 
 using k8s.Models;
@@ -23,7 +24,6 @@ using Microsoft.Extensions.Options;
 using Seq.Api;
 using Seq.Api.Client;
 using Seq.Api.Model.Alerting;
-using Seq.Api.Model.AppInstances;
 using Seq.Api.Model.Shared;
 using Seq.Api.Model.Signals;
 
@@ -33,6 +33,7 @@ namespace Alethic.Seq.Operator.Alerts
     [EntityRbac(typeof(V1Instance), Verbs = RbacVerb.List | RbacVerb.Get)]
     [EntityRbac(typeof(V1Alert), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(V1Signal), Verbs = RbacVerb.List | RbacVerb.Get)]
+    [EntityRbac(typeof(V1AppInstance), Verbs = RbacVerb.List | RbacVerb.Get)]
     [EntityRbac(typeof(V1Secret), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(Eventsv1Event), Verbs = RbacVerb.All)]
     public partial class V1AlertController :
@@ -70,7 +71,7 @@ namespace Alethic.Seq.Operator.Alerts
         {
             try
             {
-                return ToInfo(await api.Alerts.FindAsync(id, cancellationToken));
+                return ToInfo(await api.Alerts.FindAsync(id, cancellationToken), entity.Spec.Conf?.NotificationChannels);
             }
             catch (SeqApiException e) when (e.StatusCode == HttpStatusCode.NotFound)
             {
@@ -102,12 +103,15 @@ namespace Alethic.Seq.Operator.Alerts
             // shared rather than personal to whichever user the operator is signed in as
             data.OwnerId = null;
 
+            string? hash = null;
             if (conf is not null)
-                await ApplyToApiAsync(instance, entity, api, data, conf, cancellationToken);
+                hash = (await ApplyToApiAsync(instance, entity, api, data, conf, true, cancellationToken)).Hash;
 
             Logger.LogInformation("{EntityTypeName} creating Alert in Seq.", EntityTypeName);
             var self = await api.Alerts.AddAsync(data, cancellationToken);
             Logger.LogInformation("{EntityTypeName} successfully created Alert in Seq with id: {Id}", EntityTypeName, self.Id);
+
+            entity.Status.LastAppliedHash = hash;
             return self.Id;
         }
 
@@ -118,12 +122,16 @@ namespace Alethic.Seq.Operator.Alerts
                 return;
 
             var data = await api.Alerts.FindAsync(id, cancellationToken);
-            if (await ApplyToApiAsync(instance, entity, api, data, conf, cancellationToken))
+            var result = await ApplyToApiAsync(instance, entity, api, data, conf, false, cancellationToken);
+            if (result.Changed)
             {
                 Logger.LogInformation("{EntityTypeName} updating Alert in Seq with id: {Id}", EntityTypeName, id);
                 await api.Alerts.UpdateAsync(data, cancellationToken);
                 Logger.LogInformation("{EntityTypeName} successfully updated Alert in Seq with id: {Id}", EntityTypeName, id);
             }
+
+            if (result.Hash is not null)
+                entity.Status.LastAppliedHash = result.Hash;
         }
 
         /// <inheritdoc />
@@ -136,127 +144,46 @@ namespace Alethic.Seq.Operator.Alerts
 
         /// <summary>
         /// Resolves the references in <paramref name="conf"/> and applies it to <paramref name="target"/>. Returns whether
-        /// anything changed.
+        /// anything changed, and the hash of the app setting overrides to record, if the configuration sets channels.
         /// </summary>
         /// <param name="instance"></param>
         /// <param name="entity"></param>
         /// <param name="api"></param>
         /// <param name="target"></param>
         /// <param name="conf"></param>
+        /// <param name="creating">Whether <paramref name="target"/> is a new alert, which has none of the overrides yet.</param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<bool> ApplyToApiAsync(V1Instance instance, V1Alert entity, SeqConnection api, AlertEntity target, AlertConf conf, CancellationToken cancellationToken)
+        async Task<(bool Changed, string? Hash)> ApplyToApiAsync(V1Instance instance, V1Alert entity, SeqConnection api, AlertEntity target, AlertConf conf, bool creating, CancellationToken cancellationToken)
         {
-            var signal = conf.Signals is { } signals ? ToSignalExpression(await ResolveSignalIdsAsync(instance, entity, signals, cancellationToken)) : null;
-            var appInstanceIds = conf.NotificationChannels is { } channels ? await ResolveAppInstanceIdsAsync(entity, api, channels, cancellationToken) : null;
-            return ApplyToApi(target, conf, signal, appInstanceIds);
-        }
+            var signal = conf.SignalExpression is { } expression ? await ResolveSignalExpressionAsync(instance, entity, expression, cancellationToken) : null;
 
-        /// <summary>
-        /// Resolves each of the alert's signals to its ID in Seq.
-        /// </summary>
-        /// <param name="instance"></param>
-        /// <param name="entity"></param>
-        /// <param name="signals"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
-        async Task<List<string>> ResolveSignalIdsAsync(V1Instance instance, V1Alert entity, IList<AlertSignal> signals, CancellationToken cancellationToken)
-        {
-            var ids = new List<string>(signals.Count);
-
-            foreach (var signal in signals)
+            List<ResolvedNotificationChannel>? channels = null;
+            string? hash = null;
+            if (conf.NotificationChannels is { } sources)
             {
-                if (signal.Id is { } id)
+                channels = new List<ResolvedNotificationChannel>(sources.Count);
+                foreach (var channel in sources)
                 {
-                    ids.Add(id);
-                    continue;
+                    var appInstanceId = channel.AppInstanceId ?? await ResolveReferenceIdAsync<V1AppInstance>(instance, entity, "AppInstance", channel.AppInstanceRef!, i => i.Spec.InstanceRef, i => i.Status?.Id, cancellationToken);
+                    var overrides = channel.AppSettingOverrides is { } o ? await ResolveSettingsAsync(entity, o, cancellationToken) : null;
+                    channels.Add(new ResolvedNotificationChannel(appInstanceId, overrides));
                 }
 
-                if (signal.SignalRef is not { Name: { } name } signalRef)
-                    throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: a signal sets neither id nor signalRef.");
-
-                var ns = signalRef.Namespace ?? entity.Namespace();
-
-                // read past the lookup cache: the ID appears in the Signal's status only once it has been created in Seq
-                var resource = await Kube.GetAsync<V1Signal>(name, ns, cancellationToken: cancellationToken);
-                if (resource is null)
-                    throw new RetryException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} references Signal {ns}/{name}, which does not exist.");
-
-                // a signal ID means nothing to any other Seq server
-                var signalInstanceName = resource.Spec.InstanceRef?.Name;
-                var signalInstanceNamespace = resource.Spec.InstanceRef?.Namespace ?? resource.Namespace();
-                if (signalInstanceName != instance.Name() || signalInstanceNamespace != instance.Namespace())
-                    throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: Signal {ns}/{name} belongs to Seq instance {signalInstanceNamespace}/{signalInstanceName}, not {instance.Namespace()}/{instance.Name()}.");
-
-                if (string.IsNullOrWhiteSpace(resource.Status?.Id))
-                    throw new RetryException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} references Signal {ns}/{name}, which has not been created in Seq yet.");
-
-                ids.Add(resource.Status.Id);
+                hash = AppSettingValues.Hash(channels.Select((i, n) => $"{n}:{i.AppInstanceId}:{i.Overrides?.Hash}"));
             }
 
-            return ids;
-        }
-
-        /// <summary>
-        /// Resolves each notification channel's app instance to its ID in Seq.
-        /// </summary>
-        /// <param name="entity"></param>
-        /// <param name="api"></param>
-        /// <param name="channels"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
-        async Task<List<string>> ResolveAppInstanceIdsAsync(V1Alert entity, SeqConnection api, IList<AlertNotificationChannel> channels, CancellationToken cancellationToken)
-        {
-            var ids = new List<string>(channels.Count);
-            List<AppInstanceEntity>? appInstances = null;
-
-            foreach (var channel in channels)
-            {
-                if (channel.AppInstanceId is { } id)
-                {
-                    ids.Add(id);
-                    continue;
-                }
-
-                appInstances ??= await api.AppInstances.ListAsync(cancellationToken);
-                var matches = appInstances.Where(i => i.Title == channel.AppInstanceTitle).ToList();
-                if (matches.Count == 0)
-                    throw new RetryException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} sends notifications to app instance '{channel.AppInstanceTitle}', which does not exist in Seq.");
-                if (matches.Count > 1)
-                    throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: {matches.Count} app instances in Seq are titled '{channel.AppInstanceTitle}'; name one by appInstanceId instead.");
-
-                ids.Add(matches[0].Id);
-            }
-
-            return ids;
-        }
-
-        /// <summary>
-        /// Combines signal IDs into the expression matching events in all of them, or <c>null</c> for none.
-        /// </summary>
-        /// <param name="ids"></param>
-        /// <returns></returns>
-        internal static SignalExpressionPart? ToSignalExpression(IReadOnlyList<string> ids)
-        {
-            return ids.Count == 0 ? null : ids.Select(SignalExpressionPart.Signal).Aggregate(SignalExpressionPart.Intersection);
-        }
-
-        /// <summary>
-        /// Writes a signal expression in Seq's notation, or <c>null</c> if it selects every event.
-        /// </summary>
-        /// <param name="expression"></param>
-        /// <returns></returns>
-        internal static string? ToInfo(SignalExpressionPart? expression)
-        {
-            return expression is null || expression.Kind == SignalExpressionKind.None ? null : expression.ToString();
+            var changed = ApplyToApi(target, conf, signal, channels, creating || (hash is not null && hash != entity.Status.LastAppliedHash));
+            return (changed, hash);
         }
 
         /// <summary>
         /// Translates a <see cref="AlertEntity"/> to a <see cref="AlertInfo"/>.
         /// </summary>
         /// <param name="source"></param>
+        /// <param name="channels">The configured channels, whose overrides read from a Secret status does not show.</param>
         /// <returns></returns>
-        internal static AlertInfo ToInfo(AlertEntity source)
+        internal static AlertInfo ToInfo(AlertEntity source, IList<AlertNotificationChannel>? channels)
         {
             return new AlertInfo()
             {
@@ -265,16 +192,16 @@ namespace Alethic.Seq.Operator.Alerts
                 OwnerId = source.OwnerId,
                 IsProtected = source.IsProtected,
                 IsDisabled = source.IsDisabled,
-                SignalExpression = ToInfo(source.SignalExpression),
+                SignalExpression = SignalExpressions.ToInfo(source.SignalExpression),
                 Where = source.Where,
                 GroupBy = source.GroupBy.Select(i => new AlertGroupingColumn() { Label = i.Label, Value = i.Value, CaseInsensitive = i.IsCaseInsensitive }).ToList(),
-                TimeGrouping = source.TimeGrouping.ToString(),
+                TimeGrouping = SeqApiMapping.ToInfo(source.TimeGrouping),
                 Select = source.Select.Select(i => new AlertSelectColumn() { Label = i.Label, Value = i.Value, }).ToList(),
                 Having = source.Having,
-                NotificationLevel = ToInfo(source.NotificationLevel),
-                NotificationProperties = ToDictionary(source.NotificationProperties),
-                NotificationChannels = source.NotificationChannels.Select(ToInfo).ToList(),
-                SuppressionTime = source.SuppressionTime.ToString(),
+                NotificationLevel = SeqApiMapping.ToInfo(source.NotificationLevel),
+                NotificationProperties = SeqApiMapping.ToDictionary(source.NotificationProperties),
+                NotificationChannels = source.NotificationChannels.Select((i, n) => ToInfo(i, AppSettingValues.FromSecrets(channels is not null && n < channels.Count ? channels[n]?.AppSettingOverrides : null))).ToList(),
+                SuppressionTime = SeqApiMapping.ToInfo(source.SuppressionTime),
             };
         }
 
@@ -282,73 +209,36 @@ namespace Alethic.Seq.Operator.Alerts
         /// Translates a <see cref="NotificationChannelPart"/> to a <see cref="AlertNotificationChannelInfo"/>.
         /// </summary>
         /// <param name="source"></param>
+        /// <param name="fromSecrets">The overrides the spec reads from a Secret.</param>
         /// <returns></returns>
-        static AlertNotificationChannelInfo ToInfo(NotificationChannelPart source) => new AlertNotificationChannelInfo()
+        static AlertNotificationChannelInfo ToInfo(NotificationChannelPart source, IReadOnlySet<string> fromSecrets) => new AlertNotificationChannelInfo()
         {
             Id = source.Id,
             AppInstanceId = source.NotificationAppInstanceId,
             Message = source.NotificationMessage,
             IncludeContributingEvents = source.IncludeContributingEvents,
             IncludedContributingEventLimit = source.IncludedContributingEventLimit,
-            AppSettingOverrides = source.NotificationAppSettingOverrides?.ToDictionary(i => i.Key, i => (string?)i.Value),
+            AppSettingOverrides = AppSettingValues.Redact(ToNullable(source.NotificationAppSettingOverrides), fromSecrets),
         };
 
-        /// <summary>
-        /// Translates event properties to a dictionary, keeping the first of any properties with the same name.
-        /// </summary>
-        /// <param name="source"></param>
-        /// <returns></returns>
-        static Dictionary<string, string?> ToDictionary(IEnumerable<EventPropertyPart> source)
+        static Dictionary<string, string?> ToNullable(Dictionary<string, string>? source)
         {
-            return source.GroupBy(i => i.Name).ToDictionary(i => i.Key, i => Convert.ToString(i.First().Value, CultureInfo.InvariantCulture));
+            return source?.ToDictionary(i => i.Key, i => (string?)i.Value) ?? [];
         }
-
-        /// <summary>
-        /// Translates a <see cref="global::Seq.Api.Model.LogEvents.LogEventLevel"/> to a <see cref="Shared.LogEventLevel"/>.
-        /// </summary>
-        /// <param name="level"></param>
-        /// <returns></returns>
-        /// <exception cref="NotImplementedException"></exception>
-        static Shared.LogEventLevel ToInfo(global::Seq.Api.Model.LogEvents.LogEventLevel level) => level switch
-        {
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Verbose => Shared.LogEventLevel.Verbose,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Debug => Shared.LogEventLevel.Debug,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Information => Shared.LogEventLevel.Information,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Warning => Shared.LogEventLevel.Warning,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Error => Shared.LogEventLevel.Error,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Fatal => Shared.LogEventLevel.Fatal,
-            _ => throw new NotImplementedException(),
-        };
-
-        /// <summary>
-        /// Translates a <see cref="Shared.LogEventLevel"/> to a <see cref="global::Seq.Api.Model.LogEvents.LogEventLevel"/>.
-        /// </summary>
-        /// <param name="level"></param>
-        /// <returns></returns>
-        /// <exception cref="NotImplementedException"></exception>
-        static global::Seq.Api.Model.LogEvents.LogEventLevel ToApi(Shared.LogEventLevel level) => level switch
-        {
-            Shared.LogEventLevel.Verbose => global::Seq.Api.Model.LogEvents.LogEventLevel.Verbose,
-            Shared.LogEventLevel.Debug => global::Seq.Api.Model.LogEvents.LogEventLevel.Debug,
-            Shared.LogEventLevel.Information => global::Seq.Api.Model.LogEvents.LogEventLevel.Information,
-            Shared.LogEventLevel.Warning => global::Seq.Api.Model.LogEvents.LogEventLevel.Warning,
-            Shared.LogEventLevel.Error => global::Seq.Api.Model.LogEvents.LogEventLevel.Error,
-            Shared.LogEventLevel.Fatal => global::Seq.Api.Model.LogEvents.LogEventLevel.Fatal,
-            _ => throw new NotImplementedException(),
-        };
 
         /// <summary>
         /// Applies <paramref name="conf"/> to <paramref name="target"/>, and returns whether anything changed. Fields the
         /// configuration leaves out are left as they are. <paramref name="signal"/> is the resolved
-        /// <see cref="AlertConf.Signals"/>, and <paramref name="appInstanceIds"/> the resolved app instance of each of
-        /// <see cref="AlertConf.NotificationChannels"/>; each is used only if the configuration sets that list.
+        /// <see cref="AlertConf.SignalExpression"/>, and <paramref name="channels"/> the resolved
+        /// <see cref="AlertConf.NotificationChannels"/>; each is used only if the configuration sets it.
         /// </summary>
         /// <param name="target"></param>
         /// <param name="conf"></param>
         /// <param name="signal"></param>
-        /// <param name="appInstanceIds"></param>
+        /// <param name="channels"></param>
+        /// <param name="overridesChanged">Whether the app setting overrides have changed since they were last sent, in ways Seq cannot show.</param>
         /// <returns></returns>
-        internal static bool ApplyToApi(AlertEntity target, AlertConf conf, SignalExpressionPart? signal, IReadOnlyList<string>? appInstanceIds)
+        internal static bool ApplyToApi(AlertEntity target, AlertConf conf, SignalExpressionPart? signal, IReadOnlyList<ResolvedNotificationChannel>? channels, bool overridesChanged)
         {
             var changed = false;
 
@@ -376,7 +266,7 @@ namespace Alethic.Seq.Operator.Alerts
                 changed = true;
             }
 
-            if (conf.Signals is not null && ToInfo(target.SignalExpression) != ToInfo(signal))
+            if (conf.SignalExpression is not null && SignalExpressions.ToInfo(target.SignalExpression) != SignalExpressions.ToInfo(signal))
             {
                 target.SignalExpression = signal;
                 changed = true;
@@ -398,7 +288,7 @@ namespace Alethic.Seq.Operator.Alerts
                 }
             }
 
-            if (conf.TimeGrouping is { } timeGroupingText && AlertConf.TryParseTimeSpan(timeGroupingText, out var timeGrouping) && target.TimeGrouping != timeGrouping)
+            if (conf.TimeGrouping is { } timeGroupingText && SeqApiMapping.TryParseTimeSpan(timeGroupingText, out var timeGrouping) && target.TimeGrouping != timeGrouping)
             {
                 target.TimeGrouping = timeGrouping;
                 changed = true;
@@ -420,27 +310,27 @@ namespace Alethic.Seq.Operator.Alerts
                 changed = true;
             }
 
-            if (conf.NotificationLevel is Shared.LogEventLevel level && target.NotificationLevel != ToApi(level))
+            if (conf.NotificationLevel is Shared.LogEventLevel level && target.NotificationLevel != SeqApiMapping.ToApi(level))
             {
-                target.NotificationLevel = ToApi(level);
+                target.NotificationLevel = SeqApiMapping.ToApi(level);
                 changed = true;
             }
 
-            if (conf.NotificationProperties is { } properties && AreEqual(ToDictionary(target.NotificationProperties), properties) == false)
+            if (conf.NotificationProperties is { } properties && AreEqual(SeqApiMapping.ToDictionary(target.NotificationProperties), properties) == false)
             {
                 target.NotificationProperties = properties.Select(i => new EventPropertyPart(i.Key, i.Value)).ToList();
                 changed = true;
             }
 
-            if (conf.NotificationChannels is { } channels)
+            if (conf.NotificationChannels is { } sources)
             {
-                if (appInstanceIds is null || appInstanceIds.Count != channels.Count)
-                    throw new ArgumentException("An app instance ID is required for each notification channel.", nameof(appInstanceIds));
+                if (channels is null || channels.Count != sources.Count)
+                    throw new ArgumentException("A resolved channel is required for each notification channel.", nameof(channels));
 
-                changed |= ApplyToApi(target.NotificationChannels, channels, appInstanceIds);
+                changed |= ApplyToApi(target.NotificationChannels, sources, channels, overridesChanged);
             }
 
-            if (conf.SuppressionTime is { } suppressionTimeText && AlertConf.TryParseTimeSpan(suppressionTimeText, out var suppressionTime) && target.SuppressionTime != suppressionTime)
+            if (conf.SuppressionTime is { } suppressionTimeText && SeqApiMapping.TryParseTimeSpan(suppressionTimeText, out var suppressionTime) && target.SuppressionTime != suppressionTime)
             {
                 target.SuppressionTime = suppressionTime;
                 changed = true;
@@ -457,32 +347,39 @@ namespace Alethic.Seq.Operator.Alerts
         /// </summary>
         /// <param name="target"></param>
         /// <param name="source"></param>
-        /// <param name="appInstanceIds"></param>
+        /// <param name="resolved"></param>
+        /// <param name="overridesChanged"></param>
         /// <returns></returns>
-        static bool ApplyToApi(List<NotificationChannelPart> target, IList<AlertNotificationChannel> source, IReadOnlyList<string> appInstanceIds)
+        static bool ApplyToApi(List<NotificationChannelPart> target, IList<AlertNotificationChannel> source, IReadOnlyList<ResolvedNotificationChannel> resolved, bool overridesChanged)
         {
             var desired = new List<NotificationChannelPart>(source.Count);
+            var changed = overridesChanged || source.Count != target.Count;
 
             for (var i = 0; i < source.Count; i++)
             {
                 var src = source[i];
-                var appInstanceId = appInstanceIds[i];
+                var appInstanceId = resolved[i].AppInstanceId;
                 var existing = i < target.Count && target[i].NotificationAppInstanceId == appInstanceId ? target[i] : null;
 
-                desired.Add(new NotificationChannelPart()
+                var channel = new NotificationChannelPart()
                 {
                     Id = existing?.Id,
                     NotificationAppInstanceId = appInstanceId,
                     NotificationMessage = src.Message is { } message ? EmptyToNull(message) : existing?.NotificationMessage,
                     IncludeContributingEvents = src.IncludeContributingEvents ?? existing?.IncludeContributingEvents ?? false,
                     IncludedContributingEventLimit = src.IncludedContributingEventLimit is int limit ? (uint)limit : existing?.IncludedContributingEventLimit,
-                    NotificationAppSettingOverrides = src.AppSettingOverrides is { } overrides
-                        ? overrides.ToDictionary(i => i.Key, i => i.Value!)
+                    NotificationAppSettingOverrides = resolved[i].Overrides is { } overrides
+                        ? overrides.Values.Where(i => i.Value is not null).ToDictionary(i => i.Key, i => i.Value!)
                         : existing?.NotificationAppSettingOverrides ?? new Dictionary<string, string>(),
-                });
+                };
+
+                if (i >= target.Count || AreEqual(channel, target[i]) == false)
+                    changed = true;
+
+                desired.Add(channel);
             }
 
-            if (desired.Count == target.Count && desired.Zip(target).All(i => AreEqual(i.First, i.Second)))
+            if (changed == false)
                 return false;
 
             target.Clear();
@@ -491,19 +388,19 @@ namespace Alethic.Seq.Operator.Alerts
         }
 
         /// <summary>
-        /// Returns whether two notification channels are the same.
+        /// Returns whether the channel Seq has is the desired one. Overrides Seq does not return match any desired value.
         /// </summary>
-        /// <param name="a"></param>
-        /// <param name="b"></param>
+        /// <param name="desired"></param>
+        /// <param name="actual"></param>
         /// <returns></returns>
-        static bool AreEqual(NotificationChannelPart a, NotificationChannelPart b)
+        static bool AreEqual(NotificationChannelPart desired, NotificationChannelPart actual)
         {
-            return a.Id == b.Id
-                && a.NotificationAppInstanceId == b.NotificationAppInstanceId
-                && EmptyToNull(a.NotificationMessage) == EmptyToNull(b.NotificationMessage)
-                && a.IncludeContributingEvents == b.IncludeContributingEvents
-                && a.IncludedContributingEventLimit == b.IncludedContributingEventLimit
-                && AreEqual(a.NotificationAppSettingOverrides?.ToDictionary(i => i.Key, i => (string?)i.Value) ?? [], b.NotificationAppSettingOverrides?.ToDictionary(i => i.Key, i => (string?)i.Value) ?? []);
+            return desired.Id == actual.Id
+                && desired.NotificationAppInstanceId == actual.NotificationAppInstanceId
+                && EmptyToNull(desired.NotificationMessage) == EmptyToNull(actual.NotificationMessage)
+                && desired.IncludeContributingEvents == actual.IncludeContributingEvents
+                && desired.IncludedContributingEventLimit == actual.IncludedContributingEventLimit
+                && AppSettingValues.AreEqual(ToNullable(actual.NotificationAppSettingOverrides), ToNullable(desired.NotificationAppSettingOverrides));
         }
 
         /// <summary>
@@ -518,5 +415,12 @@ namespace Alethic.Seq.Operator.Alerts
         }
 
     }
+
+    /// <summary>
+    /// A notification channel with its references resolved.
+    /// </summary>
+    /// <param name="AppInstanceId">The ID of the app instance in Seq.</param>
+    /// <param name="Overrides">The app setting overrides, if the channel sets them.</param>
+    record ResolvedNotificationChannel(string AppInstanceId, ResolvedAppSettings? Overrides);
 
 }

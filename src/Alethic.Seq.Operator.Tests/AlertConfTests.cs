@@ -25,11 +25,11 @@ namespace Alethic.Seq.Operator.Tests
                 Title = "Errors",
                 TimeGrouping = "00:05:00",
                 SuppressionTime = "1.00:00:00",
-                Signals = [new() { Id = "signal-m33302" }, new() { SignalRef = new() { Name = "orders" } }],
+                SignalExpression = new() { Intersection = [new() { Id = "signal-m33302" }, new() { SignalRef = new() { Name = "orders" } }] },
                 GroupBy = [new() { Value = "Application" }],
                 Select = [new() { Label = "count", Value = "count(*)" }],
                 Having = "count > 10",
-                NotificationChannels = [new() { AppInstanceTitle = "Email", IncludedContributingEventLimit = 5 }],
+                NotificationChannels = [new() { AppInstanceRef = new() { Name = "email" }, IncludedContributingEventLimit = 5, AppSettingOverrides = [new() { Name = "To", Value = "ops@example.com" }] }],
             };
 
             Assert.IsNull(conf.Validate());
@@ -53,12 +53,11 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         [TestMethod]
-        public void SignalMustSetExactlyOneOfIdAndSignalRef()
+        public void SignalExpressionIsValidated()
         {
-            Assert.IsNotNull(new AlertConf { Signals = [new()] }.Validate());
-            Assert.IsNotNull(new AlertConf { Signals = [new() { Id = "signal-1", SignalRef = new() { Name = "a" } }] }.Validate());
-            Assert.IsNotNull(new AlertConf { Signals = [new() { Id = " " }] }.Validate());
-            Assert.IsNotNull(new AlertConf { Signals = [new() { SignalRef = new() }] }.Validate());
+            Assert.IsNull(new AlertConf { SignalExpression = new() }.Validate());
+            Assert.IsNotNull(new AlertConf { SignalExpression = new() { Id = "signal-1", SignalRef = new() { Name = "a" } } }.Validate());
+            Assert.IsNotNull(new AlertConf { SignalExpression = new() { Union = [] } }.Validate());
         }
 
         [TestMethod]
@@ -72,15 +71,22 @@ namespace Alethic.Seq.Operator.Tests
         public void ChannelMustNameExactlyOneAppInstance()
         {
             Assert.IsNotNull(new AlertConf { NotificationChannels = [new()] }.Validate());
-            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceId = "appinstance-1", AppInstanceTitle = "Email" }] }.Validate());
-            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceTitle = "" }] }.Validate());
+            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceId = "appinstance-1", AppInstanceRef = new() { Name = "email" } }] }.Validate());
+            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceId = "" }] }.Validate());
+            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() }] }.Validate());
             Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceId = "appinstance-1", IncludedContributingEventLimit = -1 }] }.Validate());
+        }
+
+        [TestMethod]
+        public void ChannelOverridesAreValidated()
+        {
+            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceId = "appinstance-1", AppSettingOverrides = [new() { Name = "To" }] }] }.Validate());
         }
 
         [TestMethod]
         public void EmptyListsAreValid()
         {
-            var conf = new AlertConf { Signals = [], GroupBy = [], Select = [], NotificationChannels = [], NotificationProperties = new Dictionary<string, string?>() };
+            var conf = new AlertConf { GroupBy = [], Select = [], NotificationChannels = [], NotificationProperties = new Dictionary<string, string?>() };
             Assert.IsNull(conf.Validate());
         }
 

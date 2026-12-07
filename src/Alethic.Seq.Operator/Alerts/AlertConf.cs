@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text.Json.Serialization;
 
 using Alethic.Seq.Operator.Shared;
@@ -44,11 +43,11 @@ namespace Alethic.Seq.Operator.Alerts
         public bool? IsDisabled { get; set; }
 
         /// <summary>
-        /// Signals limiting the events the alert considers. An event must match every signal listed.
+        /// The signals limiting the events the alert considers. <c>{}</c> means no signals.
         /// </summary>
-        [JsonPropertyName("signals")]
+        [JsonPropertyName("signalExpression")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public IList<AlertSignal>? Signals { get; set; }
+        public SignalExpression? SignalExpression { get; set; }
 
         /// <summary>
         /// An optional where clause limiting the events the alert considers.
@@ -115,39 +114,20 @@ namespace Alethic.Seq.Operator.Alerts
         public string? SuppressionTime { get; set; }
 
         /// <summary>
-        /// Parses a <see cref="TimeSpan"/> as written in the spec.
-        /// </summary>
-        /// <param name="value"></param>
-        /// <param name="result"></param>
-        /// <returns></returns>
-        internal static bool TryParseTimeSpan(string value, out TimeSpan result) => TimeSpan.TryParse(value, CultureInfo.InvariantCulture, out result);
-
-        /// <summary>
         /// Returns a description of the first problem with the configuration, or <c>null</c> if there is none. Checks
         /// only what can be checked without Kubernetes or Seq.
         /// </summary>
         /// <returns></returns>
         public string? Validate()
         {
-            if (TimeGrouping is not null && (TryParseTimeSpan(TimeGrouping, out var timeGrouping) == false || timeGrouping <= TimeSpan.Zero))
+            if (TimeGrouping is not null && (SeqApiMapping.TryParseTimeSpan(TimeGrouping, out var timeGrouping) == false || timeGrouping <= TimeSpan.Zero))
                 return $"timeGrouping '{TimeGrouping}' is not a positive time span, such as 00:01:00";
 
-            if (SuppressionTime is not null && (TryParseTimeSpan(SuppressionTime, out var suppressionTime) == false || suppressionTime < TimeSpan.Zero))
+            if (SuppressionTime is not null && (SeqApiMapping.TryParseTimeSpan(SuppressionTime, out var suppressionTime) == false || suppressionTime < TimeSpan.Zero))
                 return $"suppressionTime '{SuppressionTime}' is not a time span, such as 01:00:00";
 
-            if (Signals is not null)
-            {
-                for (var i = 0; i < Signals.Count; i++)
-                {
-                    var signal = Signals[i];
-                    if (signal is null || (signal.Id is null) == (signal.SignalRef is null))
-                        return $"signals[{i}] must set exactly one of id and signalRef";
-                    if (signal.Id is not null && string.IsNullOrWhiteSpace(signal.Id))
-                        return $"signals[{i}].id is empty";
-                    if (signal.SignalRef is not null && string.IsNullOrWhiteSpace(signal.SignalRef.Name))
-                        return $"signals[{i}].signalRef has no name";
-                }
-            }
+            if (SignalExpression?.Validate("signalExpression") is string signalMessage)
+                return signalMessage;
 
             if (GroupBy is not null)
                 for (var i = 0; i < GroupBy.Count; i++)
@@ -164,12 +144,16 @@ namespace Alethic.Seq.Operator.Alerts
                 for (var i = 0; i < NotificationChannels.Count; i++)
                 {
                     var channel = NotificationChannels[i];
-                    if (channel is null || (channel.AppInstanceId is null) == (channel.AppInstanceTitle is null))
-                        return $"notificationChannels[{i}] must set exactly one of appInstanceId and appInstanceTitle";
-                    if (string.IsNullOrWhiteSpace(channel.AppInstanceId ?? channel.AppInstanceTitle))
-                        return $"notificationChannels[{i}] names an empty app instance";
+                    if (channel is null || (channel.AppInstanceRef is null) == (channel.AppInstanceId is null))
+                        return $"notificationChannels[{i}] must set exactly one of appInstanceRef and appInstanceId";
+                    if (channel.AppInstanceRef is not null && string.IsNullOrWhiteSpace(channel.AppInstanceRef.Name))
+                        return $"notificationChannels[{i}].appInstanceRef has no name";
+                    if (channel.AppInstanceId is not null && string.IsNullOrWhiteSpace(channel.AppInstanceId))
+                        return $"notificationChannels[{i}].appInstanceId is empty";
                     if (channel.IncludedContributingEventLimit is < 0)
                         return $"notificationChannels[{i}].includedContributingEventLimit cannot be negative";
+                    if (AppSetting.Validate(channel.AppSettingOverrides, $"notificationChannels[{i}].appSettingOverrides") is string overridesMessage)
+                        return overridesMessage;
                 }
             }
 

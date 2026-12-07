@@ -1,30 +1,32 @@
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
+using Alethic.Seq.Operator.Shared;
+
 namespace Alethic.Seq.Operator.Alerts
 {
 
     /// <summary>
-    /// A Seq app instance that receives an alert's notifications. Set exactly one of <see cref="AppInstanceId"/> and
-    /// <see cref="AppInstanceTitle"/>. Fields left out keep their value in Seq, as long as the channel in the same
-    /// position already sends to the same app instance.
+    /// A Seq app instance that receives an alert's notifications. Set exactly one of <see cref="AppInstanceRef"/> and
+    /// <see cref="AppInstanceId"/>. Fields left out keep their value in Seq, as long as the channel in the same position
+    /// already sends to the same app instance.
     /// </summary>
     public class AlertNotificationChannel
     {
 
         /// <summary>
-        /// The ID of the app instance in Seq, such as <c>appinstance-123</c>.
+        /// An AppInstance resource.
+        /// </summary>
+        [JsonPropertyName("appInstanceRef")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public V1EntityReference? AppInstanceRef { get; set; }
+
+        /// <summary>
+        /// The ID of an app instance in Seq, such as <c>appinstance-123</c>.
         /// </summary>
         [JsonPropertyName("appInstanceId")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? AppInstanceId { get; set; }
-
-        /// <summary>
-        /// The title of the app instance in Seq. Exactly one app instance must have it.
-        /// </summary>
-        [JsonPropertyName("appInstanceTitle")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string? AppInstanceTitle { get; set; }
 
         /// <summary>
         /// The title or subject of the notification. Seq uses one based on the alert's title if not set.
@@ -48,11 +50,12 @@ namespace Alethic.Seq.Operator.Alerts
         public int? IncludedContributingEventLimit { get; set; }
 
         /// <summary>
-        /// App settings that take the place of the app instance's own when it sends this alert's notifications.
+        /// App settings that take the place of the app instance's own when it sends this alert's notifications. The app
+        /// instance must list each of them in its <c>invocationOverridableSettings</c>.
         /// </summary>
         [JsonPropertyName("appSettingOverrides")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public IDictionary<string, string?>? AppSettingOverrides { get; set; }
+        public IList<AppSetting>? AppSettingOverrides { get; set; }
 
     }
 

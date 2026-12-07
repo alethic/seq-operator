@@ -31,7 +31,8 @@ namespace Alethic.Seq.Operator.Alerts
         public long? IncludedContributingEventLimit { get; set; }
 
         /// <summary>
-        /// Seq does not return the values of sensitive settings, so they appear here without one.
+        /// The overrides that have a value. Values read from a Secret, and those Seq does not return, show as
+        /// <c>&lt;set&gt;</c>.
         /// </summary>
         [JsonPropertyName("appSettingOverrides")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

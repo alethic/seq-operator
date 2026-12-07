@@ -4,8 +4,11 @@ using System.Collections.Immutable;
 
 using Alethic.Seq.Operator.Alerts;
 using Alethic.Seq.Operator.ApiKey;
+using Alethic.Seq.Operator.AppInstances;
+using Alethic.Seq.Operator.Apps;
 using Alethic.Seq.Operator.Finalizers.Legacy;
 using Alethic.Seq.Operator.Instance;
+using Alethic.Seq.Operator.NuGetFeeds;
 using Alethic.Seq.Operator.RetentionPolicy;
 using Alethic.Seq.Operator.Signals;
 
@@ -66,8 +69,11 @@ namespace Alethic.Seq.Operator.Finalizers
                 Identifier<Legacy.V1alpha1AlertFinalizer>()),
             [typeof(V1ApiKey)] = Register<ApiKeyFinalizer>(
                 Identifier<Legacy.V1alpha1ApiKeyFinalizer>()),
+            [typeof(V1App)] = Register<AppFinalizer>(),
+            [typeof(V1AppInstance)] = Register<AppInstanceFinalizer>(),
             [typeof(V1Instance)] = Register<InstanceFinalizer>(
                 Identifier<Legacy.V1alpha1InstanceFinalizer>()),
+            [typeof(V1NuGetFeed)] = Register<NuGetFeedFinalizer>(),
             [typeof(V1RetentionPolicy)] = Register<RetentionPolicyFinalizer>(
                 Identifier<Legacy.V1alpha1RetentionPolicyFinalizer>()),
             [typeof(V1Signal)] = Register<SignalFinalizer>(
