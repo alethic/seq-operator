@@ -16,6 +16,9 @@ namespace Alethic.Seq.Operator.Tests
     public class PasswordGeneratorTests
     {
 
+        /// <summary>
+        /// Passwords are generated at the length asked for.
+        /// </summary>
         [TestMethod]
         public void GeneratesRequestedLength()
         {
@@ -23,6 +26,10 @@ namespace Alethic.Seq.Operator.Tests
                 Assert.AreEqual(length, V1InstanceController.GeneratePassword(length).Length);
         }
 
+        /// <summary>
+        /// Every generated password contains a lower case letter, an upper case letter, a digit and a special
+        /// character.
+        /// </summary>
         [TestMethod]
         public void ContainsEveryCharacterClass()
         {
@@ -49,6 +56,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(2, first.Count);
         }
 
+        /// <summary>
+        /// A thousand generated passwords are all different.
+        /// </summary>
         [TestMethod]
         public void DoesNotRepeat()
         {
@@ -56,6 +66,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(1000, passwords.Count);
         }
 
+        /// <summary>
+        /// A length too short to hold one character of each class throws ArgumentOutOfRangeException.
+        /// </summary>
         [TestMethod]
         public void RejectsLengthTooShortForEveryClass()
         {

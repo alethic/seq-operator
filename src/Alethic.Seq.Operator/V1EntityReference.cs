@@ -27,6 +27,7 @@ namespace Alethic.Seq.Operator
         [Required]
         public string? Name { get; set; }
 
+        /// <inheritdoc />
         public override string ToString()
         {
             return $"{Namespace}/{Name}";

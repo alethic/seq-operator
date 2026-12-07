@@ -3,6 +3,9 @@
 namespace Alethic.Seq.Operator.ApiKey
 {
 
+    /// <summary>
+    /// A Seq permission that can be assigned to an API key.
+    /// </summary>
     public enum ApiKeyPermission
     {
 

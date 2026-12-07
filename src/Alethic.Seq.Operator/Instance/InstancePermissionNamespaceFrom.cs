@@ -1,6 +1,9 @@
 ﻿namespace Alethic.Seq.Operator.Instance
 {
 
+    /// <summary>
+    /// Which namespaces an <see cref="InstancePermission"/> applies to.
+    /// </summary>
     public enum InstancePermissionNamespaceFrom
     {
 

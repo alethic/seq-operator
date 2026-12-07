@@ -7,16 +7,26 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Alethic.Seq.Operator.Tests
 {
 
+    /// <summary>
+    /// Covers which alert configurations pass validation and which are rejected.
+    /// </summary>
     [TestClass]
     public class AlertConfTests
     {
 
+        /// <summary>
+        /// A conf that sets nothing passes validation.
+        /// </summary>
         [TestMethod]
         public void EmptyConfIsValid()
         {
             Assert.IsNull(new AlertConf().Validate());
         }
 
+        /// <summary>
+        /// A conf setting the title, time spans, a signal expression mixing an ID and a reference, columns, a having
+        /// clause and a channel with overrides passes validation.
+        /// </summary>
         [TestMethod]
         public void FullConfIsValid()
         {
@@ -35,6 +45,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNull(conf.Validate());
         }
 
+        /// <summary>
+        /// A time grouping that is not a time span, or is zero or negative, is rejected.
+        /// </summary>
+        /// <param name="value">A time grouping that must be rejected.</param>
         [TestMethod]
         [DataRow("soon")]
         [DataRow("00:00:00")]
@@ -44,6 +58,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNotNull(new AlertConf { TimeGrouping = value }.Validate());
         }
 
+        /// <summary>
+        /// A suppression time of zero passes validation, but a negative one, or one that is not a time span, is
+        /// rejected.
+        /// </summary>
         [TestMethod]
         public void SuppressionTimeMayBeZeroButNotNegative()
         {
@@ -52,6 +70,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNotNull(new AlertConf { SuppressionTime = "an hour" }.Validate());
         }
 
+        /// <summary>
+        /// The conf's signal expression is validated with it: an empty one passes, but one setting both an ID and a
+        /// reference, or an empty union, is rejected.
+        /// </summary>
         [TestMethod]
         public void SignalExpressionIsValidated()
         {
@@ -60,6 +82,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNotNull(new AlertConf { SignalExpression = new() { Union = [] } }.Validate());
         }
 
+        /// <summary>
+        /// A select or group-by column with a label but no value is rejected.
+        /// </summary>
         [TestMethod]
         public void ColumnsNeedAValue()
         {
@@ -67,6 +92,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNotNull(new AlertConf { GroupBy = [new() { Label = "app" }] }.Validate());
         }
 
+        /// <summary>
+        /// A notification channel is rejected when it names no app instance, names one by both ID and reference, gives
+        /// an empty ID or a reference without a name, or sets a negative contributing event limit.
+        /// </summary>
         [TestMethod]
         public void ChannelMustNameExactlyOneAppInstance()
         {
@@ -77,12 +106,18 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceId = "appinstance-1", IncludedContributingEventLimit = -1 }] }.Validate());
         }
 
+        /// <summary>
+        /// A channel's app setting overrides are validated with it, so an override without a value is rejected.
+        /// </summary>
         [TestMethod]
         public void ChannelOverridesAreValidated()
         {
             Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceId = "appinstance-1", AppSettingOverrides = [new() { Name = "To" }] }] }.Validate());
         }
 
+        /// <summary>
+        /// Empty column, channel and notification property lists pass validation.
+        /// </summary>
         [TestMethod]
         public void EmptyListsAreValid()
         {

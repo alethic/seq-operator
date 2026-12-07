@@ -17,14 +17,28 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Alethic.Seq.Operator.Tests
 {
 
+    /// <summary>
+    /// Covers the conversion of Alerts and Instances between v1 and the frozen v1alpha1, both field by field and
+    /// through the conversion webhook.
+    /// </summary>
     [TestClass]
     [RequiresPreviewFeatures]
     public class ConversionTests
     {
 
+        /// <summary>
+        /// Converts Alerts between v1alpha1 and v1.
+        /// </summary>
         static readonly AlertConverter.V1alpha1ToV1 Alerts = new();
+        /// <summary>
+        /// Converts Instances between v1alpha1 and v1.
+        /// </summary>
         static readonly InstanceConverter.V1alpha1ToV1 Instances = new();
 
+        /// <summary>
+        /// Builds a v1 Alert with its conf, status info and conditions set, including the fields v1alpha1 has no place
+        /// for.
+        /// </summary>
         static V1Alert Alert() => new()
         {
             Metadata = new V1ObjectMeta { Name = "errors", NamespaceProperty = "logging" },
@@ -48,6 +62,10 @@ namespace Alethic.Seq.Operator.Tests
             },
         };
 
+        /// <summary>
+        /// Reverting a v1 Alert to v1alpha1 carries over its name, instance reference, conf, status ID, info and
+        /// conditions, with IsProtected and IsDisabled mapped to Protected and Disabled.
+        /// </summary>
         [TestMethod]
         public void AlertRevertSetsEveryV1alpha1Field()
         {
@@ -63,6 +81,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual("Ready", alert.Status.Conditions[0].Type);
         }
 
+        /// <summary>
+        /// Converting a v1alpha1 Alert to v1 carries over its instance reference, conf, status ID and info, with
+        /// Protected and Disabled mapped to IsProtected and IsDisabled.
+        /// </summary>
         [TestMethod]
         public void AlertConvertSetsEveryV1alpha1Field()
         {
@@ -96,6 +118,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNull(alert.Status.Info!.SignalExpression);
         }
 
+        /// <summary>
+        /// A v1alpha1 Alert with neither a conf nor a status converts to a v1 Alert with no conf and no status info.
+        /// </summary>
         [TestMethod]
         public void AlertWithoutConfOrStatusConverts()
         {
@@ -104,6 +129,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNull(alert.Status.Info);
         }
 
+        /// <summary>
+        /// Builds a v1 Instance with a remote endpoint, a Ready condition and two permission entries that grant kinds
+        /// v1alpha1 knows alongside kinds only v1 has.
+        /// </summary>
         static V1Instance Instance() => new()
         {
             Metadata = new V1ObjectMeta { Name = "seq", NamespaceProperty = "logging" },
@@ -119,6 +148,10 @@ namespace Alethic.Seq.Operator.Tests
             Status = new V1InstanceStatus { Conditions = [new V1EntityCondition { Type = "Ready", Status = "True" }] },
         };
 
+        /// <summary>
+        /// Reverting a v1 Instance to v1alpha1 carries over its remote endpoint, every permission entry with its
+        /// namespaces and the kinds v1alpha1 knows, and its conditions.
+        /// </summary>
         [TestMethod]
         public void InstanceRevertSetsEveryV1alpha1Field()
         {
@@ -148,6 +181,8 @@ namespace Alethic.Seq.Operator.Tests
         /// Sends a ConversionReview through the webhook as the API server would, and checks each converted object comes
         /// back as the version asked for.
         /// </summary>
+        /// <param name="from">The API version the Alert is sent in.</param>
+        /// <param name="desired">The API version the review asks for.</param>
         [TestMethod]
         [DataRow("seq.k8s.datalust.co/v1", "seq.k8s.datalust.co/v1alpha1")]
         [DataRow("seq.k8s.datalust.co/v1alpha1", "seq.k8s.datalust.co/v1")]

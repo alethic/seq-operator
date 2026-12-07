@@ -11,9 +11,18 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Alethic.Seq.Operator
 {
 
+    /// <summary>
+    /// Entry point of the operator.
+    /// </summary>
     public static class Program
     {
 
+        /// <summary>
+        /// Runs the operator: registers the Kubernetes operator and its controllers, the conversion webhooks and the
+        /// services they use, and serves until shut down.
+        /// </summary>
+        /// <param name="args">Command-line arguments, passed to the web application builder.</param>
+        /// <returns></returns>
         public static Task Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);

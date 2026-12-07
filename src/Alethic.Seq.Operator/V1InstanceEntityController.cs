@@ -26,6 +26,16 @@ using Seq.Api.Model.Signals;
 namespace Alethic.Seq.Operator
 {
 
+    /// <summary>
+    /// Base of the controllers of resources that each stand for an object in a Seq instance, such as Signals and
+    /// Alerts. Finds or creates the object in the Instance the resource references, as the Instance's permissions
+    /// allow, applies the resource's configuration to it, and deletes it from Seq when the resource is deleted.
+    /// </summary>
+    /// <typeparam name="TEntity">The resource type.</typeparam>
+    /// <typeparam name="TSpec">The type of the resource's spec.</typeparam>
+    /// <typeparam name="TStatus">The type of the resource's status.</typeparam>
+    /// <typeparam name="TConf">The type of the configuration in the spec that is applied to Seq.</typeparam>
+    /// <typeparam name="TInfo">The type of the information read back from Seq and shown in status.</typeparam>
     public abstract class V1InstanceEntityController<TEntity, TSpec, TStatus, TConf, TInfo> :
         V1Controller<TEntity, TSpec, TStatus, TConf, TInfo>
         where TEntity : IKubernetesObject<V1ObjectMeta>, V1InstanceEntity<TSpec, TStatus, TConf, TInfo>
@@ -54,6 +64,7 @@ namespace Alethic.Seq.Operator
         /// </summary>
         /// <param name="instance"></param>
         /// <param name="entity"></param>
+        /// <param name="cancellationToken"></param>
         /// <returns></returns>
         protected abstract Task<bool> CanAttachFromAsync(V1Instance instance, TEntity entity, CancellationToken cancellationToken);
 
@@ -62,6 +73,7 @@ namespace Alethic.Seq.Operator
         /// </summary>
         /// <param name="instance"></param>
         /// <param name="entity"></param>
+        /// <param name="cancellationToken"></param>
         /// <returns></returns>
         protected abstract Task<bool> CanCreateFromAsync(V1Instance instance, TEntity entity, CancellationToken cancellationToken);
 
@@ -96,6 +108,7 @@ namespace Alethic.Seq.Operator
         /// <param name="instance"></param>
         /// <param name="entity"></param>
         /// <param name="conf"></param>
+        /// <param name="cancellationToken"></param>
         /// <returns></returns>
         protected virtual async Task<string?> ValidateCreateAsync(V1Instance instance, TEntity entity, TConf? conf, CancellationToken cancellationToken)
         {
@@ -108,6 +121,7 @@ namespace Alethic.Seq.Operator
         /// <param name="instance"></param>
         /// <param name="entity"></param>
         /// <param name="conf"></param>
+        /// <param name="cancellationToken"></param>
         /// <returns></returns>
         protected abstract Task<string?> ValidateUpdateAsync(V1Instance instance, TEntity entity, TConf? conf, CancellationToken cancellationToken);
 

@@ -6,6 +6,9 @@ using KubeOps.Abstractions.Entities.Attributes;
 namespace Alethic.Seq.Operator.Signals
 {
 
+    /// <summary>
+    /// A Seq signal: a collection of filters that identifies a subset of the event stream.
+    /// </summary>
     [EntityScope(EntityScope.Namespaced)]
     [KubernetesEntity(Group = "seq.k8s.datalust.co", ApiVersion = "v1", Kind = "Signal")]
     [StorageVersion]

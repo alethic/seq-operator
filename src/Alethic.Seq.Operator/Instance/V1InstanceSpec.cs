@@ -3,6 +3,9 @@
 namespace Alethic.Seq.Operator.Instance
 {
 
+    /// <summary>
+    /// The desired state of an Instance.
+    /// </summary>
     public partial class V1InstanceSpec : V1EntitySpec<InstanceConf>
     {
 

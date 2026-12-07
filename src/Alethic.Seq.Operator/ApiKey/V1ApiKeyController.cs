@@ -31,6 +31,12 @@ using Seq.Api.Model.Shared;
 namespace Alethic.Seq.Operator.ApiKey
 {
 
+    /// <summary>
+    /// Reconciles <see cref="V1ApiKey"/> resources with API keys in the Seq instance each one references: creates the
+    /// key, with the token from the referenced secret if it holds one, or adopts the one with the title the operator
+    /// generates, applies the configuration to it, writes the Seq endpoint and the token to a secret, mirrors the key
+    /// in the status, and deletes it from Seq when the resource is deleted.
+    /// </summary>
     [EntityRbac(typeof(V1Instance), Verbs = RbacVerb.List | RbacVerb.Get)]
     [EntityRbac(typeof(V1ApiKey), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(V1Secret), Verbs = RbacVerb.All)]
@@ -40,9 +46,21 @@ namespace Alethic.Seq.Operator.ApiKey
         IEntityController<V1ApiKey>
     {
 
+        /// <summary>
+        /// Returns <paramref name="value"/>, or <c>null</c> if it is empty or whitespace.
+        /// </summary>
+        /// <param name="value"></param>
+        /// <returns></returns>
         static string? EmptyToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
+        /// <summary>
+        /// The key in the API key's secret that holds the URL of the Seq server.
+        /// </summary>
         const string SECRET_ENDPOINT_KEY_NAME = "endpoint";
+        /// <summary>
+        /// The key in the API key's secret that holds the token. A token already there when the key is created is given
+        /// to Seq instead of one Seq generates.
+        /// </summary>
         const string SECRET_TOKEN_KEY_NAME = "token";
 
         /// <summary>
@@ -139,7 +157,8 @@ namespace Alethic.Seq.Operator.ApiKey
         /// Returns <c>true</c> if this ApiKey can set the title.
         /// </summary>
         /// <param name="instance"></param>
-        /// <param name="ns"></param>
+        /// <param name="entity"></param>
+        /// <param name="cancellationToken"></param>
         /// <returns></returns>
         async Task<bool> CanSetTitleAsync(V1Instance instance, V1ApiKey entity, CancellationToken cancellationToken)
         {
@@ -299,6 +318,7 @@ namespace Alethic.Seq.Operator.ApiKey
         /// Applies the client secret.
         /// </summary>
         /// <param name="entity"></param>
+        /// <param name="endpoint"></param>
         /// <param name="token"></param>
         /// <param name="defaultNamespace"></param>
         /// <param name="cancellationToken"></param>
@@ -464,7 +484,6 @@ namespace Alethic.Seq.Operator.ApiKey
         /// <param name="entity"></param>
         /// <param name="target"></param>
         /// <param name="conf"></param>
-        /// <param name="info"></param>
         /// <returns></returns>
         ApiKeyEntity ApplyToApi(V1ApiKey entity, ApiKeyEntity target, ApiKeyConf? conf)
         {

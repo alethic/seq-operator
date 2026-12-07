@@ -23,6 +23,11 @@ using Seq.Api.Model.Retention;
 namespace Alethic.Seq.Operator.RetentionPolicy
 {
 
+    /// <summary>
+    /// Reconciles <see cref="V1RetentionPolicy"/> resources with retention policies in the Seq instance each one
+    /// references: creates the policy, applies the configuration to it, mirrors it in the status, and deletes it from
+    /// Seq when the resource is deleted.
+    /// </summary>
     [EntityRbac(typeof(V1Instance), Verbs = RbacVerb.List | RbacVerb.Get)]
     [EntityRbac(typeof(V1RetentionPolicy), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(V1Secret), Verbs = RbacVerb.All)]
@@ -37,6 +42,7 @@ namespace Alethic.Seq.Operator.RetentionPolicy
         /// </summary>
         /// <param name="kube"></param>
         /// <param name="cache"></param>
+        /// <param name="lookup"></param>
         /// <param name="options"></param>
         /// <param name="logger"></param>
         public V1RetentionPolicyController(IKubernetesClient kube, IMemoryCache cache, LookupService lookup, IOptions<OperatorOptions> options, ILogger<V1RetentionPolicyController> logger) :
@@ -114,6 +120,7 @@ namespace Alethic.Seq.Operator.RetentionPolicy
         /// <summary>
         /// Creates an <see cref="RetentionPolicyEntity"/> for creating or updating.
         /// </summary>
+        /// <param name="target"></param>
         /// <param name="conf"></param>
         /// <param name="info"></param>
         /// <returns></returns>

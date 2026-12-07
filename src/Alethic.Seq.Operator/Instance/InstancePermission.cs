@@ -22,23 +22,32 @@ namespace Alethic.Seq.Operator.Instance
         public InstanceAlertPermissions? Alerts { get; set; }
 
         /// <summary>
-        /// Permissions to apply to API keys.
+        /// Permissions to apply to app instances.
         /// </summary>
         [JsonPropertyName("appInstances")]
         public InstanceAppInstancePermissions? AppInstances { get; set; }
 
+        /// <summary>
+        /// Permissions to apply to apps.
+        /// </summary>
         [JsonPropertyName("apps")]
         public InstanceAppPermissions? Apps { get; set; }
 
+        /// <summary>
+        /// Permissions to apply to API keys.
+        /// </summary>
         [JsonPropertyName("apiKeys")]
         public InstanceApiKeyPermissions? ApiKeys { get; set; }
 
         /// <summary>
-        /// Permissions to apply to retention policies.
+        /// Permissions to apply to NuGet feeds.
         /// </summary>
         [JsonPropertyName("nuGetFeeds")]
         public InstanceNuGetFeedPermissions? NuGetFeeds { get; set; }
 
+        /// <summary>
+        /// Permissions to apply to retention policies.
+        /// </summary>
         [JsonPropertyName("retentionPolicies")]
         public InstanceRetentionPolicyPermissions? RetentionPolicies { get; set; }
 

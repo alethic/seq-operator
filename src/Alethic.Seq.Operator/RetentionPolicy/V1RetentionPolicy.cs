@@ -6,6 +6,9 @@ using KubeOps.Abstractions.Entities.Attributes;
 namespace Alethic.Seq.Operator.RetentionPolicy
 {
 
+    /// <summary>
+    /// A Seq retention policy, which deletes events once they reach a set age.
+    /// </summary>
     [EntityScope(EntityScope.Namespaced)]
     [KubernetesEntity(Group = "seq.k8s.datalust.co", ApiVersion = "v1", Kind = "RetentionPolicy")]
     [StorageVersion]

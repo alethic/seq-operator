@@ -31,6 +31,9 @@ namespace Alethic.Seq.Operator.Tests
     public class ApiVersionTests
     {
 
+        /// <summary>
+        /// Lists each kind's v1 type with its v1alpha1 type.
+        /// </summary>
         static IEnumerable<(Type V1, Type V1alpha1)> Kinds()
         {
             yield return (typeof(V1Alert), typeof(V1alpha1Alert));
@@ -49,8 +52,14 @@ namespace Alethic.Seq.Operator.Tests
             yield return (typeof(V1Instance), typeof(V1alpha1Instance), typeof(InstanceConverter));
         }
 
+        /// <summary>
+        /// Gets the attribute declaring the group, version, kind and plural name of an entity type.
+        /// </summary>
         static KubernetesEntityAttribute Entity(Type type) => type.GetCustomAttribute<KubernetesEntityAttribute>()!;
 
+        /// <summary>
+        /// Every kind's v1 type has version v1 and is marked as the storage version, and its v1alpha1 type is not.
+        /// </summary>
         [TestMethod]
         public void V1IsTheStorageVersion()
         {
@@ -62,6 +71,10 @@ namespace Alethic.Seq.Operator.Tests
             }
         }
 
+        /// <summary>
+        /// Every kind's v1alpha1 type has version v1alpha1, with the same group, kind, plural name and short names as
+        /// its v1 type.
+        /// </summary>
         [TestMethod]
         public void V1alpha1IsStillServedUnderTheSameKind()
         {

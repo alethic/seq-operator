@@ -6,6 +6,9 @@ using KubeOps.Abstractions.Entities.Attributes;
 namespace Alethic.Seq.Operator.Alerts
 {
 
+    /// <summary>
+    /// An alert in a Seq instance, managed by the operator. This is the storage version of the Alert resource.
+    /// </summary>
     [EntityScope(EntityScope.Namespaced)]
     [KubernetesEntity(Group = "seq.k8s.datalust.co", ApiVersion = "v1", Kind = "Alert")]
     [StorageVersion]

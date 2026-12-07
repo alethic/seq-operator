@@ -6,6 +6,9 @@ using Alethic.Seq.Operator.Shared;
 namespace Alethic.Seq.Operator.ApiKey
 {
 
+    /// <summary>
+    /// Settings that control how events are ingested through an API key.
+    /// </summary>
     public class ApiKeyInputSettings
     {
 

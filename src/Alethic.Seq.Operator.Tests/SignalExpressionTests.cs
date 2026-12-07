@@ -9,12 +9,21 @@ using Seq.Api.Model.Signals;
 namespace Alethic.Seq.Operator.Tests
 {
 
+    /// <summary>
+    /// Covers the validation of signal expressions, their conversion to Seq's form, and the Signals they reference.
+    /// </summary>
     [TestClass]
     public class SignalExpressionTests
     {
 
+        /// <summary>
+        /// Resolves a Signal reference to an ID made from its name.
+        /// </summary>
         static string IdOf(V1EntityReference reference) => "signal-" + reference.Name;
 
+        /// <summary>
+        /// An empty expression passes validation and converts to no expression at all.
+        /// </summary>
         [TestMethod]
         public void EmptyMeansNoSignals()
         {
@@ -23,6 +32,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNull(expression.ToApi(IdOf));
         }
 
+        /// <summary>
+        /// A single Signal converts to its ID, whether given directly or resolved from a reference.
+        /// </summary>
         [TestMethod]
         public void SingleSignalByIdOrReference()
         {
@@ -30,6 +42,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual("signal-orders", new SignalExpression { SignalRef = new() { Name = "orders" } }.ToApi(IdOf)!.SignalId);
         }
 
+        /// <summary>
+        /// An intersection containing a union passes validation and converts to an intersection whose right operand is
+        /// that union, shown in status with ',' for intersection and '~' for union.
+        /// </summary>
         [TestMethod]
         public void IntersectionOfUnions()
         {
@@ -50,6 +66,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual("signal-errors,(signal-orders~signal-payments)", SignalExpressions.ToInfo(part));
         }
 
+        /// <summary>
+        /// A union containing an intersection passes validation and converts to a union.
+        /// </summary>
         [TestMethod]
         public void UnionOfIntersections()
         {
@@ -66,6 +85,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(SignalExpressionKind.Union, expression.ToApi(IdOf)!.Kind);
         }
 
+        /// <summary>
+        /// More than two operands are combined pairwise, keeping their order.
+        /// </summary>
         [TestMethod]
         public void ManyOperandsAreCombinedInOrder()
         {
@@ -73,6 +95,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual("a,b,c", SignalExpressions.ToInfo(part)!.Replace("(", "").Replace(")", ""));
         }
 
+        /// <summary>
+        /// Every Signal reference in the expression is listed, however deep, with its namespace if it gives one, and
+        /// Signals given by ID are not.
+        /// </summary>
         [TestMethod]
         public void ReferencesAreListed()
         {
@@ -88,6 +114,10 @@ namespace Alethic.Seq.Operator.Tests
             CollectionAssert.AreEqual(new[] { "/errors", "shop/orders" }, expression.References().Select(i => i.ToString()).ToArray());
         }
 
+        /// <summary>
+        /// An expression or operand is rejected that sets nothing, or more than one of an ID, a reference, a union and
+        /// an intersection.
+        /// </summary>
         [TestMethod]
         public void EachLevelSetsExactlyOneThing()
         {
@@ -97,6 +127,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNotNull(new SignalExpression { Union = [new() { Id = "a", Intersection = [new() { Id = "b" }] }] }.Validate("e"));
         }
 
+        /// <summary>
+        /// An empty union or intersection, a blank ID, or a reference without a name is rejected.
+        /// </summary>
         [TestMethod]
         public void ListsAndNamesMayNotBeEmpty()
         {
@@ -106,6 +139,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNotNull(new SignalExpression { SignalRef = new() }.Validate("e"));
         }
 
+        /// <summary>
+        /// A validation error gives the path of the operand at fault.
+        /// </summary>
         [TestMethod]
         public void MessageSaysWhere()
         {

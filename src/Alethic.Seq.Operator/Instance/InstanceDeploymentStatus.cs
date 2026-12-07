@@ -6,17 +6,26 @@ namespace Alethic.Seq.Operator.Instance
 {
 
     /// <summary>
-    /// Describes how to deploy a new instance of Seq.
+    /// Describes the objects the operator deployed for an instance of Seq, and how it reaches that Seq.
     /// </summary>
     public class InstanceDeploymentStatus
     {
 
+        /// <summary>
+        /// The address of the deployed Seq, through its Service.
+        /// </summary>
         [JsonPropertyName("endpoint")]
         public string? Endpoint { get; set; }
 
+        /// <summary>
+        /// The Secret holding the admin login of the deployed Seq.
+        /// </summary>
         [JsonPropertyName("loginSecretRef")]
         public V1SecretReference? LoginSecretRef { get; set; }
 
+        /// <summary>
+        /// The Secret holding the token of the API key the operator uses with the deployed Seq.
+        /// </summary>
         [JsonPropertyName("tokenSecretRef")]
         public V1SecretReference? TokenSecretRef { get; set; }
 

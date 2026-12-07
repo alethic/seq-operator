@@ -5,13 +5,23 @@ using k8s.Models;
 namespace Alethic.Seq.Operator.Instance
 {
 
+    /// <summary>
+    /// The license to apply to Seq.
+    /// </summary>
     public class InstanceConfLicense
     {
 
+        /// <summary>
+        /// A key of a Secret in the Instance's namespace holding the license text. Applied when it differs from the
+        /// license Seq has.
+        /// </summary>
         [JsonPropertyName("secretKeyRef")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public V1SecretKeySelector? SecretKeyRef { get; set; }
 
+        /// <summary>
+        /// Whether Seq refreshes the license automatically.
+        /// </summary>
         [JsonPropertyName("automaticallyRefresh")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? AutomaticallyRefresh { get; set; }

@@ -22,6 +22,10 @@ namespace Alethic.Seq.Operator.Finalizers
         where TEntity : IKubernetesObject<V1ObjectMeta>
     {
 
+        /// <summary>
+        /// The controller of the entity kind, whose <see cref="IEntityController{TEntity}.DeletedAsync"/> does the work
+        /// of finalizing.
+        /// </summary>
         readonly IEntityController<TEntity> _controller;
 
         /// <summary>

@@ -5,6 +5,9 @@ using k8s.Models;
 namespace Alethic.Seq.Operator.Instance
 {
 
+    /// <summary>
+    /// The namespaces an <see cref="InstancePermission"/> applies to.
+    /// </summary>
     public class InstancePermissionNamespaces
     {
 

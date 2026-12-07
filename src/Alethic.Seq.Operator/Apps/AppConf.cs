@@ -3,6 +3,10 @@ using System.Text.Json.Serialization;
 namespace Alethic.Seq.Operator.Apps
 {
 
+    /// <summary>
+    /// The app settings the operator writes to Seq: the package to install, the version of it, and the feed it comes
+    /// from.
+    /// </summary>
     public class AppConf
     {
 

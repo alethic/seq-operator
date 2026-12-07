@@ -1,6 +1,10 @@
 ﻿namespace Alethic.Seq.Operator.Options
 {
 
+    /// <summary>
+    /// Settings of the operator, bound from the <c>Seq:Operator</c> configuration section, which the chart sets
+    /// through <c>Seq__Operator__</c> environment variables.
+    /// </summary>
     public class OperatorOptions
     {
 

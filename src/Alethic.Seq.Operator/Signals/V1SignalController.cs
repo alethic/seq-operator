@@ -27,6 +27,11 @@ using Seq.Api.Model.Signals;
 namespace Alethic.Seq.Operator.Signals
 {
 
+    /// <summary>
+    /// Reconciles <see cref="V1Signal"/> resources with signals in the Seq instance each one references: creates the
+    /// signal, applies the configuration to it, saving it only when something changed, mirrors it in the status, and
+    /// deletes it from Seq when the resource is deleted.
+    /// </summary>
     [EntityRbac(typeof(V1Instance), Verbs = RbacVerb.List | RbacVerb.Get)]
     [EntityRbac(typeof(V1Signal), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(V1Secret), Verbs = RbacVerb.All)]
@@ -162,8 +167,8 @@ namespace Alethic.Seq.Operator.Signals
         /// <summary>
         /// Creates an <see cref="SignalEntity"/> for creating or updating.
         /// </summary>
+        /// <param name="target"></param>
         /// <param name="conf"></param>
-        /// <param name="info"></param>
         /// <returns></returns>
         bool ApplyToApi(SignalEntity target, SignalConf? conf)
         {

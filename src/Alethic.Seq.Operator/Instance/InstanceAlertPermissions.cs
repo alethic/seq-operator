@@ -3,6 +3,9 @@
 namespace Alethic.Seq.Operator.Instance
 {
 
+    /// <summary>
+    /// Permissions on Alert resources in the namespaces an <see cref="InstancePermission"/> applies to.
+    /// </summary>
     public class InstanceAlertPermissions
     {
 

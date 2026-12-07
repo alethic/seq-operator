@@ -30,6 +30,11 @@ using Seq.Api.Model.Signals;
 namespace Alethic.Seq.Operator.AppInstances
 {
 
+    /// <summary>
+    /// Reconciles <see cref="V1AppInstance"/> resources with app instances in the Seq instance each one references:
+    /// creates the app instance, applies the configuration to it, mirrors it in the status, and deletes it from Seq
+    /// when the resource is deleted.
+    /// </summary>
     [EntityRbac(typeof(V1Instance), Verbs = RbacVerb.List | RbacVerb.Get)]
     [EntityRbac(typeof(V1AppInstance), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(V1App), Verbs = RbacVerb.List | RbacVerb.Get)]
@@ -208,6 +213,12 @@ namespace Alethic.Seq.Operator.AppInstances
             InputSettings = source.IsInput == true && source.InputSettings is { } inputSettings ? SeqApiMapping.ToInfo(inputSettings) : null,
         };
 
+        /// <summary>
+        /// Copies setting values from Seq into a dictionary whose values may be <c>null</c>, or returns an empty one if
+        /// there are none.
+        /// </summary>
+        /// <param name="source"></param>
+        /// <returns></returns>
         static Dictionary<string, string?> ToNullable(Dictionary<string, string>? source)
         {
             return source?.ToDictionary(i => i.Key, i => (string?)i.Value) ?? [];

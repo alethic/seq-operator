@@ -37,6 +37,11 @@ namespace Alethic.Seq.Operator.Shared
         /// </summary>
         public const string Redacted = "<set>";
 
+        /// <summary>
+        /// Returns <c>null</c> in place of an empty value, so that an empty value compares the same as no value.
+        /// </summary>
+        /// <param name="value"></param>
+        /// <returns></returns>
         static string? EmptyToNull(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
         /// <summary>

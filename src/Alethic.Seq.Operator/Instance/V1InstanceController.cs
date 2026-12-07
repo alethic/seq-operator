@@ -31,6 +31,10 @@ using Seq.Api.Model.Settings;
 namespace Alethic.Seq.Operator.Instance
 {
 
+    /// <summary>
+    /// Reconciles Instances: deploys Seq in the cluster for an Instance that does not name a remote Seq, and applies
+    /// the Instance's configuration to Seq through its API.
+    /// </summary>
     // Namespaces are read, never written: an Instance's permissions can admit entities from every namespace or from
     // those matching a selector, and both are evaluated against the namespace object itself. Nothing infers this from
     // the controller's entity types, so without it the generated role omits namespaces and has to be patched by hand
@@ -51,10 +55,31 @@ namespace Alethic.Seq.Operator.Instance
         IEntityController<V1Instance>
     {
 
+        /// <summary>
+        /// Lowercase letters a generated password draws from: all but <c>l</c>, which is easily mistaken for
+        /// <c>1</c> or <c>I</c>.
+        /// </summary>
         const string PasswordLowerChars = "abcdefghijkmnopqrstuvwxyz";
+
+        /// <summary>
+        /// Uppercase letters a generated password draws from: all but <c>I</c>, which is easily mistaken for
+        /// <c>1</c> or <c>l</c>.
+        /// </summary>
         const string PasswordUpperChars = "ABCDEFGHJKLMNOPQRSTUVWXYZ";
+
+        /// <summary>
+        /// Digits a generated password draws from.
+        /// </summary>
         const string PasswordDigitChars = "0123456789";
+
+        /// <summary>
+        /// Special characters a generated password draws from.
+        /// </summary>
         const string PasswordSpecialChars = @"!#$%&'()*+,-./:;<=>?@[\]_";
+
+        /// <summary>
+        /// Every character a generated password draws from.
+        /// </summary>
         const string PasswordChars = PasswordLowerChars + PasswordUpperChars + PasswordDigitChars + PasswordSpecialChars;
 
         /// <summary>
@@ -200,6 +225,7 @@ namespace Alethic.Seq.Operator.Instance
         /// </summary>
         /// <typeparam name="T"></typeparam>
         /// <param name="instance"></param>
+        /// <param name="resource"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
         async Task<T?> GetRelatedObject<T>(V1Instance instance, string resource, CancellationToken cancellationToken)
@@ -470,6 +496,8 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="instance"></param>
         /// <param name="deployment"></param>
         /// <param name="adminSecret"></param>
+        /// <param name="serviceAccount"></param>
+        /// <param name="service"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
         async Task<V1StatefulSet?> ReconcileDeploymentStatefulSetAsync(V1Instance instance, InstanceDeploymentSpec? deployment, V1Secret? adminSecret, V1ServiceAccount? serviceAccount, V1Service? service, CancellationToken cancellationToken)
@@ -588,10 +616,11 @@ namespace Alethic.Seq.Operator.Instance
         /// <summary>
         /// Applies the given deployment information to the specified StatefulSet.
         /// </summary>
-        /// <param name="statefulSet"></param>
-        /// <param name="deployment"></param>
-        /// <param name="adminSecret"></param>
         /// <param name="instance"></param>
+        /// <param name="deployment"></param>
+        /// <param name="statefulSet"></param>
+        /// <param name="adminSecret"></param>
+        /// <param name="serviceAccount"></param>
         /// <param name="service"></param>
         V1StatefulSet ApplyDeploymentStatefulSet(V1Instance instance, InstanceDeploymentSpec deployment, V1StatefulSet statefulSet, V1Secret adminSecret, V1ServiceAccount serviceAccount, V1Service service)
         {
@@ -728,7 +757,7 @@ namespace Alethic.Seq.Operator.Instance
         }
 
         /// <summary>
-        /// Reconciles the stateful set with the deployment state.
+        /// Reconciles the service with the deployment state.
         /// </summary>
         /// <param name="instance"></param>
         /// <param name="deployment"></param>
@@ -794,10 +823,11 @@ namespace Alethic.Seq.Operator.Instance
         }
 
         /// <summary>
-        /// Applies the given deployment information to the specified StatefulSet.
+        /// Applies the given deployment information to the specified Service.
         /// </summary>
-        /// <param name="service"></param>
+        /// <param name="instance"></param>
         /// <param name="deployment"></param>
+        /// <param name="service"></param>
         V1Service ApplyDeploymentService(V1Instance instance, InstanceDeploymentSpec deployment, V1Service service)
         {
             var m = service.EnsureMetadata();
@@ -854,6 +884,7 @@ namespace Alethic.Seq.Operator.Instance
         /// </summary>
         /// <typeparam name="T"></typeparam>
         /// <param name="instance"></param>
+        /// <param name="deployment"></param>
         /// <param name="resource"></param>
         /// <param name="entity"></param>
         /// <returns></returns>
@@ -970,7 +1001,7 @@ namespace Alethic.Seq.Operator.Instance
         }
 
         /// <summary>
-        /// Gets the authentication settings from the API and outputs them to the <see cref="InstanceConfSettings.AuthConf"/> object.
+        /// Gets the authentication settings from the API and writes them to <paramref name="info"/>.
         /// </summary>
         /// <param name="api"></param>
         /// <param name="info"></param>
@@ -1011,16 +1042,6 @@ namespace Alethic.Seq.Operator.Instance
             }
         }
 
-        /// <summary>
-        /// Queries for the specified setting.
-        /// </summary>
-        /// <typeparam name="T"></typeparam>
-        /// <param name="instance"></param>
-        /// <param name="api"></param>
-        /// <param name="name"></param>
-        /// <param name="value"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
         /// <summary>
         /// Resolves a secret setting given either in plain text or as a reference to a Secret in the Instance's namespace.
         /// Returns <c>null</c> when neither is given, or the referenced Secret is optional and missing.
@@ -1064,6 +1085,16 @@ namespace Alethic.Seq.Operator.Instance
             return info;
         }
 
+        /// <summary>
+        /// Writes the value of the specified setting to Seq.
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        /// <param name="instance"></param>
+        /// <param name="api"></param>
+        /// <param name="name"></param>
+        /// <param name="value"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
         async Task PutSettingValueAsync<T>(V1Instance instance, SeqConnection api, SettingName name, T? value, CancellationToken cancellationToken)
         {
             Logger.LogDebug("{EntityTypeName} {EntityNamespace}/{EntityName} putting Seq setting {SettingName}.", EntityTypeName, instance.Namespace(), instance.Name(), name);
@@ -1198,6 +1229,7 @@ namespace Alethic.Seq.Operator.Instance
         /// <summary>
         /// Puts the given authentication configuration to the API.
         /// </summary>
+        /// <param name="instance"></param>
         /// <param name="api"></param>
         /// <param name="info"></param>
         /// <param name="conf"></param>

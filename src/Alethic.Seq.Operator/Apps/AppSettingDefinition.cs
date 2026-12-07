@@ -10,10 +10,16 @@ namespace Alethic.Seq.Operator.Apps
     public class AppSettingDefinition
     {
 
+        /// <summary>
+        /// The unique name identifying the setting, by which an app instance sets it.
+        /// </summary>
         [JsonPropertyName("name")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Name { get; set; }
 
+        /// <summary>
+        /// A friendly, descriptive name of the setting.
+        /// </summary>
         [JsonPropertyName("displayName")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? DisplayName { get; set; }
@@ -26,14 +32,23 @@ namespace Alethic.Seq.Operator.Apps
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Type { get; set; }
 
+        /// <summary>
+        /// Whether an app instance may leave the setting without a value.
+        /// </summary>
         [JsonPropertyName("isOptional")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? IsOptional { get; set; }
 
+        /// <summary>
+        /// A long-form description of the setting, if it has one.
+        /// </summary>
         [JsonPropertyName("helpText")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? HelpText { get; set; }
 
+        /// <summary>
+        /// The programming or markup language the value of the setting is written in, if it holds code.
+        /// </summary>
         [JsonPropertyName("syntax")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Syntax { get; set; }
@@ -53,10 +68,16 @@ namespace Alethic.Seq.Operator.Apps
     public class AppSettingAllowedValue
     {
 
+        /// <summary>
+        /// The value the setting may take.
+        /// </summary>
         [JsonPropertyName("value")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Value { get; set; }
 
+        /// <summary>
+        /// A description of the value, which Seq shows as its label in place of the value itself.
+        /// </summary>
         [JsonPropertyName("description")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Description { get; set; }

@@ -13,6 +13,10 @@ using Seq.Api.Model.Signals;
 namespace Alethic.Seq.Operator.Tests
 {
 
+    /// <summary>
+    /// Covers how an AppInstanceConf is applied to an app instance read from Seq, how that app instance is reported as
+    /// status info, and how the conf is validated.
+    /// </summary>
     [TestClass]
     public class AppInstanceTests
     {
@@ -36,6 +40,9 @@ namespace Alethic.Seq.Operator.Tests
             InputSettings = new InputSettingsPart(),
         };
 
+        /// <summary>
+        /// Builds resolved settings holding the given names and values, none of them read from a Secret.
+        /// </summary>
         static ResolvedAppSettings Settings(params (string Name, string? Value)[] values)
         {
             var dictionary = new Dictionary<string, string?>();
@@ -45,6 +52,9 @@ namespace Alethic.Seq.Operator.Tests
             return new ResolvedAppSettings(dictionary, new HashSet<string>(), "hash");
         }
 
+        /// <summary>
+        /// Builds a conf that sets only the given settings, each with a literal value.
+        /// </summary>
         static AppInstanceConf Conf(params (string Name, string Value)[] values)
         {
             var settings = new List<AppSetting>();
@@ -54,12 +64,19 @@ namespace Alethic.Seq.Operator.Tests
             return new AppInstanceConf { Settings = settings };
         }
 
+        /// <summary>
+        /// An empty conf reports no change.
+        /// </summary>
         [TestMethod]
         public void EmptyConfChangesNothing()
         {
             Assert.IsFalse(V1AppInstanceController.ApplyToApi(Existing(), new AppInstanceConf(), null, false, null));
         }
 
+        /// <summary>
+        /// Settings matching Seq's report no change, including a password Seq does not return and an empty setting the
+        /// conf leaves out, as long as they have not changed since they were last sent.
+        /// </summary>
         [TestMethod]
         public void SettingsMatchingSeqChangeNothing()
         {
@@ -67,6 +84,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(V1AppInstanceController.ApplyToApi(Existing(), Conf(("To", "ops@example.com"), ("Host", "smtp.example.com"), ("Password", "s3cret")), settings, false, null));
         }
 
+        /// <summary>
+        /// When the settings have changed since they were last sent, the new value of one Seq does not return is sent
+        /// along with the others, and an empty setting the conf leaves out is dropped.
+        /// </summary>
         [TestMethod]
         public void ChangedHiddenSettingIsSentWithEveryOther()
         {
@@ -79,6 +100,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(instance.Settings.ContainsKey("Port"));
         }
 
+        /// <summary>
+        /// Settings the conf leaves out are removed, including one Seq does not return, and this is reported as a
+        /// change.
+        /// </summary>
         [TestMethod]
         public void SettingsLeftOutAreCleared()
         {
@@ -88,6 +113,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(instance.Settings.ContainsKey("Password"));
         }
 
+        /// <summary>
+        /// A checkbox Seq has filled in as False is not a change when the app's checkboxes are known, but is one when
+        /// they are not.
+        /// </summary>
         [TestMethod]
         public void CheckboxSeqFilledInIsNotAChange()
         {
@@ -100,6 +129,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsTrue(V1AppInstanceController.ApplyToApi(instance, conf, settings, false, null));
         }
 
+        /// <summary>
+        /// The scalar fields the conf sets are applied, with the suppression time parsed and the streamed signal
+        /// expression set to the resolved one, and privileged invocation, which it leaves out, keeps Seq's value.
+        /// </summary>
         [TestMethod]
         public void ScalarsAreApplied()
         {
@@ -128,12 +161,19 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(global::Seq.Api.Model.LogEvents.LogEventLevel.Warning, instance.InputSettings.MinimumLevel);
         }
 
+        /// <summary>
+        /// Invocation overridable settings matching Seq's are not a change.
+        /// </summary>
         [TestMethod]
         public void OverridableSettingsCompareAsASet()
         {
             Assert.IsFalse(V1AppInstanceController.ApplyToApi(Existing(), new AppInstanceConf { InvocationOverridableSettings = ["To"] }, null, false, null));
         }
 
+        /// <summary>
+        /// Status info shows plain settings, redacts those read from a Secret and those Seq does not return, drops
+        /// empty ones, and gives the suppression time as a time span.
+        /// </summary>
         [TestMethod]
         public void InfoRedactsSecretsAndHiddenValues()
         {
@@ -145,6 +185,11 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual("00:00:00", info.SuppressionTime);
         }
 
+        /// <summary>
+        /// An empty conf passes validation, and one is rejected that names the app by both ID and reference, gives a
+        /// reference without a name, a setting without a value, an empty overridable setting name, an empty union, a
+        /// suppression time that is not a time span, or a negative number of events per suppression window.
+        /// </summary>
         [TestMethod]
         public void ConfValidation()
         {

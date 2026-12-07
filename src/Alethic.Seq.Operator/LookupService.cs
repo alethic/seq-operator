@@ -20,7 +20,14 @@ namespace Alethic.Seq.Operator
     public class LookupService
     {
 
+        /// <summary>
+        /// The Kubernetes client the lookups read through.
+        /// </summary>
         readonly IKubernetesClient _kube;
+
+        /// <summary>
+        /// The cache holding the results of the lookups, each for 30 seconds.
+        /// </summary>
         readonly IMemoryCache _cache;
 
         /// <summary>
@@ -28,7 +35,6 @@ namespace Alethic.Seq.Operator
         /// </summary>
         /// <param name="kube"></param>
         /// <param name="cache"></param>
-        /// <param name="logger"></param>
         public LookupService(IKubernetesClient kube, IMemoryCache cache)
         {
             _cache = cache ?? throw new ArgumentNullException(nameof(cache));
@@ -146,13 +152,6 @@ namespace Alethic.Seq.Operator
         }
 
         /// <summary>
-        /// Attempts to resolve the secret document referenced by the secret reference.
-        /// </summary>
-        /// <param name="name"></param>
-        /// <param name="namespaceName"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
-        /// <summary>
         /// Reads the value of a key of a Secret in the namespace of the resource, with the version of the Secret it was
         /// read from. A missing Secret or key is an error, unless the selector is optional, when the value is <c>null</c>.
         /// </summary>
@@ -175,6 +174,14 @@ namespace Alethic.Seq.Operator
             return (System.Text.Encoding.UTF8.GetString(buf), secret.ResourceVersion());
         }
 
+        /// <summary>
+        /// Attempts to resolve the Instance with the given name in the given namespace, or returns <c>null</c> if there
+        /// is none. The result is cached for 30 seconds.
+        /// </summary>
+        /// <param name="name"></param>
+        /// <param name="namespaceName"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
         public async Task<V1Instance?> ResolveInstanceAsync(string name, string namespaceName, CancellationToken cancellationToken)
         {
             return await _cache.GetOrCreateAsync((typeof(LookupService), nameof(ResolveInstanceAsync), name, namespaceName), async entry =>

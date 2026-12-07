@@ -14,14 +14,23 @@ namespace Alethic.Seq.Operator.Tests
     public class InstancePermissionTests
     {
 
+        /// <summary>
+        /// An Instance in the <c>seq</c> namespace that does not set <c>spec.permissions</c>.
+        /// </summary>
         static readonly V1Instance Instance = new()
         {
             Metadata = new V1ObjectMeta() { NamespaceProperty = "seq", Name = "seq" },
             Spec = new V1InstanceSpec(),
         };
 
+        /// <summary>
+        /// Builds a namespace with the given name.
+        /// </summary>
         static V1Namespace Namespace(string name) => new() { Metadata = new V1ObjectMeta() { Name = name } };
 
+        /// <summary>
+        /// The Instance's own namespace may create every kind, and attach Signals and NuGetFeeds.
+        /// </summary>
         [TestMethod]
         public void DefaultsAllowEveryKindInTheSameNamespace()
         {
@@ -37,6 +46,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.AppInstances?.Create));
         }
 
+        /// <summary>
+        /// Another namespace may create nothing.
+        /// </summary>
         [TestMethod]
         public void DefaultsAllowNothingFromOtherNamespaces()
         {

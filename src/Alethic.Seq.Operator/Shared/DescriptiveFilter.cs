@@ -5,6 +5,9 @@ using Seq.Api.Model.Shared;
 namespace Alethic.Seq.Operator.Shared
 {
 
+    /// <summary>
+    /// A filter with a human-readable description, as Seq stores it as a <see cref="DescriptiveFilterPart"/>.
+    /// </summary>
     public class DescriptiveFilter
     {
 

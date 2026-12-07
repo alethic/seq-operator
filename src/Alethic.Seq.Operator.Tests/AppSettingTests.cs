@@ -7,12 +7,22 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Alethic.Seq.Operator.Tests
 {
 
+    /// <summary>
+    /// Covers the validation of app settings, and how app setting values are compared, redacted and hashed.
+    /// </summary>
     [TestClass]
     public class AppSettingTests
     {
 
+        /// <summary>
+        /// Builds a setting whose value is read from a key of a Secret.
+        /// </summary>
         static AppSetting FromSecret(string name) => new() { Name = name, ValueFrom = new() { SecretKeyRef = new() { Name = "smtp", Key = "password" } } };
 
+        /// <summary>
+        /// No settings, an empty list, and settings with a literal value, even an empty one, or a Secret reference pass
+        /// validation.
+        /// </summary>
         [TestMethod]
         public void ValidSettings()
         {
@@ -21,6 +31,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNull(AppSetting.Validate([new() { Name = "To", Value = "" }, FromSecret("Password")], "settings"));
         }
 
+        /// <summary>
+        /// A setting is rejected without a name, without a value, with both a literal value and a Secret reference,
+        /// with a <c>valueFrom</c> that names no Secret key, or with a Secret key reference missing its key.
+        /// </summary>
         [TestMethod]
         public void EachSettingHasANameAndExactlyOneValue()
         {
@@ -31,12 +45,18 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNotNull(AppSetting.Validate([new() { Name = "To", ValueFrom = new() { SecretKeyRef = new() { Name = "a" } } }], "settings"));
         }
 
+        /// <summary>
+        /// Two settings with the same name are rejected.
+        /// </summary>
         [TestMethod]
         public void NamesAreUnique()
         {
             Assert.IsNotNull(AppSetting.Validate([new() { Name = "To", Value = "a" }, new() { Name = "To", Value = "b" }], "settings"));
         }
 
+        /// <summary>
+        /// A setting Seq holds empty matches desired settings that leave it out.
+        /// </summary>
         [TestMethod]
         public void EmptyIsTheSameAsUnset()
         {
@@ -45,6 +65,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsTrue(AppSettingValues.AreEqual(actual, desired));
         }
 
+        /// <summary>
+        /// Settings differ when a value differs, or when a setting is on only one side.
+        /// </summary>
         [TestMethod]
         public void DifferentValuesDiffer()
         {
@@ -53,6 +76,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(AppSettingValues.AreEqual(new Dictionary<string, string?>(), new Dictionary<string, string?> { ["To"] = "a" }));
         }
 
+        /// <summary>
+        /// A value Seq does not return matches any desired value, but not desired settings that leave it out.
+        /// </summary>
         [TestMethod]
         public void HiddenValueMatchesAnyValueButNone()
         {
@@ -61,6 +87,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(AppSettingValues.AreEqual(actual, new Dictionary<string, string?>()));
         }
 
+        /// <summary>
+        /// Boolean values match whatever their case, but true does not match false.
+        /// </summary>
         [TestMethod]
         public void BooleansMatchWhateverTheirCase()
         {
@@ -68,6 +97,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(AppSettingValues.AreEqual(new Dictionary<string, string?> { ["EnableSsl"] = "True" }, new Dictionary<string, string?> { ["EnableSsl"] = "false" }));
         }
 
+        /// <summary>
+        /// A known checkbox left out or empty matches Seq's False, a setting not known to be a checkbox does not, and
+        /// Seq's True does not match a checkbox left out.
+        /// </summary>
         [TestMethod]
         public void CheckboxWithoutAValueIsFalse()
         {
@@ -79,6 +112,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(AppSettingValues.AreEqual(new Dictionary<string, string?> { ["EnableSsl"] = "True" }, new Dictionary<string, string?>(), checkboxes));
         }
 
+        /// <summary>
+        /// Redaction keeps plain values, replaces those read from a Secret and those Seq does not return with the
+        /// redacted marker, and drops empty ones.
+        /// </summary>
         [TestMethod]
         public void RedactHidesSecretsAndDropsEmptyValues()
         {
@@ -91,6 +128,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(redacted.ContainsKey("Port"));
         }
 
+        /// <summary>
+        /// The hash is the same for the same lines, differs when a line differs, and is 64 characters long.
+        /// </summary>
         [TestMethod]
         public void HashDependsOnContentAndOrder()
         {
@@ -99,6 +139,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(64, AppSettingValues.Hash(["a=1"]).Length);
         }
 
+        /// <summary>
+        /// Only the settings read from a Secret are listed as such, and none are for no settings.
+        /// </summary>
         [TestMethod]
         public void FromSecretsListsSecretSettings()
         {

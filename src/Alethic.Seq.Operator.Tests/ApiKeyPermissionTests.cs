@@ -19,6 +19,9 @@ namespace Alethic.Seq.Operator.Tests
     public class ApiKeyPermissionTests
     {
 
+        /// <summary>
+        /// The permissions an Instance must grant explicitly before an ApiKey may be assigned them.
+        /// </summary>
         static readonly ApiKeyPermission[] Sensitive =
         [
             ApiKeyPermission.Read,
@@ -28,26 +31,43 @@ namespace Alethic.Seq.Operator.Tests
             ApiKeyPermission.Organization,
         ];
 
+        /// <summary>
+        /// Builds an Instance in the <c>seq</c> namespace with the given permission entries, or with
+        /// <c>spec.permissions</c> unset when given <c>null</c>.
+        /// </summary>
         static V1Instance Instance(params InstancePermission[]? permissions) => new()
         {
             Metadata = new V1ObjectMeta() { NamespaceProperty = "seq", Name = "seq" },
             Spec = new V1InstanceSpec() { Permissions = permissions },
         };
 
+        /// <summary>
+        /// Builds a namespace with the given name and labels.
+        /// </summary>
         static V1Namespace Namespace(string name, IDictionary<string, string>? labels = null) => new()
         {
             Metadata = new V1ObjectMeta() { Name = name, Labels = labels },
         };
 
+        /// <summary>
+        /// Builds a permission entry granting the given ApiKey permissions to every namespace.
+        /// </summary>
         static InstancePermission FromAll(InstanceApiKeyPermissions apiKeys) => new()
         {
             Namespaces = new InstancePermissionNamespaces() { From = InstancePermissionNamespaceFrom.All },
             ApiKeys = apiKeys,
         };
 
+        /// <summary>
+        /// Returns which of the given permissions the Instance denies an ApiKey in the named namespace.
+        /// </summary>
         static List<ApiKeyPermission> Denied(V1Instance instance, string ns, params ApiKeyPermission[] permissions) =>
             V1ApiKeyController.GetDeniedPermissions(instance, Namespace(ns), permissions);
 
+        /// <summary>
+        /// An entry that allows creating ApiKeys but says nothing of assigning permissions still allows Ingest and
+        /// Public.
+        /// </summary>
         [TestMethod]
         public void IngestAndPublicAreAllowedWhenNotMentioned()
         {
@@ -55,6 +75,10 @@ namespace Alethic.Seq.Operator.Tests
             CollectionAssert.AreEqual(Array.Empty<ApiKeyPermission>(), Denied(instance, "app", ApiKeyPermission.Ingest, ApiKeyPermission.Public));
         }
 
+        /// <summary>
+        /// An entry that allows creating ApiKeys but says nothing of assigning permissions denies every sensitive
+        /// permission.
+        /// </summary>
         [TestMethod]
         public void SensitivePermissionsAreDeniedWhenNotMentioned()
         {
@@ -62,6 +86,9 @@ namespace Alethic.Seq.Operator.Tests
             CollectionAssert.AreEquivalent(Sensitive, Denied(instance, "app", Sensitive));
         }
 
+        /// <summary>
+        /// An entry that sets <c>setIngest</c> to <c>false</c> denies Ingest.
+        /// </summary>
         [TestMethod]
         public void IngestCanBeDenied()
         {
@@ -69,6 +96,9 @@ namespace Alethic.Seq.Operator.Tests
             CollectionAssert.AreEqual(new[] { ApiKeyPermission.Ingest }, Denied(instance, "app", ApiKeyPermission.Ingest));
         }
 
+        /// <summary>
+        /// An entry that sets <c>setRead</c> allows Read, and still denies the System permission it does not mention.
+        /// </summary>
         [TestMethod]
         public void SensitivePermissionsCanBeGranted()
         {
@@ -96,6 +126,10 @@ namespace Alethic.Seq.Operator.Tests
             CollectionAssert.AreEqual(new[] { ApiKeyPermission.System }, Denied(instance, "sweep-dev1", ApiKeyPermission.Ingest, ApiKeyPermission.System));
         }
 
+        /// <summary>
+        /// An entry selecting namespaces by label grants its permissions to a namespace carrying the label, and not to
+        /// one without it.
+        /// </summary>
         [TestMethod]
         public void SelectorScopesTheGrant()
         {
@@ -124,6 +158,9 @@ namespace Alethic.Seq.Operator.Tests
             CollectionAssert.AreEqual(Array.Empty<ApiKeyPermission>(), Denied(instance, "seq", Sensitive));
         }
 
+        /// <summary>
+        /// Undefined is denied even in the Instance's own namespace, where the defaults allow everything else.
+        /// </summary>
         [TestMethod]
         public void UndefinedIsAlwaysDenied()
         {
@@ -132,6 +169,10 @@ namespace Alethic.Seq.Operator.Tests
         }
 
 #pragma warning disable CS0618
+        /// <summary>
+        /// The obsolete Setup permission is granted only when both <c>setProject</c> and <c>setSystem</c> are set, not
+        /// by <c>setProject</c> alone.
+        /// </summary>
         [TestMethod]
         public void SetupRequiresProjectAndSystem()
         {
@@ -140,6 +181,9 @@ namespace Alethic.Seq.Operator.Tests
         }
 #pragma warning restore CS0618
 
+        /// <summary>
+        /// A denied permission asked for twice is listed once.
+        /// </summary>
         [TestMethod]
         public void DuplicatesAreReportedOnce()
         {

@@ -13,6 +13,11 @@ using Microsoft.Extensions.Logging;
 namespace Alethic.Seq.Operator.Instance
 {
 
+    /// <summary>
+    /// A Seq instance: one the operator deploys in the cluster, or, when <see cref="V1InstanceSpec.Remote"/> is set,
+    /// a remote one it connects to. Other resources reference it to create or attach to objects in that Seq, as its
+    /// permissions allow.
+    /// </summary>
     [EntityScope(EntityScope.Namespaced)]
     [KubernetesEntity(Group = "seq.k8s.datalust.co", ApiVersion = "v1", Kind = "Instance")]
     [StorageVersion]

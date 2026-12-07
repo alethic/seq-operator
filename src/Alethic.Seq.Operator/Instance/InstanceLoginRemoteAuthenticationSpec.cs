@@ -13,6 +13,10 @@ namespace Alethic.Seq.Operator.Instance
     public class InstanceLoginRemoteAuthenticationSpec
     {
 
+        /// <summary>
+        /// Secret in the Instance's namespace holding the login in its <c>username</c> and <c>password</c> keys. An
+        /// optional <c>firstRun</c> key holds a password to try when <c>password</c> is rejected.
+        /// </summary>
         [JsonPropertyName("secretRef")]
         [Required]
         public V1SecretReference? SecretRef { get; set; }

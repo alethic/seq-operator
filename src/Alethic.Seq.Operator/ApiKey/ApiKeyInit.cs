@@ -10,6 +10,9 @@ namespace Alethic.Seq.Operator.ApiKey
     public class ApiKeyInit
     {
 
+        /// <summary>
+        /// Input settings applied only when the operator creates the API key.
+        /// </summary>
         [JsonPropertyName("inputSettings")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public ApiKeyInputSettingsInit? InputSettings { get; set; }

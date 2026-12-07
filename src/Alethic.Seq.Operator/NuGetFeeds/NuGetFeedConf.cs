@@ -5,6 +5,9 @@ using k8s.Models;
 namespace Alethic.Seq.Operator.NuGetFeeds
 {
 
+    /// <summary>
+    /// The NuGet feed settings the operator writes to Seq. A field left out is not changed in Seq.
+    /// </summary>
     public class NuGetFeedConf
     {
 

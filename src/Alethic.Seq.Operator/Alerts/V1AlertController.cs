@@ -30,6 +30,11 @@ using Seq.Api.Model.Signals;
 namespace Alethic.Seq.Operator.Alerts
 {
 
+    /// <summary>
+    /// Reconciles <see cref="V1Alert"/> resources with alerts in the Seq instance each one references: creates or
+    /// attaches to the alert, applies the configuration to it, mirrors it in the status, and deletes it from Seq when the
+    /// resource is deleted.
+    /// </summary>
     [EntityRbac(typeof(V1Instance), Verbs = RbacVerb.List | RbacVerb.Get)]
     [EntityRbac(typeof(V1Alert), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(V1Signal), Verbs = RbacVerb.List | RbacVerb.Get)]
@@ -41,6 +46,12 @@ namespace Alethic.Seq.Operator.Alerts
         IEntityController<V1Alert>
     {
 
+        /// <summary>
+        /// Returns <c>null</c> for a <c>null</c> or empty string, and the string otherwise, so that an empty string and an
+        /// absent value are treated alike.
+        /// </summary>
+        /// <param name="value"></param>
+        /// <returns></returns>
         static string? EmptyToNull(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
         /// <summary>
@@ -221,6 +232,12 @@ namespace Alethic.Seq.Operator.Alerts
             AppSettingOverrides = AppSettingValues.Redact(ToNullable(source.NotificationAppSettingOverrides), fromSecrets),
         };
 
+        /// <summary>
+        /// Copies <paramref name="source"/> to a dictionary with nullable values, the form <see cref="AppSettingValues"/>
+        /// works with. A <c>null</c> source gives an empty dictionary.
+        /// </summary>
+        /// <param name="source"></param>
+        /// <returns></returns>
         static Dictionary<string, string?> ToNullable(Dictionary<string, string>? source)
         {
             return source?.ToDictionary(i => i.Key, i => (string?)i.Value) ?? [];

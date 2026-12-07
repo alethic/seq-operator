@@ -7,6 +7,11 @@ using Alethic.Seq.Operator.Shared;
 namespace Alethic.Seq.Operator.AppInstances
 {
 
+    /// <summary>
+    /// The app instance settings the operator writes to Seq. A field left out is not changed in Seq, and when the
+    /// instance is created it keeps the default the app gives it. A list that is set replaces the list in Seq; an empty
+    /// list clears it.
+    /// </summary>
     public class AppInstanceConf
     {
 
@@ -25,6 +30,9 @@ namespace Alethic.Seq.Operator.AppInstances
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? AppId { get; set; }
 
+        /// <summary>
+        /// A friendly, human-readable title for the instance. Required to create the instance.
+        /// </summary>
         [JsonPropertyName("title")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Title { get; set; }

@@ -33,62 +33,108 @@ namespace Alethic.Seq.Operator.Instance
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public V1SecretReference? TokenSecretRef { get; set; }
 
+        /// <summary>
+        /// Annotations added to each object the operator deploys for the Instance.
+        /// </summary>
         [JsonPropertyName("annotations")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IDictionary<string, string>? Annotations { get; set; }
 
+        /// <summary>
+        /// Labels added to each object the operator deploys for the Instance.
+        /// </summary>
         [JsonPropertyName("labels")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IDictionary<string, string>? Labels { get; set; }
 
+        /// <summary>
+        /// Affinity of the Seq pod.
+        /// </summary>
         [JsonPropertyName("affinity")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public V1Affinity? Affinity { get; set; }
 
+        /// <summary>
+        /// Node selector of the Seq pod.
+        /// </summary>
         [JsonPropertyName("nodeSelector")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IDictionary<string, string>? NodeSelector { get; set; }
 
+        /// <summary>
+        /// Compute resources of the Seq container.
+        /// </summary>
         [JsonPropertyName("resources")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public V1ResourceRequirements? Resources { get; set; }
 
+        /// <summary>
+        /// Restart policy of the Seq pod. Defaults to <c>Always</c>.
+        /// </summary>
         [JsonPropertyName("restartPolicy")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? RestartPolicy { get; set; }
 
+        /// <summary>
+        /// Name of the ServiceAccount the operator creates for the Seq pod. Defaults to the Instance's name followed
+        /// by <c>-server</c>.
+        /// </summary>
         [JsonPropertyName("serviceAccountName")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ServiceAccountName { get; set; }
 
+        /// <summary>
+        /// Termination grace period of the Seq pod, in seconds.
+        /// </summary>
         [JsonPropertyName("terminationGracePeriodSeconds")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public long? TerminationGracePeriodSeconds { get; set; }
 
+        /// <summary>
+        /// Tolerations of the Seq pod.
+        /// </summary>
         [JsonPropertyName("tolerations")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IList<V1Toleration>? Tolerations { get; set; }
 
+        /// <summary>
+        /// Topology spread constraints of the Seq pod.
+        /// </summary>
         [JsonPropertyName("topologySpreadConstraints")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IList<V1TopologySpreadConstraint>? TopologySpreadConstraints { get; set; }
 
+        /// <summary>
+        /// Secrets used to pull the Seq image.
+        /// </summary>
         [JsonPropertyName("imagePullSecrets")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IList<V1LocalObjectReference>? ImagePullSecrets { get; set; }
 
+        /// <summary>
+        /// Environment variables of the Seq container, added after those the operator sets.
+        /// </summary>
         [JsonPropertyName("env")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IList<V1EnvVar>? Env { get; set; }
 
+        /// <summary>
+        /// Sources of environment variables of the Seq container.
+        /// </summary>
         [JsonPropertyName("envFrom")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IList<V1EnvFromSource>? EnvFrom { get; set; }
 
+        /// <summary>
+        /// The Seq image. Defaults to the operator's default image.
+        /// </summary>
         [JsonPropertyName("image")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Image { get; set; }
 
+        /// <summary>
+        /// Pull policy of the Seq image. Defaults to <c>IfNotPresent</c>.
+        /// </summary>
         [JsonPropertyName("imagePullPolicy")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ImagePullPolicy { get; set; }
@@ -126,10 +172,16 @@ namespace Alethic.Seq.Operator.Instance
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public V1Probe? StartupProbe { get; set; }
 
+        /// <summary>
+        /// The Service through which Seq is reached.
+        /// </summary>
         [JsonPropertyName("service")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public InstanceDeploymentServiceSpec? Service { get; set; }
 
+        /// <summary>
+        /// The volume holding Seq's data.
+        /// </summary>
         [JsonPropertyName("persistence")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public InstanceDeploymentPersistenceSpec? Persistence { get; set; }

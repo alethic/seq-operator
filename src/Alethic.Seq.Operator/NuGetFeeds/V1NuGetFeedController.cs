@@ -25,6 +25,11 @@ using Seq.Api.Model.Feeds;
 namespace Alethic.Seq.Operator.NuGetFeeds
 {
 
+    /// <summary>
+    /// Reconciles <see cref="V1NuGetFeed"/> resources with NuGet feeds in the Seq instance each one references: creates
+    /// the feed or adopts the one Seq already has at the same location, applies the configuration to it, mirrors it in
+    /// the status, and deletes it from Seq when the resource is deleted.
+    /// </summary>
     [EntityRbac(typeof(V1Instance), Verbs = RbacVerb.List | RbacVerb.Get)]
     [EntityRbac(typeof(V1NuGetFeed), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(V1Secret), Verbs = RbacVerb.List | RbacVerb.Get)]

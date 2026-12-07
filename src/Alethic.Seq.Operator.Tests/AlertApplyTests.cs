@@ -16,6 +16,10 @@ using Seq.Api.Model.Signals;
 namespace Alethic.Seq.Operator.Tests
 {
 
+    /// <summary>
+    /// Covers how an AlertConf is applied to an alert read from Seq, and how that alert is reported back as status
+    /// info.
+    /// </summary>
     [TestClass]
     public class AlertApplyTests
     {
@@ -44,6 +48,9 @@ namespace Alethic.Seq.Operator.Tests
             SuppressionTime = TimeSpan.FromHours(1),
         };
 
+        /// <summary>
+        /// Builds resolved app setting overrides holding the given names and values, none of them read from a Secret.
+        /// </summary>
         static ResolvedAppSettings Overrides(params (string Name, string? Value)[] values)
         {
             var dictionary = new Dictionary<string, string?>();
@@ -53,8 +60,15 @@ namespace Alethic.Seq.Operator.Tests
             return new ResolvedAppSettings(dictionary, new HashSet<string>(), "hash");
         }
 
+        /// <summary>
+        /// Builds a signal expression naming a single signal by ID.
+        /// </summary>
         static SignalExpression Signal(string id) => new() { Id = id };
 
+        /// <summary>
+        /// An empty conf reports no change, and leaves the alert's signal expression and notification channels as Seq
+        /// has them.
+        /// </summary>
         [TestMethod]
         public void EmptyConfChangesNothing()
         {
@@ -64,6 +78,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(1, alert.NotificationChannels.Count);
         }
 
+        /// <summary>
+        /// A conf giving every field the value Seq already has reports no change, including an override Seq does not
+        /// return, as long as the overrides have not changed since they were last sent.
+        /// </summary>
         [TestMethod]
         public void ConfMatchingSeqChangesNothing()
         {
@@ -88,6 +106,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(V1AlertController.ApplyToApi(Existing(), conf, SignalExpressionPart.Signal("signal-1"), channels, false));
         }
 
+        /// <summary>
+        /// When the overrides have changed since they were last sent, the channel is rewritten with the new values,
+        /// including one Seq does not return, and keeps its ID.
+        /// </summary>
         [TestMethod]
         public void ChangedOverridesAreSentAgain()
         {
@@ -100,6 +122,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual("channel-1", alert.NotificationChannels[0].Id);
         }
 
+        /// <summary>
+        /// The scalar fields the conf sets are applied, with its time spans parsed and its notification level mapped to
+        /// Seq's, and the fields it leaves out keep Seq's values.
+        /// </summary>
         [TestMethod]
         public void ScalarsAreApplied()
         {
@@ -129,6 +155,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual("Application = 'orders'", alert.Where);
         }
 
+        /// <summary>
+        /// An empty where clause clears the one Seq has, and is reported as a change.
+        /// </summary>
         [TestMethod]
         public void EmptyWhereClearsIt()
         {
@@ -137,6 +166,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNull(alert.Where);
         }
 
+        /// <summary>
+        /// A signal expression in the conf replaces Seq's with the resolved expression, here a union of two signals.
+        /// </summary>
         [TestMethod]
         public void SignalExpressionReplacesSeqs()
         {
@@ -146,6 +178,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(SignalExpressionKind.Union, alert.SignalExpression.Kind);
         }
 
+        /// <summary>
+        /// An empty signal expression, which resolves to nothing, clears the one Seq has.
+        /// </summary>
         [TestMethod]
         public void EmptySignalExpressionClearsIt()
         {
@@ -154,6 +189,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNull(alert.SignalExpression);
         }
 
+        /// <summary>
+        /// Select columns, group-by columns and notification properties replace Seq's lists outright, so entries the
+        /// conf leaves out are dropped.
+        /// </summary>
         [TestMethod]
         public void ListsAreReplacedNotMerged()
         {
@@ -173,6 +212,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual("Severity", alert.NotificationProperties[0].Name);
         }
 
+        /// <summary>
+        /// A channel to the app instance the existing channel sends to keeps that channel's ID, and the fields and
+        /// overrides the conf leaves out keep their values, including an override Seq does not return.
+        /// </summary>
         [TestMethod]
         public void ChannelToTheSameAppKeepsItsIdAndUnsetFields()
         {
@@ -189,6 +232,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(AppSettingValues.SeqPreserve, channel.NotificationAppSettingOverrides["Password"]);
         }
 
+        /// <summary>
+        /// A channel to a different app instance replaces the existing one with a new channel, with no ID and none of
+        /// the old channel's message, options or overrides.
+        /// </summary>
         [TestMethod]
         public void ChannelToAnotherAppStartsAfresh()
         {
@@ -204,6 +251,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(0, channel.NotificationAppSettingOverrides.Count);
         }
 
+        /// <summary>
+        /// An empty channel list removes every channel Seq has.
+        /// </summary>
         [TestMethod]
         public void ChannelsLeftOutOfTheListAreRemoved()
         {
@@ -212,6 +262,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(0, alert.NotificationChannels.Count);
         }
 
+        /// <summary>
+        /// Applying a conf that sets channels without passing them resolved throws ArgumentException.
+        /// </summary>
         [TestMethod]
         public void ChannelsNeedResolvingEach()
         {
@@ -219,6 +272,11 @@ namespace Alethic.Seq.Operator.Tests
             Assert.ThrowsExactly<ArgumentException>(() => V1AlertController.ApplyToApi(Existing(), conf, null, null, false));
         }
 
+        /// <summary>
+        /// Status info keeps only the first value of a repeated notification property and gives other values as text,
+        /// renders the signal expression and time grouping, and redacts overrides read from a Secret and those Seq does
+        /// not return.
+        /// </summary>
         [TestMethod]
         public void InfoRedactsOverridesFromSecretsAndCollapsesDuplicateProperties()
         {

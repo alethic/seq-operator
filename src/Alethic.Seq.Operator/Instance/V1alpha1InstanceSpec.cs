@@ -3,6 +3,9 @@ using System.Text.Json.Serialization;
 namespace Alethic.Seq.Operator.Instance
 {
 
+    /// <summary>
+    /// The spec of the deprecated <c>v1alpha1</c> version of an Instance.
+    /// </summary>
     /// <remarks>
     /// Frozen as v1alpha1 was released: never change it. v1 has grown since; the conversion webhook converts between
     /// the two.

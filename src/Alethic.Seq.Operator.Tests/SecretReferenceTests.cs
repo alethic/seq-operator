@@ -12,6 +12,9 @@ namespace Alethic.Seq.Operator.Tests
     public class SecretReferenceTests
     {
 
+        /// <summary>
+        /// A reference with no namespace, or an empty one, is not cross-namespace.
+        /// </summary>
         [TestMethod]
         public void NoNamespaceIsLocal()
         {
@@ -19,12 +22,18 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(LookupService.IsCrossNamespace(new V1SecretReference() { Name = "login", NamespaceProperty = "" }, "seq"));
         }
 
+        /// <summary>
+        /// A reference naming the namespace of the resource holding it is not cross-namespace.
+        /// </summary>
         [TestMethod]
         public void SameNamespaceIsLocal()
         {
             Assert.IsFalse(LookupService.IsCrossNamespace(new V1SecretReference() { Name = "login", NamespaceProperty = "seq" }, "seq"));
         }
 
+        /// <summary>
+        /// A reference naming another namespace is cross-namespace, and so refused.
+        /// </summary>
         [TestMethod]
         public void OtherNamespaceIsRefused()
         {

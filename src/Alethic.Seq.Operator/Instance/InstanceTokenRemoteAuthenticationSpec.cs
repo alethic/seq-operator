@@ -13,6 +13,9 @@ namespace Alethic.Seq.Operator.Instance
     public class InstanceTokenRemoteAuthenticationSpec
     {
 
+        /// <summary>
+        /// Secret in the Instance's namespace holding the API key's token in its <c>token</c> key.
+        /// </summary>
         [JsonPropertyName("secretRef")]
         [Required]
         public V1SecretReference? SecretRef { get; set; }

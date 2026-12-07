@@ -25,6 +25,11 @@ using Seq.Api.Model.Apps;
 namespace Alethic.Seq.Operator.Apps
 {
 
+    /// <summary>
+    /// Reconciles <see cref="V1App"/> resources with apps in the Seq instance each one references: installs the package
+    /// from its feed, updates it to the version the configuration asks for, mirrors the app in the status, and
+    /// uninstalls it from Seq when the resource is deleted.
+    /// </summary>
     [EntityRbac(typeof(V1Instance), Verbs = RbacVerb.List | RbacVerb.Get)]
     [EntityRbac(typeof(V1App), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(V1NuGetFeed), Verbs = RbacVerb.List | RbacVerb.Get)]

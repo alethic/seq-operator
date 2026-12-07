@@ -17,11 +17,17 @@ namespace Alethic.Seq.Operator.Tests
     public class DataVolumeCapacityTests
     {
 
+        /// <summary>
+        /// Builds a deployment spec with the given persistence capacity, or with no persistence when given <c>null</c>.
+        /// </summary>
         static InstanceDeploymentSpec Deployment(string? capacity) => new()
         {
             Persistence = capacity is null ? null : new InstanceDeploymentPersistenceSpec() { Capacity = capacity },
         };
 
+        /// <summary>
+        /// Builds the data volume's claim requesting the given storage, or with no request when given <c>null</c>.
+        /// </summary>
         static V1PersistentVolumeClaim Claim(string? storage) => new()
         {
             Metadata = new V1ObjectMeta() { NamespaceProperty = "logging", Name = "seq-data-seq-server-0" },
@@ -34,6 +40,9 @@ namespace Alethic.Seq.Operator.Tests
             },
         };
 
+        /// <summary>
+        /// The desired capacity is 32Gi when the Instance gives none, and the capacity it gives otherwise.
+        /// </summary>
         [TestMethod]
         public void DefaultsTo32Gi()
         {
@@ -41,6 +50,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(new ResourceQuantity("100Gi").ToDecimal(), DataVolumeCapacity.Desired(Deployment("100Gi")).ToDecimal());
         }
 
+        /// <summary>
+        /// A larger capacity is applied to the claim's storage request, and reported as a change.
+        /// </summary>
         [TestMethod]
         public void GrowsAClaimToALargerCapacity()
         {
@@ -49,6 +61,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(new ResourceQuantity("64Gi").ToDecimal(), DataVolumeCapacity.Requested(claim)!.ToDecimal());
         }
 
+        /// <summary>
+        /// Capacities compare as quantities, so 1Ti grows a 500Gi claim and 32768Mi does not grow a 32Gi one.
+        /// </summary>
         [TestMethod]
         public void ComparesQuantitiesNotStrings()
         {
@@ -57,6 +72,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(DataVolumeCapacity.Grow(Claim("32Gi"), new ResourceQuantity("32768Mi")));
         }
 
+        /// <summary>
+        /// The same capacity neither grows the claim nor counts as shrinking it.
+        /// </summary>
         [TestMethod]
         public void LeavesAClaimAtTheSameCapacity()
         {
@@ -65,6 +83,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(DataVolumeCapacity.IsShrink(claim, new ResourceQuantity("32Gi")));
         }
 
+        /// <summary>
+        /// A smaller capacity is reported as a shrink and leaves the claim's request as it was.
+        /// </summary>
         [TestMethod]
         public void NeverShrinksAClaim()
         {
@@ -74,6 +95,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(new ResourceQuantity("64Gi").ToDecimal(), DataVolumeCapacity.Requested(claim)!.ToDecimal());
         }
 
+        /// <summary>
+        /// A claim without a storage request is given one, and setting it does not count as shrinking.
+        /// </summary>
         [TestMethod]
         public void SetsARequestOnAClaimWithoutOne()
         {
