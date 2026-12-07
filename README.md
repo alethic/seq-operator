@@ -8,8 +8,8 @@ It can:
 - **Deploy Seq** into the cluster as a StatefulSet with persistent storage, bootstrap its admin account and
   issue itself a management API key.
 - **Manage an existing Seq server**, inside or outside the cluster, given a login or an API key.
-- **Configure Seq declaratively**: server settings, authentication providers, licensing, API keys, signals and
-  retention policies.
+- **Configure Seq declaratively**: server settings, authentication providers, licensing, API keys, signals,
+  alerts and retention policies.
 - **Hand API keys to workloads** as Kubernetes Secrets containing the Seq endpoint and token.
 
 > [!NOTE]
@@ -55,7 +55,7 @@ All resources are in the `seq.k8s.datalust.co/v1` API group.
 | `ApiKey` | `seqapikey` | A Seq API key, published to a Kubernetes Secret. |
 | `Signal` | `seqsignal` | A shared Seq signal. |
 | `RetentionPolicy` | `seqretentionpolicy` | A Seq retention policy. |
-| `Alert` | `seqalert` | A Seq alert (title only; see [Limitations](#limitations)). |
+| `Alert` | `seqalert` | A Seq alert. |
 
 Everything other than `Instance` points at an Instance with `spec.instanceRef`, and puts the settings it
 manages under `spec.conf`.
@@ -330,6 +330,62 @@ spec:
 
 `retentionTime` is a .NET `TimeSpan`, written `d.hh:mm:ss`.
 
+### Alerts
+
+An Alert creates a shared Seq alert. As on the other resources, anything left out of `conf` is not changed in Seq,
+and the alert starts from Seq's own defaults: one `count(*)` measurement, labelled `count`, checked every minute
+against `count > 0`. Only `title` is required.
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: Alert
+metadata:
+  name: orders-errors
+  namespace: logging
+spec:
+  instanceRef:
+    name: seq
+  conf:
+    title: Orders errors
+    description: More than ten errors in five minutes from the orders service
+    signals:
+    - signalRef:
+        name: orders
+    - id: signal-m33301
+    where: Environment = 'production'
+    groupBy:
+    - value: Environment
+    timeGrouping: "00:05:00"
+    select:
+    - label: count
+      value: count(*)
+    having: count > 10
+    notificationLevel: Error
+    notificationProperties:
+      Team: payments
+    notificationChannels:
+    - appInstanceTitle: Ops email
+      message: Orders are failing
+      includeContributingEvents: true
+      includedContributingEventLimit: 5
+    suppressionTime: "01:00:00"
+```
+
+`signals` limits the events the alert looks at to those matching every signal listed. Name a Signal resource with
+`signalRef`, or a signal already in Seq with `id`, such as `signal-m33301`, the built-in Errors signal. A `signalRef`
+must point at a Signal for the same Instance, and the Alert waits until that Signal has been created in Seq.
+
+`notificationChannels` lists the Seq apps that receive the alert's notifications. Each names an app instance by
+`appInstanceId` or, so the same manifest works against more than one Seq server, by `appInstanceTitle`, which must
+match exactly one app instance. A channel's `appSettingOverrides` only work for settings the app instance allows to
+be overridden. Seq never returns the values of sensitive settings, so a channel still sending to the same app keeps
+them, along with any field the spec leaves out.
+
+`timeGrouping` and `suppressionTime` are .NET `TimeSpan`s, written `d.hh:mm:ss`. `select`, `groupBy`, `signals`,
+`notificationProperties` and `notificationChannels` replace what Seq has when they're set; an empty list clears
+it. The alert's status shows it as Seq has it, with its signals written in Seq's own notation (`,` for "and", `~` for
+"or").
+
 ### Which namespaces may use an Instance
 
 By default an Instance accepts ApiKeys, Signals, RetentionPolicies and Alerts from its own namespace only. To change
@@ -476,7 +532,6 @@ Fresh installs don't need this.
 
 ## Limitations
 
-- **Alerts** only manage the alert's title. Conditions, notifications and the rest have to be set in Seq.
 - **Signals**: filters and columns removed from the spec are not removed from Seq.
 - **Persistence** (`deployment.persistence`) can't be changed once an Instance is deployed, since Kubernetes
   doesn't allow a StatefulSet's volume claims to change.

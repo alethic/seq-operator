@@ -21,13 +21,21 @@ namespace Alethic.Seq.Operator.Alerts
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? OwnerId { get; set; }
 
-        [JsonPropertyName("protected")]
+        [JsonPropertyName("isProtected")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public bool? Protected { get; set; }
+        public bool? IsProtected { get; set; }
 
-        [JsonPropertyName("disabled")]
+        [JsonPropertyName("isDisabled")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public bool? Disabled { get; set; }
+        public bool? IsDisabled { get; set; }
+
+        /// <summary>
+        /// The signals limiting the events the alert considers, in Seq's notation: <c>,</c> is an intersection and
+        /// <c>~</c> a union.
+        /// </summary>
+        [JsonPropertyName("signalExpression")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? SignalExpression { get; set; }
 
         [JsonPropertyName("where")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -43,7 +51,7 @@ namespace Alethic.Seq.Operator.Alerts
 
         [JsonPropertyName("select")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public IList< AlertSelectColumn>? Select { get; set; }
+        public IList<AlertSelectColumn>? Select { get; set; }
 
         [JsonPropertyName("having")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -56,6 +64,10 @@ namespace Alethic.Seq.Operator.Alerts
         [JsonPropertyName("notificationProperties")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IDictionary<string, string?>? NotificationProperties { get; set; }
+
+        [JsonPropertyName("notificationChannels")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IList<AlertNotificationChannelInfo>? NotificationChannels { get; set; }
 
         [JsonPropertyName("suppressionTime")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
