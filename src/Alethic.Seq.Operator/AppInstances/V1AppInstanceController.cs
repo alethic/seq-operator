@@ -132,7 +132,7 @@ namespace Alethic.Seq.Operator.AppInstances
             var signal = conf.StreamedSignalExpression is { } e ? await ResolveSignalExpressionAsync(instance, entity, e, cancellationToken) : null;
 
             // Seq stores a checkbox the settings leave out as false, which is not a change
-            var checkboxes = settings is not null ? await GetCheckboxesAsync(api, data.AppId, cancellationToken) : null;
+            var checkboxes = settings is not null && data.AppId is { } dataAppId ? await GetCheckboxesAsync(api, dataAppId, cancellationToken) : null;
 
             if (ApplyToApi(data, conf, settings, settings is not null && settings.Hash != entity.Status.LastAppliedHash, signal, checkboxes))
             {

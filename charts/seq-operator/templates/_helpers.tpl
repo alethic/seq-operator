@@ -48,3 +48,25 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/resource-policy: keep
 {{-   end }}
 {{- end }}
+
+{{- /*
+The certificate the conversion webhook serves with, and the CA the CustomResourceDefinitions trust it by. Generated once
+and kept in the <fullname>-tls Secret, so an upgrade reuses it; generated again only when that Secret is missing or
+incomplete. Stored in .Values._ so every template in one render sees the same certificate.
+*/}}
+{{- define "selfsignedcerts" -}}
+{{-   if not .Values._.selfsignedcerts }}
+{{-     $secret := default (dict "data" (dict)) (lookup "v1" "Secret" .Release.Namespace (printf "%s-tls" (include "fullname" .))) }}
+{{-     $cacrt  := index ($secret.data | default (dict)) "ca.crt"  | default "" }}
+{{-     $tlscrt := index ($secret.data | default (dict)) "tls.crt" | default "" }}
+{{-     $tlskey := index ($secret.data | default (dict)) "tls.key" | default "" }}
+{{-     if and $cacrt $tlscrt $tlskey }}
+{{-       $_ := set .Values._ "selfsignedcerts" (dict "cacrt" $cacrt "tlscrt" $tlscrt "tlskey" $tlskey) }}
+{{-     else }}
+{{-       $service := printf "%s.%s.svc" (include "fullname" .) .Release.Namespace }}
+{{-       $ca  := genCA (printf "%s-ca" (include "fullname" .)) 3650 }}
+{{-       $tls := genSignedCert $service nil (list $service (printf "%s.%s" $service (.Values.clusterDomain | default "cluster.local"))) 3650 $ca }}
+{{-       $_ := set .Values._ "selfsignedcerts" (dict "cacrt" ($ca.Cert | b64enc) "tlscrt" ($tls.Cert | b64enc) "tlskey" ($tls.Key | b64enc)) }}
+{{-     end }}
+{{-   end }}
+{{- end }}

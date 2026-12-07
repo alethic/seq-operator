@@ -1,5 +1,11 @@
+# Internal: holds what one render generates, such as the webhook certificate. Leave it empty.
+_: {}
+
 nameOverride: ""
 fullnameOverride: ""
+
+# The cluster's DNS domain, which the conversion webhook's certificate names the Service in.
+clusterDomain: cluster.local
 
 # Options for the CustomResourceDefinitions. The CRDs ship as chart templates rather than in the chart's crds/
 # directory, so that 'helm upgrade' applies schema changes; Helm installs crds/ once and never updates it.

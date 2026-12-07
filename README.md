@@ -42,6 +42,7 @@ Without `--version`, Helm installs the latest stable release. Builds from `main`
 | `options.reconciliation.retryInterval` | `00:00:30` | Time before retrying a failed reconciliation. |
 | `crds.enabled` | `true` | Install and upgrade the CRDs with the chart. Set `false` to manage them yourself. |
 | `crds.keep` | `false` | Annotate the CRDs with `helm.sh/resource-policy: keep` so they survive `helm uninstall`. |
+| `clusterDomain` | `cluster.local` | The cluster's DNS domain, named in the conversion webhook's certificate. |
 
 See [`values.yaml`](charts/seq-operator/values.yaml) for scheduling, security context and other pod settings.
 
@@ -587,6 +588,42 @@ This release adds the `NuGetFeed`, `App` and `AppInstance` kinds. If you manage 
 `spec.permissions` must add `nuGetFeeds`, `apps` and `appInstances` to the entries that should use them; the
 defaults only apply when `spec.permissions` is not set.
 
+### v1alpha1 Alerts and Instances convert through a webhook
+
+`v1alpha1` keeps the schema it was released with. `v1` Alerts gain the whole alert definition, and `v1` Instances
+gain the `nuGetFeeds`, `apps` and `appInstances` permissions, none of which `v1alpha1` has a place for. The API server
+therefore converts these two kinds between versions through a conversion webhook the operator serves. The other kinds
+still have identical schemas and need none.
+
+- Nothing changes for clients of `v1`, the operator included.
+- A `v1alpha1` client sees only the fields `v1alpha1` has. The rest are carried in the
+  `seq.k8s.datalust.co/v1-preserved` annotation, so writing the object back through `v1alpha1` loses nothing, and
+  the fields it does change take effect. To use the new fields, move the manifest to `v1`.
+- Requests for Alerts and Instances through `v1alpha1`, and reads of any of their objects still stored as `v1alpha1`,
+  need the operator to be running; while it's down they fail. Objects are stored as `v1` once they're written, which
+  the operator does when it updates their status.
+- The chart adds a Service named after the release's full name (`seq-operator` with the install command above) and a
+  `<full name>-tls` Secret holding a self-signed certificate, and the operator now listens for HTTPS on port 8443.
+  The certificate is generated on install and reused on upgrade, and its CA is written into the two CRDs. Tools that
+  render the chart without a cluster, as `helm template` does, generate a new certificate on every render, which
+  restarts the operator but works.
+- If you manage the CRDs yourself (`crds.enabled: false`), point the `alerts` and `instances` CRDs at that Service:
+
+  ```yaml
+  spec:
+    conversion:
+      strategy: Webhook
+      webhook:
+        conversionReviewVersions: [v1]
+        clientConfig:
+          service:
+            name: <full name>
+            namespace: <release namespace>
+            path: /convert/seq.k8s.datalust.co/alerts   # /convert/seq.k8s.datalust.co/instances for Instances
+            port: 443
+          caBundle: <ca.crt from the <full name>-tls Secret>
+  ```
+
 ### Moving to v1
 
 The resources are now at `seq.k8s.datalust.co/v1`. `v1` has exactly the same schema as `v1alpha1`, so nothing about
@@ -594,6 +631,8 @@ a resource changes except its `apiVersion`:
 
 - Both versions are served. Existing `v1alpha1` manifests keep working, and every object can be read and written
   through either version. The Kubernetes API server converts between them itself; there is no conversion webhook.
+  (Alerts and Instances have since gained one; see
+  [v1alpha1 Alerts and Instances convert through a webhook](#v1alpha1-alerts-and-instances-convert-through-a-webhook).)
 - `v1` is the storage version. Objects are stored as `v1` the next time they are written. Objects stored before
   stay as `v1alpha1` until then, which is harmless.
 - `v1alpha1` is deprecated. `kubectl` prints a warning whenever it's used. Change `apiVersion` in your manifests to
@@ -654,7 +693,8 @@ for c in alerts apikeys instances retentionpolicys signals; do
 done
 ```
 
-Fresh installs don't need this.
+Helm 4 applies resources server side, so the first upgrade after this also needs `--force-conflicts`, to take over
+the fields `kubectl apply` set on the CRDs. Fresh installs don't need this.
 
 ## Limitations
 

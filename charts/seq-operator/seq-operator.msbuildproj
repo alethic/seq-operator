@@ -31,9 +31,9 @@
          document in the crds.enabled guard. CRDs shipped in the chart's crds/ directory are installed once and never
          updated by 'helm upgrade'; as templates they follow the release like every other resource.
 
-         Note: unlike auth0-operator's equivalent, this does not rewrite a conversion webhook's caBundle or service
-         reference, because this operator serves a single API version and has no webhook, Service or TLS secret to
-         point at. That rewriting has to be added here alongside those templates on the day a second version lands. -->
+         A CRD that converts through the operator's webhook (Alerts and Instances, whose v1alpha1 is frozen) also has its
+         webhook pointed at the chart's Service and given the CA of the certificate the chart generates; see the
+         "selfsignedcerts" helper. -->
     <UsingTask TaskName="RewriteCrd" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
         <ParameterGroup>
             <Source ParameterType="System.String" Required="true" />
@@ -50,6 +50,7 @@
                 <![CDATA[
 
                 var yaml = new YamlStream();
+                var includeCaBundle = false;
 
                 using var reader = new StreamReader(Source);
                 yaml.Load(reader);
@@ -62,6 +63,24 @@
                         {
                             metadataMapping.Children[new YamlScalarNode("labels")] = new YamlScalarNode(@"{{- include ""crd.labels"" . | nindent 4 }}") { Style = ScalarStyle.ForcePlain };
                             metadataMapping.Children[new YamlScalarNode("annotations")] = new YamlScalarNode(@"{{- include ""crd.annotations"" . | nindent 4 }}") { Style = ScalarStyle.ForcePlain };
+                        }
+
+                        // a conversion webhook is reached through the chart's Service, with the chart's certificate
+                        if (rootMapping.Children.TryGetValue(new YamlScalarNode("spec"), out var convSpec) && convSpec is YamlMappingNode convSpecMapping &&
+                            convSpecMapping.Children.TryGetValue(new YamlScalarNode("conversion"), out var conversion) && conversion is YamlMappingNode conversionMapping &&
+                            conversionMapping.Children.TryGetValue(new YamlScalarNode("strategy"), out var strategy) && strategy.ToString() == "Webhook" &&
+                            conversionMapping.Children.TryGetValue(new YamlScalarNode("webhook"), out var webhook) && webhook is YamlMappingNode webhookMapping &&
+                            webhookMapping.Children.TryGetValue(new YamlScalarNode("clientConfig"), out var clientConfig) && clientConfig is YamlMappingNode clientConfigMapping)
+                        {
+                            clientConfigMapping.Children[new YamlScalarNode("caBundle")] = new YamlScalarNode(@"{{ .Values._.selfsignedcerts.cacrt | quote }}") { Style = ScalarStyle.ForcePlain };
+                            includeCaBundle = true;
+
+                            if (clientConfigMapping.Children.TryGetValue(new YamlScalarNode("service"), out var service) && service is YamlMappingNode serviceMapping)
+                            {
+                                serviceMapping.Children[new YamlScalarNode("name")] = new YamlScalarNode(@"{{ include ""fullname"" . }}") { Style = ScalarStyle.ForcePlain };
+                                serviceMapping.Children[new YamlScalarNode("namespace")] = new YamlScalarNode(@"{{ .Release.Namespace }}") { Style = ScalarStyle.ForcePlain };
+                                serviceMapping.Children[new YamlScalarNode("port")] = new YamlScalarNode("443") { Style = ScalarStyle.Plain };
+                            }
                         }
 
                         // every version other than the storage version is still served for existing clients but
@@ -91,6 +110,9 @@
                 var buffer = new StringWriter();
 
                 buffer.WriteLine("{{- if .Values.crds.enabled }}");
+
+                if (includeCaBundle)
+                    buffer.WriteLine(@"{{- template ""selfsignedcerts"" . }}");
 
                 yaml.Save(buffer, false);
 
