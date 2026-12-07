@@ -25,6 +25,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using Seq.Api;
+using Seq.Api.Client;
 using Seq.Api.Model.Settings;
 
 namespace Alethic.Seq.Operator.Instance
@@ -129,23 +130,31 @@ namespace Alethic.Seq.Operator.Instance
             if (api == null)
                 throw new InvalidOperationException($"{EntityTypeName} {instance.Namespace()}:{instance.Name()} failed to retrieve API client.");
 
-            // get existing info
-            var info = await GetInfoAsync(api, cancellationToken);
-            if (info is null)
-                throw new InvalidOperationException($"{EntityTypeName} {instance.Namespace()}/{instance.Name()} cannot be loaded from API.");
-
-            // configuration was specified
-            if (instance.Spec.Conf is { } conf)
+            try
             {
-                await PutConfAsync(instance, api, info, conf, cancellationToken);
-                info = await GetInfoAsync(api, cancellationToken);
-            }
+                // get existing info
+                var info = await GetInfoAsync(api, cancellationToken);
+                if (info is null)
+                    throw new InvalidOperationException($"{EntityTypeName} {instance.Namespace()}/{instance.Name()} cannot be loaded from API.");
 
-            // retrieve and copy applied settings to status; comparisons above use what Seq returns, never status, so
-            // secrets can be redacted here without causing them to be rewritten on every reconcile
-            instance.Status.Info = RedactSecrets(info);
-            instance = await Kube.UpdateStatusAsync(instance, cancellationToken);
-            return instance;
+                // configuration was specified
+                if (instance.Spec.Conf is { } conf)
+                {
+                    await PutConfAsync(instance, api, info, conf, cancellationToken);
+                    info = await GetInfoAsync(api, cancellationToken);
+                }
+
+                // retrieve and copy applied settings to status; comparisons above use what Seq returns, never status, so
+                // secrets can be redacted here without causing them to be rewritten on every reconcile
+                instance.Status.Info = RedactSecrets(info);
+                instance = await Kube.UpdateStatusAsync(instance, cancellationToken);
+                return instance;
+            }
+            catch (SeqApiException e)
+            {
+                EvictIfRejected(instance, api, e);
+                throw;
+            }
         }
 
         /// <summary>
