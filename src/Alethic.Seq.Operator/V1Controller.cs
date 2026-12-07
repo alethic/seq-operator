@@ -395,7 +395,7 @@ namespace Alethic.Seq.Operator
         /// <returns></returns>
         protected async Task<SeqConnection> GetInstanceConnectionAsync(V1Instance instance, CancellationToken cancellationToken)
         {
-            var connection = await Cache.GetOrCreateAsync((typeof(V1Controller<,,,,>), nameof(GetInstanceConnectionAsync), instance.Namespace(), instance.Name()), async entry =>
+            var connection = await Cache.GetOrCreateAsync(InstanceConnectionCache.Key(instance), async entry =>
             {
                 // use specified remote connection(s) if present
                 if (instance.Spec.Remote is not null)
@@ -452,6 +452,19 @@ namespace Alethic.Seq.Operator
                 throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not retrieve connection.");
 
             return connection;
+        }
+
+        /// <summary>
+        /// Evicts the cached connection for <paramref name="instance"/> if Seq rejected <paramref name="connection"/> as
+        /// unauthorized, so the next attempt signs in again rather than reusing it until the cache entry expires.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="connection"></param>
+        /// <param name="e"></param>
+        protected void EvictIfRejected(V1Instance instance, SeqConnection connection, SeqApiException e)
+        {
+            if (InstanceConnectionCache.IsRejected(e) && InstanceConnectionCache.Evict(Cache, instance, connection))
+                Logger.LogWarning("Instance {InstanceNamespace}/{InstanceName} connection was rejected by Seq ({Message}); signing in again on the next attempt.", instance.Namespace(), instance.Name(), e.Message);
         }
 
         /// <summary>

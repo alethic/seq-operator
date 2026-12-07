@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using Seq.Api;
+using Seq.Api.Client;
 
 namespace Alethic.Seq.Operator
 {
@@ -170,89 +171,97 @@ namespace Alethic.Seq.Operator
             if (api is null)
                 throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} failed to retrieve API client.");
 
-            // ensure we hold a reference to the tenant
-            var md = entity.EnsureMetadata();
-            var an = md.EnsureAnnotations();
-            an["seq.k8s.datalust.co/instance-uid"] = instance.Uid();
-
-            // we have not resolved a remote entity
-            if (string.IsNullOrWhiteSpace(entity.Status.Id))
+            try
             {
-                Logger.LogDebug("{EntityTypeName} {Namespace}/{Name} has not yet been reconciled, checking if entity exists in Seq.", EntityTypeName, entity.Namespace(), entity.Name());
+                // ensure we hold a reference to the tenant
+                var md = entity.EnsureMetadata();
+                var an = md.EnsureAnnotations();
+                an["seq.k8s.datalust.co/instance-uid"] = instance.Uid();
 
-                // find existing remote entity
-                var entityId = await FindAsync(entity, api, entity.Spec, entity.Namespace(), cancellationToken);
-                if (entityId is null)
+                // we have not resolved a remote entity
+                if (string.IsNullOrWhiteSpace(entity.Status.Id))
                 {
-                    Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} could not be located, creating.", EntityTypeName, entity.Namespace(), entity.Name());
+                    Logger.LogDebug("{EntityTypeName} {Namespace}/{Name} has not yet been reconciled, checking if entity exists in Seq.", EntityTypeName, entity.Namespace(), entity.Name());
 
-                    if (await CanCreateFromAsync(instance, entity, cancellationToken) == false)
-                        throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: referenced Seq instance does not permit creating from this namespace.");
-
-                    // validate configuration version used for initialization
-                    if (await ValidateCreateAsync(instance, entity, entity.Spec.Conf, cancellationToken) is string msg)
-                        throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: {msg}");
-
-                    // create new entity and associate
-                    var id = await CreateAsync(instance, entity, api, entity.Spec.Conf, entity.Namespace(), cancellationToken);
-                    Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} created with {Id}", EntityTypeName, entity.Namespace(), entity.Name(), id);
-
-                    // the ID is the only link to what was just created, and most kinds cannot be found again without it,
-                    // so save it now; if that fails, remove the object rather than let the retry create a second one
-                    entity.Status.Id = id;
-                    try
+                    // find existing remote entity
+                    var entityId = await FindAsync(entity, api, entity.Spec, entity.Namespace(), cancellationToken);
+                    if (entityId is null)
                     {
+                        Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} could not be located, creating.", EntityTypeName, entity.Namespace(), entity.Name());
+
+                        if (await CanCreateFromAsync(instance, entity, cancellationToken) == false)
+                            throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: referenced Seq instance does not permit creating from this namespace.");
+
+                        // validate configuration version used for initialization
+                        if (await ValidateCreateAsync(instance, entity, entity.Spec.Conf, cancellationToken) is string msg)
+                            throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: {msg}");
+
+                        // create new entity and associate
+                        var id = await CreateAsync(instance, entity, api, entity.Spec.Conf, entity.Namespace(), cancellationToken);
+                        Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} created with {Id}", EntityTypeName, entity.Namespace(), entity.Name(), id);
+
+                        // the ID is the only link to what was just created, and most kinds cannot be found again without it,
+                        // so save it now; if that fails, remove the object rather than let the retry create a second one
+                        entity.Status.Id = id;
+                        try
+                        {
+                            entity = await Kube.UpdateStatusAsync(entity, cancellationToken);
+                        }
+                        catch (Exception e)
+                        {
+                            await DeleteOrphanAsync(instance, entity, api, id, e, cancellationToken);
+                            throw;
+                        }
+                    }
+                    else
+                    {
+                        if (await CanAttachFromAsync(instance, entity, cancellationToken) == false)
+                            throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: referenced Seq instance does not permit attaching from this namespace.");
+
+                        entity.Status.Id = entityId;
+                        Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} found with {Id}", EntityTypeName, entity.Namespace(), entity.Name(), entity.Status.Id);
+
+                        // save the status
                         entity = await Kube.UpdateStatusAsync(entity, cancellationToken);
                     }
-                    catch (Exception e)
-                    {
-                        await DeleteOrphanAsync(instance, entity, api, id, e, cancellationToken);
-                        throw;
-                    }
                 }
-                else
+
+                // at this point we must have a reference to an entity
+                if (string.IsNullOrWhiteSpace(entity.Status.Id))
+                    throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is missing an existing ID.");
+
+                // attempt to retrieve existing entity
+                Logger.LogDebug("{EntityTypeName} {Namespace}/{Name} checking if entity exists in Seq with ID {Id}", EntityTypeName, entity.Namespace(), entity.Name(), entity.Status.Id);
+                var info = await GetAsync(entity, api, entity.Status.Id, entity.Namespace(), cancellationToken);
+                if (info is null)
                 {
-                    if (await CanAttachFromAsync(instance, entity, cancellationToken) == false)
-                        throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: referenced Seq instance does not permit attaching from this namespace.");
-
-                    entity.Status.Id = entityId;
-                    Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} found with {Id}", EntityTypeName, entity.Namespace(), entity.Name(), entity.Status.Id);
-
-                    // save the status
+                    // no matching remote entity that correlates directly with ID, reset and retry to go back to Find/Create
+                    Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} not found in Seq, clearing status and scheduling recreation", EntityTypeName, entity.Namespace(), entity.Name());
+                    entity.Status.Id = null;
+                    entity.Status.Info = null;
                     entity = await Kube.UpdateStatusAsync(entity, cancellationToken);
+                    throw new RetryException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} has missing API object, invalidating.");
                 }
-            }
 
-            // at this point we must have a reference to an entity
-            if (string.IsNullOrWhiteSpace(entity.Status.Id))
-                throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is missing an existing ID.");
+                // apply configuration if specified
+                if (entity.Spec.Conf is { } conf)
+                {
+                    if (await ValidateUpdateAsync(instance, entity, conf, cancellationToken) is string msg)
+                        throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: {msg}");
 
-            // attempt to retrieve existing entity
-            Logger.LogDebug("{EntityTypeName} {Namespace}/{Name} checking if entity exists in Seq with ID {Id}", EntityTypeName, entity.Namespace(), entity.Name(), entity.Status.Id);
-            var info = await GetAsync(entity, api, entity.Status.Id, entity.Namespace(), cancellationToken);
-            if (info is null)
-            {
-                // no matching remote entity that correlates directly with ID, reset and retry to go back to Find/Create
-                Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} not found in Seq, clearing status and scheduling recreation", EntityTypeName, entity.Namespace(), entity.Name());
-                entity.Status.Id = null;
-                entity.Status.Info = null;
+                    await UpdateAsync(instance, entity, api, entity.Status.Id, info, conf, entity.Namespace(), cancellationToken);
+                }
+
+                // save entity
+                await ApplyStatusAsync(entity, api, info, entity.Namespace(), cancellationToken);
                 entity = await Kube.UpdateStatusAsync(entity, cancellationToken);
-                throw new RetryException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} has missing API object, invalidating.");
+                return entity;
             }
-
-            // apply configuration if specified
-            if (entity.Spec.Conf is { } conf)
+            catch (SeqApiException e)
             {
-                if (await ValidateUpdateAsync(instance, entity, conf, cancellationToken) is string msg)
-                    throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: {msg}");
-
-                await UpdateAsync(instance, entity, api, entity.Status.Id, info, conf, entity.Namespace(), cancellationToken);
+                EvictIfRejected(instance, api, e);
+                throw;
             }
-
-            // save entity
-            await ApplyStatusAsync(entity, api, info, entity.Namespace(), cancellationToken);
-            entity = await Kube.UpdateStatusAsync(entity, cancellationToken);
-            return entity;
         }
 
         /// <summary>
@@ -316,17 +325,25 @@ namespace Alethic.Seq.Operator
                 if (api is null)
                     throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} failed to retrieve API client.");
 
-                var self = await GetAsync(entity, api, entity.Status.Id, entity.Namespace(), cancellationToken);
-                if (self is null)
+                try
                 {
-                    Logger.LogWarning("{EntityTypeName} {EntityNamespace}/{EntityName} with ID {Id} not found in Seq, skipping delete (reason: already deleted externally).", EntityTypeName, entity.Namespace(), entity.Name(), entity.Status.Id);
+                    var self = await GetAsync(entity, api, entity.Status.Id, entity.Namespace(), cancellationToken);
+                    if (self is null)
+                    {
+                        Logger.LogWarning("{EntityTypeName} {EntityNamespace}/{EntityName} with ID {Id} not found in Seq, skipping delete (reason: already deleted externally).", EntityTypeName, entity.Namespace(), entity.Name(), entity.Status.Id);
+                        return ReconciliationResult<TEntity>.Success(entity);
+                    }
+
+                    Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} initiating deletion from Seq with ID: {Id} (reason: Kubernetes entity was deleted)", EntityTypeName, entity.Namespace(), entity.Name(), entity.Status.Id);
+                    await DeleteAsync(instance, api, entity.Status.Id, cancellationToken);
+                    Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} deletion completed successfully", EntityTypeName, entity.Namespace(), entity.Name());
                     return ReconciliationResult<TEntity>.Success(entity);
                 }
-
-                Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} initiating deletion from Seq with ID: {Id} (reason: Kubernetes entity was deleted)", EntityTypeName, entity.Namespace(), entity.Name(), entity.Status.Id);
-                await DeleteAsync(instance, api, entity.Status.Id, cancellationToken);
-                Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} deletion completed successfully", EntityTypeName, entity.Namespace(), entity.Name());
-                return ReconciliationResult<TEntity>.Success(entity);
+                catch (SeqApiException e)
+                {
+                    EvictIfRejected(instance, api, e);
+                    throw;
+                }
             }
             catch (Exception e) when (instanceDeleting)
             {
