@@ -94,7 +94,11 @@ spec:
               value: "yyyy-MM-dd HH:mm:ss "
             - name: Logging__Console__FormatterOptions__SingleLine
               value: 'true'
-              
+
+            # The cluster's DNS domain, which the Seq Services the operator deploys are reached under.
+            - name: Seq__Operator__ClusterDomain
+              value: {{ .Values.clusterDomain | default "cluster.local" | quote }}
+
 {{ if .Values.options.defaultImage }}
             - name: Seq__Operator__DefaultImage
               value: {{ .Values.options.defaultImage | quote }}

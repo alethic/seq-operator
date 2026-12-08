@@ -4,7 +4,8 @@ _: {}
 nameOverride: ""
 fullnameOverride: ""
 
-# The cluster's DNS domain, which the conversion webhook's certificate names the Service in.
+# The cluster's DNS domain, which the conversion webhook's certificate names the Service in, and which the operator
+# reaches the Seq instances it deploys under.
 clusterDomain: cluster.local
 
 # Options for the CustomResourceDefinitions. The CRDs ship as chart templates rather than in the chart's crds/
