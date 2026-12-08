@@ -43,6 +43,7 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.NuGetFeeds?.Create));
             Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.Apps?.Create));
             Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.AppInstances?.Create));
+            Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.Dashboards?.Create));
         }
 
         /// <summary>
@@ -56,6 +57,7 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.Signals?.Create));
             Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.Apps?.Create));
             Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.AppInstances?.Create));
+            Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.Dashboards?.Create));
         }
 
     }
