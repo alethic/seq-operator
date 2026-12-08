@@ -144,12 +144,10 @@ namespace Alethic.Seq.Operator.Alerts
                 for (var i = 0; i < NotificationChannels.Count; i++)
                 {
                     var channel = NotificationChannels[i];
-                    if (channel is null || (channel.AppInstanceRef is null) == (channel.AppInstanceId is null))
-                        return $"notificationChannels[{i}] must set exactly one of appInstanceRef and appInstanceId";
-                    if (channel.AppInstanceRef is not null && string.IsNullOrWhiteSpace(channel.AppInstanceRef.Name))
-                        return $"notificationChannels[{i}].appInstanceRef has no name";
-                    if (channel.AppInstanceId is not null && string.IsNullOrWhiteSpace(channel.AppInstanceId))
-                        return $"notificationChannels[{i}].appInstanceId is empty";
+                    if (channel?.AppInstanceRef is null)
+                        return $"notificationChannels[{i}].appInstanceRef is required";
+                    if (channel.AppInstanceRef.Validate($"notificationChannels[{i}].appInstanceRef") is string referenceMessage)
+                        return referenceMessage;
                     if (channel.IncludedContributingEventLimit is < 0)
                         return $"notificationChannels[{i}].includedContributingEventLimit cannot be negative";
                     if (AppSetting.Validate(channel.AppSettingOverrides, $"notificationChannels[{i}].appSettingOverrides") is string overridesMessage)

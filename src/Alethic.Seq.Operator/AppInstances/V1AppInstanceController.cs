@@ -88,8 +88,8 @@ namespace Alethic.Seq.Operator.AppInstances
         /// <inheritdoc />
         protected override async Task<string?> ValidateCreateAsync(V1Instance instance, V1AppInstance entity, AppInstanceConf? conf, CancellationToken cancellationToken)
         {
-            if (conf?.AppRef is null && conf?.AppId is null)
-                return "appRef or appId is required to create an app instance";
+            if (conf?.AppRef is null)
+                return "appRef is required to create an app instance";
 
             if (string.IsNullOrWhiteSpace(conf.Title))
                 return "title is required to create an app instance";
@@ -178,9 +178,6 @@ namespace Alethic.Seq.Operator.AppInstances
         /// <returns></returns>
         async Task<string?> ResolveAppIdAsync(V1Instance instance, V1AppInstance entity, AppInstanceConf conf, CancellationToken cancellationToken)
         {
-            if (conf.AppId is { } appId)
-                return appId;
-
             if (conf.AppRef is { } appRef)
                 return await ResolveReferenceIdAsync<V1App>(instance, entity, "App", appRef, i => i.Spec.InstanceRef, i => i.Status?.Id, cancellationToken);
 

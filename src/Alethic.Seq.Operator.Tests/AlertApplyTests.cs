@@ -63,7 +63,7 @@ namespace Alethic.Seq.Operator.Tests
         /// <summary>
         /// Builds a signal expression naming a single signal by ID.
         /// </summary>
-        static SignalExpression Signal(string id) => new() { Id = id };
+        static SignalExpression Signal(string id) => new() { SignalRef = new() { Id = id } };
 
         /// <summary>
         /// An empty conf reports no change, and leaves the alert's signal expression and notification channels as Seq
@@ -97,7 +97,7 @@ namespace Alethic.Seq.Operator.Tests
                 Having = "count > 0",
                 NotificationLevel = Alethic.Seq.Operator.Shared.LogEventLevel.Warning,
                 NotificationProperties = new Dictionary<string, string?> { ["Team"] = "payments" },
-                NotificationChannels = [new() { AppInstanceId = "appinstance-1", Message = "Errors!", IncludeContributingEvents = true, IncludedContributingEventLimit = 10, AppSettingOverrides = [new() { Name = "To", Value = "ops@example.com" }, new() { Name = "Password", Value = "s3cret" }] }],
+                NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-1" }, Message = "Errors!", IncludeContributingEvents = true, IncludedContributingEventLimit = 10, AppSettingOverrides = [new() { Name = "To", Value = "ops@example.com" }, new() { Name = "Password", Value = "s3cret" }] }],
                 SuppressionTime = "01:00:00",
             };
 
@@ -114,7 +114,7 @@ namespace Alethic.Seq.Operator.Tests
         public void ChangedOverridesAreSentAgain()
         {
             var alert = Existing();
-            var conf = new AlertConf { NotificationChannels = [new() { AppInstanceId = "appinstance-1", AppSettingOverrides = [new() { Name = "To", Value = "ops@example.com" }, new() { Name = "Password", Value = "n3w" }] }] };
+            var conf = new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-1" }, AppSettingOverrides = [new() { Name = "To", Value = "ops@example.com" }, new() { Name = "Password", Value = "n3w" }] }] };
             var channels = new[] { new ResolvedNotificationChannel("appinstance-1", Overrides(("To", "ops@example.com"), ("Password", "n3w"))) };
 
             Assert.IsTrue(V1AlertController.ApplyToApi(alert, conf, null, channels, true));
@@ -240,7 +240,7 @@ namespace Alethic.Seq.Operator.Tests
         public void InsertedChannelLeavesTheOthersAsTheyWere()
         {
             var alert = Existing();
-            var conf = new AlertConf { NotificationChannels = [new() { AppInstanceId = "appinstance-2" }, new() { AppInstanceRef = new() { Name = "email" } }] };
+            var conf = new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-2" } }, new() { AppInstanceRef = new() { Name = "email" } }] };
 
             Assert.IsTrue(V1AlertController.ApplyToApi(alert, conf, null, [new("appinstance-2", null), new("appinstance-1", null)], false));
             Assert.AreEqual(2, alert.NotificationChannels.Count);
@@ -286,7 +286,7 @@ namespace Alethic.Seq.Operator.Tests
         public void ChannelToAnotherAppStartsAfresh()
         {
             var alert = Existing();
-            var conf = new AlertConf { NotificationChannels = [new() { AppInstanceId = "appinstance-2" }] };
+            var conf = new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-2" } }] };
 
             Assert.IsTrue(V1AlertController.ApplyToApi(alert, conf, null, [new("appinstance-2", null)], false));
             var channel = alert.NotificationChannels[0];
@@ -328,7 +328,7 @@ namespace Alethic.Seq.Operator.Tests
         {
             var alert = Existing();
             alert.NotificationProperties = [new EventPropertyPart("Team", "payments"), new EventPropertyPart("Team", "orders"), new EventPropertyPart("Count", 3L)];
-            var channels = new List<AlertNotificationChannel> { new() { AppInstanceId = "appinstance-1", AppSettingOverrides = [new() { Name = "To", ValueFrom = new() { SecretKeyRef = new() { Name = "ops", Key = "to" } } }] } };
+            var channels = new List<AlertNotificationChannel> { new() { AppInstanceRef = new() { Id = "appinstance-1" }, AppSettingOverrides = [new() { Name = "To", ValueFrom = new() { SecretKeyRef = new() { Name = "ops", Key = "to" } } }] } };
 
             var info = V1AlertController.ToInfo(alert, channels);
             Assert.AreEqual(2, info.NotificationProperties!.Count);
@@ -356,8 +356,8 @@ namespace Alethic.Seq.Operator.Tests
             // the channel that gives To is second in the spec, and WebhookUrl is no longer given
             var channels = new List<AlertNotificationChannel>
             {
-                new() { AppInstanceId = "appinstance-2" },
-                new() { AppInstanceId = "appinstance-1", AppSettingOverrides = [new() { Name = "To", Value = "ops@example.com" }] },
+                new() { AppInstanceRef = new() { Id = "appinstance-2" } },
+                new() { AppInstanceRef = new() { Id = "appinstance-1" }, AppSettingOverrides = [new() { Name = "To", Value = "ops@example.com" }] },
             };
 
             var overrides = V1AlertController.ToInfo(alert, channels).NotificationChannels![0].AppSettingOverrides!;

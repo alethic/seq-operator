@@ -26,20 +26,13 @@ namespace Alethic.Seq.Operator.Apps
         public string? Version { get; set; }
 
         /// <summary>
-        /// A NuGetFeed resource to install the package from. Cannot change once the app is installed.
+        /// The feed to install the package from: a NuGetFeed resource, or a NuGet feed in Seq by its ID, such as
+        /// <c>nugetfeed-1</c>. Without it, the package comes from the nuget.org feed Seq has. Cannot change once the app
+        /// is installed.
         /// </summary>
         [JsonPropertyName("feedRef")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public V1EntityReference? FeedRef { get; set; }
-
-        /// <summary>
-        /// The ID of a NuGet feed in Seq to install the package from, such as <c>nugetfeed-1</c>. Cannot change once the
-        /// app is installed. With neither this nor <see cref="FeedRef"/>, the package comes from the nuget.org feed Seq
-        /// has.
-        /// </summary>
-        [JsonPropertyName("feedId")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string? FeedId { get; set; }
 
         /// <summary>
         /// Returns a description of the first problem with the configuration, or <c>null</c> if there is none. Checks
@@ -54,14 +47,8 @@ namespace Alethic.Seq.Operator.Apps
             if (string.IsNullOrWhiteSpace(Version))
                 return "version is required";
 
-            if (FeedRef is not null && FeedId is not null)
-                return "set at most one of feedRef and feedId";
-
-            if (FeedRef is not null && string.IsNullOrWhiteSpace(FeedRef.Name))
-                return "feedRef has no name";
-
-            if (FeedId is not null && string.IsNullOrWhiteSpace(FeedId))
-                return "feedId is empty";
+            if (FeedRef?.Validate("feedRef") is string referenceMessage)
+                return referenceMessage;
 
             return null;
         }

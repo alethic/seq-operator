@@ -143,7 +143,7 @@ namespace Alethic.Seq.Operator.Tests
                 InvocationOverridableSettings = ["To", "Host"],
                 AcceptDirectInvocation = false,
                 AcceptStreamedEvents = true,
-                StreamedSignalExpression = new() { Id = "signal-1" },
+                StreamedSignalExpression = new() { SignalRef = new() { Id = "signal-1" } },
                 SuppressionTime = "00:05:00",
                 EventsPerSuppressionWindow = 3,
                 InputSettings = new() { MinimumLevel = Alethic.Seq.Operator.Shared.LogEventLevel.Warning },
@@ -194,7 +194,7 @@ namespace Alethic.Seq.Operator.Tests
         public void ConfValidation()
         {
             Assert.IsNull(new AppInstanceConf().Validate());
-            Assert.IsNotNull(new AppInstanceConf { AppId = "hostedapp-1", AppRef = new() { Name = "email" } }.Validate());
+            Assert.IsNotNull(new AppInstanceConf { AppRef = new() { Name = "email", Id = "hostedapp-1" } }.Validate());
             Assert.IsNotNull(new AppInstanceConf { AppRef = new() }.Validate());
             Assert.IsNotNull(new AppInstanceConf { Settings = [new() { Name = "To" }] }.Validate());
             Assert.IsNotNull(new AppInstanceConf { InvocationOverridableSettings = [""] }.Validate());

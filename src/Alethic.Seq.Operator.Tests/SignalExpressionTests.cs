@@ -33,12 +33,12 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// A single Signal converts to its ID, whether given directly or resolved from a reference.
+        /// A single Signal converts to its ID, whether the reference gives it or it is resolved from the name.
         /// </summary>
         [TestMethod]
         public void SingleSignalByIdOrReference()
         {
-            Assert.AreEqual("signal-m33301", new SignalExpression { Id = "signal-m33301" }.ToApi(IdOf)!.SignalId);
+            Assert.AreEqual("signal-m33301", new SignalExpression { SignalRef = new() { Id = "signal-m33301" } }.ToApi(IdOf)!.SignalId);
             Assert.AreEqual("signal-orders", new SignalExpression { SignalRef = new() { Name = "orders" } }.ToApi(IdOf)!.SignalId);
         }
 
@@ -54,7 +54,7 @@ namespace Alethic.Seq.Operator.Tests
                 Intersection =
                 [
                     new() { SignalRef = new() { Name = "errors" } },
-                    new() { Union = [new() { SignalRef = new() { Name = "orders" } }, new() { Id = "signal-payments" }] },
+                    new() { Union = [new() { SignalRef = new() { Name = "orders" } }, new() { SignalRef = new() { Id = "signal-payments" } }] },
                 ],
             };
 
@@ -76,8 +76,8 @@ namespace Alethic.Seq.Operator.Tests
             {
                 Union =
                 [
-                    new() { Intersection = [new() { Id = "a" }, new() { Id = "b" }] },
-                    new() { Id = "c" },
+                    new() { Intersection = [new() { SignalRef = new() { Id = "a" } }, new() { SignalRef = new() { Id = "b" } }] },
+                    new() { SignalRef = new() { Id = "c" } },
                 ],
             };
 
@@ -91,7 +91,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void ManyOperandsAreCombinedInOrder()
         {
-            var part = new SignalExpression { Intersection = [new() { Id = "a" }, new() { Id = "b" }, new() { Id = "c" }] }.ToApi(IdOf)!;
+            var part = new SignalExpression { Intersection = [new() { SignalRef = new() { Id = "a" } }, new() { SignalRef = new() { Id = "b" } }, new() { SignalRef = new() { Id = "c" } }] }.ToApi(IdOf)!;
             Assert.AreEqual("a,b,c", SignalExpressions.ToInfo(part)!.Replace("(", "").Replace(")", ""));
         }
 
@@ -107,7 +107,7 @@ namespace Alethic.Seq.Operator.Tests
                 Intersection =
                 [
                     new() { SignalRef = new() { Name = "errors" } },
-                    new() { Union = [new() { SignalRef = new() { Name = "orders", Namespace = "shop" } }, new() { Id = "signal-1" }] },
+                    new() { Union = [new() { SignalRef = new() { Name = "orders", Namespace = "shop" } }, new() { SignalRef = new() { Id = "signal-1" } }] },
                 ],
             };
 
@@ -115,27 +115,27 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// An expression or operand is rejected that sets nothing, or more than one of an ID, a reference, a union and
-        /// an intersection.
+        /// An expression or operand is rejected that sets nothing, or more than one of a reference, a union and an
+        /// intersection.
         /// </summary>
         [TestMethod]
         public void EachLevelSetsExactlyOneThing()
         {
-            Assert.IsNotNull(new SignalExpression { Id = "a", SignalRef = new() { Name = "b" } }.Validate("e"));
+            Assert.IsNotNull(new SignalExpression { SignalRef = new() { Name = "b" }, Union = [new() { SignalRef = new() { Name = "a" } }] }.Validate("e"));
             Assert.IsNotNull(new SignalExpression { Union = [new()] }.Validate("e"));
             Assert.IsNotNull(new SignalExpression { Union = [new() { Union = [new()] }] }.Validate("e"));
-            Assert.IsNotNull(new SignalExpression { Union = [new() { Id = "a", Intersection = [new() { Id = "b" }] }] }.Validate("e"));
+            Assert.IsNotNull(new SignalExpression { Union = [new() { SignalRef = new() { Id = "a" }, Intersection = [new() { SignalRef = new() { Id = "b" } }] }] }.Validate("e"));
         }
 
         /// <summary>
-        /// An empty union or intersection, a blank ID, or a reference without a name is rejected.
+        /// An empty union or intersection, a blank ID, or a reference with neither a name nor an ID is rejected.
         /// </summary>
         [TestMethod]
         public void ListsAndNamesMayNotBeEmpty()
         {
             Assert.IsNotNull(new SignalExpression { Union = [] }.Validate("e"));
             Assert.IsNotNull(new SignalExpression { Intersection = [new() { Union = [] }] }.Validate("e"));
-            Assert.IsNotNull(new SignalExpression { Id = " " }.Validate("e"));
+            Assert.IsNotNull(new SignalExpression { SignalRef = new() { Id = " " } }.Validate("e"));
             Assert.IsNotNull(new SignalExpression { SignalRef = new() }.Validate("e"));
         }
 
@@ -145,7 +145,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void MessageSaysWhere()
         {
-            StringAssert.Contains(new SignalExpression { Union = [new() { Id = "a" }, new()] }.Validate("signalExpression"), "signalExpression.union[1]");
+            StringAssert.Contains(new SignalExpression { Union = [new() { SignalRef = new() { Id = "a" } }, new()] }.Validate("signalExpression"), "signalExpression.union[1]");
         }
 
     }

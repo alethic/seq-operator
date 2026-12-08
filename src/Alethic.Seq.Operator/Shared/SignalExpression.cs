@@ -9,8 +9,8 @@ namespace Alethic.Seq.Operator.Shared
 {
 
     /// <summary>
-    /// A combination of signals that limits the events something considers. Set exactly one of <see cref="Id"/>,
-    /// <see cref="SignalRef"/>, <see cref="Union"/> and <see cref="Intersection"/>, or none of them for no signals at all.
+    /// A combination of signals that limits the events something considers. Set exactly one of <see cref="SignalRef"/>,
+    /// <see cref="Union"/> and <see cref="Intersection"/>, or none of them for no signals at all.
     /// The operands of a union or intersection may themselves be a union or intersection of single signals, so the
     /// expression can be an intersection of unions or a union of intersections.
     /// </summary>
@@ -18,14 +18,7 @@ namespace Alethic.Seq.Operator.Shared
     {
 
         /// <summary>
-        /// The ID of a signal in Seq, such as <c>signal-m33301</c>.
-        /// </summary>
-        [JsonPropertyName("id")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string? Id { get; set; }
-
-        /// <summary>
-        /// A Signal resource.
+        /// A signal: a Signal resource, or a signal in Seq by its ID, such as the built-in <c>signal-m33301</c>.
         /// </summary>
         [JsonPropertyName("signalRef")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -52,14 +45,14 @@ namespace Alethic.Seq.Operator.Shared
         /// <returns></returns>
         public string? Validate(string path)
         {
-            if (Id is null && SignalRef is null && Union is null && Intersection is null)
+            if (SignalRef is null && Union is null && Intersection is null)
                 return null;
 
-            return SignalExpressions.Validate(path, Id, SignalRef, Union, Intersection, (o, p) => o.Validate(p));
+            return SignalExpressions.Validate(path, SignalRef, Union, Intersection, (o, p) => o.Validate(p));
         }
 
         /// <summary>
-        /// Returns every Signal resource the expression references.
+        /// Returns every Signal resource the expression references by name.
         /// </summary>
         /// <returns></returns>
         public IEnumerable<V1EntityReference> References()
@@ -70,34 +63,27 @@ namespace Alethic.Seq.Operator.Shared
         /// <summary>
         /// Builds the expression Seq uses, or <c>null</c> for no signals.
         /// </summary>
-        /// <param name="idOf">Gives the Seq ID of a referenced Signal resource.</param>
+        /// <param name="idOf">Gives the Seq ID of a Signal resource referenced by name.</param>
         /// <returns></returns>
         public SignalExpressionPart? ToApi(Func<V1EntityReference, string> idOf)
         {
-            if (Id is null && SignalRef is null && Union is null && Intersection is null)
+            if (SignalRef is null && Union is null && Intersection is null)
                 return null;
 
-            return SignalExpressions.ToApi(Id, SignalRef, Union, Intersection, idOf, (o, f) => o.ToApi(f));
+            return SignalExpressions.ToApi(SignalRef, Union, Intersection, idOf, (o, f) => o.ToApi(f));
         }
 
     }
 
     /// <summary>
-    /// An operand of a <see cref="SignalExpression"/> union or intersection. Set exactly one of <see cref="Id"/>,
+    /// An operand of a <see cref="SignalExpression"/> union or intersection. Set exactly one of
     /// <see cref="SignalRef"/>, <see cref="Union"/> and <see cref="Intersection"/>.
     /// </summary>
     public class SignalExpressionOperand
     {
 
         /// <summary>
-        /// The ID of a signal in Seq, such as <c>signal-m33301</c>.
-        /// </summary>
-        [JsonPropertyName("id")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string? Id { get; set; }
-
-        /// <summary>
-        /// A Signal resource.
+        /// A signal: a Signal resource, or a signal in Seq by its ID, such as the built-in <c>signal-m33301</c>.
         /// </summary>
         [JsonPropertyName("signalRef")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -124,11 +110,11 @@ namespace Alethic.Seq.Operator.Shared
         /// <returns></returns>
         internal string? Validate(string path)
         {
-            return SignalExpressions.Validate(path, Id, SignalRef, Union, Intersection, (s, p) => s.Validate(p));
+            return SignalExpressions.Validate(path, SignalRef, Union, Intersection, (s, p) => s.Validate(p));
         }
 
         /// <summary>
-        /// Returns every Signal resource the operand references.
+        /// Returns every Signal resource the operand references by name.
         /// </summary>
         /// <returns></returns>
         internal IEnumerable<V1EntityReference> References()
@@ -139,31 +125,24 @@ namespace Alethic.Seq.Operator.Shared
         /// <summary>
         /// Builds the expression Seq uses for the operand.
         /// </summary>
-        /// <param name="idOf">Gives the Seq ID of a referenced Signal resource.</param>
+        /// <param name="idOf">Gives the Seq ID of a Signal resource referenced by name.</param>
         /// <returns></returns>
         internal SignalExpressionPart ToApi(Func<V1EntityReference, string> idOf)
         {
-            return SignalExpressions.ToApi(Id, SignalRef, Union, Intersection, idOf, (s, f) => s.ToApi(f));
+            return SignalExpressions.ToApi(SignalRef, Union, Intersection, idOf, (s, f) => s.ToApi(f));
         }
 
     }
 
     /// <summary>
-    /// A single signal in a <see cref="SignalExpressionOperand"/> union or intersection. Set exactly one of
-    /// <see cref="Id"/> and <see cref="SignalRef"/>.
+    /// A single signal in a <see cref="SignalExpressionOperand"/> union or intersection. Set
+    /// <see cref="SignalRef"/>.
     /// </summary>
     public class SignalExpressionSignal
     {
 
         /// <summary>
-        /// The ID of a signal in Seq, such as <c>signal-m33301</c>.
-        /// </summary>
-        [JsonPropertyName("id")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string? Id { get; set; }
-
-        /// <summary>
-        /// A Signal resource.
+        /// A signal: a Signal resource, or a signal in Seq by its ID, such as the built-in <c>signal-m33301</c>.
         /// </summary>
         [JsonPropertyName("signalRef")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -176,26 +155,29 @@ namespace Alethic.Seq.Operator.Shared
         /// <returns></returns>
         internal string? Validate(string path)
         {
-            return SignalExpressions.Validate<SignalExpressionSignal>(path, Id, SignalRef, null, null, (_, _) => null);
+            if (SignalRef is null)
+                return $"{path}.signalRef is required";
+
+            return SignalExpressions.Validate<SignalExpressionSignal>(path, SignalRef, null, null, (_, _) => null);
         }
 
         /// <summary>
-        /// Returns the Signal resource the signal references, if any.
+        /// Returns the Signal resource the signal references by name, if any.
         /// </summary>
         /// <returns></returns>
         internal IEnumerable<V1EntityReference> References()
         {
-            return SignalRef is null ? [] : [SignalRef];
+            return SignalRef is { Id: null } ? [SignalRef] : [];
         }
 
         /// <summary>
         /// Builds the expression Seq uses for the signal.
         /// </summary>
-        /// <param name="idOf">Gives the Seq ID of a referenced Signal resource.</param>
+        /// <param name="idOf">Gives the Seq ID of a Signal resource referenced by name.</param>
         /// <returns></returns>
         internal SignalExpressionPart ToApi(Func<V1EntityReference, string> idOf)
         {
-            return SignalExpressions.ToApi<SignalExpressionSignal>(Id, SignalRef, null, null, idOf, (_, _) => throw new InvalidOperationException());
+            return SignalExpressions.ToApi<SignalExpressionSignal>(SignalRef, null, null, idOf, (_, _) => throw new InvalidOperationException());
         }
 
     }
@@ -208,29 +190,25 @@ namespace Alethic.Seq.Operator.Shared
 
         /// <summary>
         /// Returns a description of the first problem with one level of an expression, or <c>null</c> if there is none.
-        /// Exactly one of <paramref name="id"/>, <paramref name="signalRef"/>, <paramref name="union"/> and
-        /// <paramref name="intersection"/> must be set, and a union or intersection must have operands, each valid by
+        /// Exactly one of <paramref name="signalRef"/>, <paramref name="union"/> and <paramref name="intersection"/> must
+        /// be set, a reference must be valid, and a union or intersection must have operands, each valid by
         /// <paramref name="validate"/>.
         /// </summary>
         /// <typeparam name="T">The type of the operands of a union or intersection.</typeparam>
         /// <param name="path">Where the level is in the spec, for the message.</param>
-        /// <param name="id"></param>
         /// <param name="signalRef"></param>
         /// <param name="union"></param>
         /// <param name="intersection"></param>
         /// <param name="validate">Validates an operand, given where it is in the spec.</param>
         /// <returns></returns>
-        internal static string? Validate<T>(string path, string? id, V1EntityReference? signalRef, IList<T>? union, IList<T>? intersection, Func<T, string, string?> validate)
+        internal static string? Validate<T>(string path, V1EntityReference? signalRef, IList<T>? union, IList<T>? intersection, Func<T, string, string?> validate)
         {
-            var set = (id is null ? 0 : 1) + (signalRef is null ? 0 : 1) + (union is null ? 0 : 1) + (intersection is null ? 0 : 1);
+            var set = (signalRef is null ? 0 : 1) + (union is null ? 0 : 1) + (intersection is null ? 0 : 1);
             if (set != 1)
-                return $"{path} must set exactly one of id, signalRef, union and intersection";
+                return $"{path} must set exactly one of signalRef, union and intersection";
 
-            if (id is not null && string.IsNullOrWhiteSpace(id))
-                return $"{path}.id is empty";
-
-            if (signalRef is not null && string.IsNullOrWhiteSpace(signalRef.Name))
-                return $"{path}.signalRef has no name";
+            if (signalRef?.Validate($"{path}.signalRef") is string referenceMessage)
+                return referenceMessage;
 
             foreach (var (operands, name) in new[] { (union, "union"), (intersection, "intersection") })
             {
@@ -254,8 +232,8 @@ namespace Alethic.Seq.Operator.Shared
         }
 
         /// <summary>
-        /// Returns the Signal resource one level of an expression references, if any, followed by those its operands
-        /// reference.
+        /// Returns the Signal resource one level of an expression references by name, if any, followed by those its
+        /// operands reference by name. A reference by ID needs no resolving.
         /// </summary>
         /// <typeparam name="T">The type of the operands of a union or intersection.</typeparam>
         /// <param name="signalRef"></param>
@@ -265,7 +243,7 @@ namespace Alethic.Seq.Operator.Shared
         /// <returns></returns>
         internal static IEnumerable<V1EntityReference> References<T>(V1EntityReference? signalRef, IList<T>? union, IList<T>? intersection, Func<T, IEnumerable<V1EntityReference>> references)
         {
-            if (signalRef is not null)
+            if (signalRef is { Id: null })
                 yield return signalRef;
 
             foreach (var operand in (union ?? []).Concat(intersection ?? []))
@@ -274,24 +252,20 @@ namespace Alethic.Seq.Operator.Shared
         }
 
         /// <summary>
-        /// Builds the expression Seq uses for one level of an expression: the signal it gives by ID or by reference, or
-        /// the union or intersection of its operands. Throws if none of them is set.
+        /// Builds the expression Seq uses for one level of an expression: the signal it references, or the union or
+        /// intersection of its operands. Throws if none of them is set.
         /// </summary>
         /// <typeparam name="T">The type of the operands of a union or intersection.</typeparam>
-        /// <param name="id"></param>
         /// <param name="signalRef"></param>
         /// <param name="union"></param>
         /// <param name="intersection"></param>
-        /// <param name="idOf">Gives the Seq ID of a referenced Signal resource.</param>
+        /// <param name="idOf">Gives the Seq ID of a Signal resource referenced by name.</param>
         /// <param name="toApi">Builds the expression Seq uses for an operand.</param>
         /// <returns></returns>
-        internal static SignalExpressionPart ToApi<T>(string? id, V1EntityReference? signalRef, IList<T>? union, IList<T>? intersection, Func<V1EntityReference, string> idOf, Func<T, Func<V1EntityReference, string>, SignalExpressionPart> toApi)
+        internal static SignalExpressionPart ToApi<T>(V1EntityReference? signalRef, IList<T>? union, IList<T>? intersection, Func<V1EntityReference, string> idOf, Func<T, Func<V1EntityReference, string>, SignalExpressionPart> toApi)
         {
-            if (id is not null)
-                return SignalExpressionPart.Signal(id);
-
             if (signalRef is not null)
-                return SignalExpressionPart.Signal(idOf(signalRef));
+                return SignalExpressionPart.Signal(signalRef.Id ?? idOf(signalRef));
 
             if (union is { Count: > 0 })
                 return union.Select(i => toApi(i, idOf)).Aggregate(SignalExpressionPart.Union);
@@ -299,7 +273,7 @@ namespace Alethic.Seq.Operator.Shared
             if (intersection is { Count: > 0 })
                 return intersection.Select(i => toApi(i, idOf)).Aggregate(SignalExpressionPart.Intersection);
 
-            throw new InvalidOperationException("The signal expression sets none of id, signalRef, union and intersection.");
+            throw new InvalidOperationException("The signal expression sets none of signalRef, union and intersection.");
         }
 
         /// <summary>

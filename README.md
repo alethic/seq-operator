@@ -340,6 +340,11 @@ Seq sends alert notifications through apps: an App installs an app's NuGet packa
 its settings filled in, such as the addresses an email app sends to. Alerts then name AppInstances as their
 notification channels.
 
+One resource points at another with a reference: `feedRef`, `appRef`, `appInstanceRef` and `signalRef`. A reference
+gives either the `name` of the resource, with a `namespace` if it is not in the referencing resource's own, or the
+`id` of an object already in Seq that no resource manages, such as `id: signal-m33301`. A resource it names must
+belong to the same Instance, and the referencing resource waits until it has been created in Seq.
+
 ```yaml
 apiVersion: seq.k8s.datalust.co/v1
 kind: App
@@ -382,13 +387,13 @@ spec:
 ```
 
 **App.** `packageId` and `version` are required. Raising `version` updates the app, and with it every instance of
-it. The package comes from Seq's nuget.org feed unless `feedRef` names a NuGetFeed resource or `feedId` a feed
-already in Seq. The package and feed can't change once the app is installed: delete the App and create it again.
+it. The package comes from Seq's nuget.org feed unless `feedRef` gives a NuGetFeed resource, or a feed already in
+Seq by `id`. The package and feed can't change once the app is installed: delete the App and create it again.
 The App's status lists the settings the package defines, with their types, which is where to look up what its
 instances can set.
 
-**AppInstance.** `appRef` names an App resource, or `appId` an app already in Seq, such as `hostedapp-20`; it can't
-change once the instance exists. `title` is required. `settings` works like a container's `env`: each entry has a
+**AppInstance.** `appRef` gives the App, by resource `name` or by the `id` of an app already in Seq, such as
+`hostedapp-20`; it can't change once the instance exists. `title` is required. `settings` works like a container's `env`: each entry has a
 `name` and either a `value` or a `valueFrom.secretKeyRef` to a Secret in the AppInstance's namespace. When set, the
 list is every setting the instance has, and anything left out is cleared. The status shows the settings Seq has.
 It shows a value only where `settings` gives that same plain `value`. Every other value shows as `<set>`: one from a
@@ -455,7 +460,8 @@ spec:
     description: More than ten errors in five minutes from the orders or payments service
     signalExpression:
       intersection:
-      - id: signal-m33301
+      - signalRef:
+          id: signal-m33301
       - union:
         - signalRef:
             name: orders
@@ -486,8 +492,8 @@ spec:
 
 `signalExpression` limits the events the alert looks at. Each level sets exactly one of:
 
-- `id`: a signal already in Seq, such as `signal-m33301`, the built-in Errors signal
-- `signalRef`: a Signal resource for the same Instance; the Alert waits until it has been created in Seq
+- `signalRef`: a Signal resource, or a signal already in Seq by `id`, such as `signal-m33301`, the built-in Errors
+  signal
 - `union`: events matching any of a list
 - `intersection`: events matching all of a list
 
@@ -495,13 +501,13 @@ The operands of a `union` or `intersection` can themselves be a `union` or `inte
 expression can be an "and" of "or"s, as above, or an "or" of "and"s. `signalExpression: {}` means no signals.
 AppInstance's `streamedSignalExpression` works the same way.
 
-`notificationChannels` lists the app instances that receive the alert's notifications. Each names an AppInstance
-resource with `appInstanceRef`, or an app instance already in Seq with `appInstanceId`. `appSettingOverrides` takes
-the same entries as an AppInstance's `settings`, Secrets included, and only works for settings the app instance
-lists in `invocationOverridableSettings`. Channels are matched to the ones Seq has by app instance, so a channel
-keeps its id in Seq, and any field the spec leaves out, when other channels are added, removed or reordered. The
-status shows an override's value only where some channel in the spec gives that same plain `value`; the rest show as
-`<set>`.
+`notificationChannels` lists the app instances that receive the alert's notifications. Each gives one in
+`appInstanceRef`, by AppInstance resource `name` or by the `id` of an app instance already in Seq.
+`appSettingOverrides` takes the same entries as an AppInstance's `settings`, Secrets included, and only works for
+settings the app instance lists in `invocationOverridableSettings`. Channels are matched to the ones Seq has by app
+instance, so a channel keeps its id in Seq, and any field the spec leaves out, when other channels are added,
+removed or reordered. The status shows an override's value only where some channel in the spec gives that same plain
+`value`; the rest show as `<set>`.
 
 `timeGrouping` and `suppressionTime` are .NET `TimeSpan`s, written `d.hh:mm:ss`. `select`, `groupBy`,
 `notificationProperties` and `notificationChannels` replace what Seq has when they're set; an empty list clears it.

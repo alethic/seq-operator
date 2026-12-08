@@ -182,15 +182,15 @@ namespace Alethic.Seq.Operator
         }
 
         /// <summary>
-        /// Resolves a reference to another resource of the operator to the ID of the object it created in Seq. The
-        /// resource must belong to the same Seq instance; one that does not exist, or has not been created in Seq yet,
-        /// is retried.
+        /// Resolves a reference to the ID of the object in Seq: the ID it gives, or that of the object the resource it
+        /// names created in Seq. The resource must belong to the same Seq instance; one that does not exist, or has not
+        /// been created in Seq yet, is retried.
         /// </summary>
         /// <typeparam name="TTarget"></typeparam>
         /// <param name="instance">The Seq instance of <paramref name="entity"/>.</param>
         /// <param name="entity">The resource holding the reference.</param>
         /// <param name="kind">The kind of the referenced resource, for messages.</param>
-        /// <param name="reference"></param>
+        /// <param name="reference">The reference, valid by <see cref="V1EntityReference.Validate"/>.</param>
         /// <param name="instanceRefOf">Gives the Seq instance of the referenced resource.</param>
         /// <param name="idOf">Gives the Seq ID of the referenced resource.</param>
         /// <param name="cancellationToken"></param>
@@ -198,6 +198,9 @@ namespace Alethic.Seq.Operator
         protected async Task<string> ResolveReferenceIdAsync<TTarget>(V1Instance instance, TEntity entity, string kind, V1EntityReference reference, Func<TTarget, V1InstanceReference?> instanceRefOf, Func<TTarget, string?> idOf, CancellationToken cancellationToken)
             where TTarget : IKubernetesObject<V1ObjectMeta>
         {
+            if (reference.Id is { Length: > 0 } referenceId)
+                return referenceId;
+
             if (string.IsNullOrWhiteSpace(reference.Name))
                 throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: a {kind} reference has no name.");
 

@@ -105,7 +105,7 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNull(new AppConf { PackageId = "Seq.App.EmailPlus", Version = "4.0.0" }.Validate());
             Assert.IsNotNull(new AppConf { PackageId = "Seq.App.EmailPlus" }.Validate());
             Assert.IsNotNull(new AppConf { PackageId = " ", Version = "4.0.0" }.Validate());
-            Assert.IsNotNull(new AppConf { Version = "4.0.0", FeedId = "nugetfeed-1", FeedRef = new() { Name = "private" } }.Validate());
+            Assert.IsNotNull(new AppConf { Version = "4.0.0", FeedRef = new() { Name = "private", Id = "nugetfeed-1" } }.Validate());
             Assert.IsNotNull(new AppConf { Version = "4.0.0", FeedRef = new() }.Validate());
         }
 

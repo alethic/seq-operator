@@ -50,7 +50,7 @@ namespace Alethic.Seq.Operator.Tests
                     Title = "Errors",
                     Description = "Too many",
                     IsProtected = true,
-                    SignalExpression = new SignalExpression { Id = "signal-1" },
+                    SignalExpression = new SignalExpression { SignalRef = new() { Id = "signal-1" } },
                 },
             },
             Status = new V1AlertStatus

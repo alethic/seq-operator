@@ -7,26 +7,19 @@ namespace Alethic.Seq.Operator.Alerts
 {
 
     /// <summary>
-    /// A Seq app instance that receives an alert's notifications. Set exactly one of <see cref="AppInstanceRef"/> and
-    /// <see cref="AppInstanceId"/>. Fields left out keep their value in Seq, as long as the channel in the same position
-    /// already sends to the same app instance.
+    /// A Seq app instance that receives an alert's notifications. Fields left out keep their value in Seq, as long as
+    /// the channel in the same position already sends to the same app instance.
     /// </summary>
     public class AlertNotificationChannel
     {
 
         /// <summary>
-        /// An AppInstance resource.
+        /// The app instance: an AppInstance resource, or an app instance in Seq by its ID, such as
+        /// <c>appinstance-123</c>. Required.
         /// </summary>
         [JsonPropertyName("appInstanceRef")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public V1EntityReference? AppInstanceRef { get; set; }
-
-        /// <summary>
-        /// The ID of an app instance in Seq, such as <c>appinstance-123</c>.
-        /// </summary>
-        [JsonPropertyName("appInstanceId")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string? AppInstanceId { get; set; }
 
         /// <summary>
         /// The title or subject of the notification. Seq uses one based on the alert's title if not set.

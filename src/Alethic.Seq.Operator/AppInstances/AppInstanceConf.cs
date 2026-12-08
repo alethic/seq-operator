@@ -16,19 +16,12 @@ namespace Alethic.Seq.Operator.AppInstances
     {
 
         /// <summary>
-        /// The App resource this is an instance of. Cannot change once the instance is created.
+        /// The app this is an instance of: an App resource, or an app in Seq by its ID, such as <c>hostedapp-20</c>.
+        /// Required to create the instance, and cannot change once it is created.
         /// </summary>
         [JsonPropertyName("appRef")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public V1EntityReference? AppRef { get; set; }
-
-        /// <summary>
-        /// The ID of the app in Seq this is an instance of, such as <c>hostedapp-20</c>. Cannot change once the instance
-        /// is created.
-        /// </summary>
-        [JsonPropertyName("appId")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string? AppId { get; set; }
 
         /// <summary>
         /// A friendly, human-readable title for the instance. Required to create the instance.
@@ -103,14 +96,8 @@ namespace Alethic.Seq.Operator.AppInstances
         /// <returns></returns>
         public string? Validate()
         {
-            if (AppRef is not null && AppId is not null)
-                return "set at most one of appRef and appId";
-
-            if (AppRef is not null && string.IsNullOrWhiteSpace(AppRef.Name))
-                return "appRef has no name";
-
-            if (AppId is not null && string.IsNullOrWhiteSpace(AppId))
-                return "appId is empty";
+            if (AppRef?.Validate("appRef") is string referenceMessage)
+                return referenceMessage;
 
             if (AppSetting.Validate(Settings, "settings") is string settingsMessage)
                 return settingsMessage;

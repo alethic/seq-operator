@@ -35,7 +35,7 @@ namespace Alethic.Seq.Operator.Tests
                 Title = "Errors",
                 TimeGrouping = "00:05:00",
                 SuppressionTime = "1.00:00:00",
-                SignalExpression = new() { Intersection = [new() { Id = "signal-m33302" }, new() { SignalRef = new() { Name = "orders" } }] },
+                SignalExpression = new() { Intersection = [new() { SignalRef = new() { Id = "signal-m33302" } }, new() { SignalRef = new() { Name = "orders" } }] },
                 GroupBy = [new() { Value = "Application" }],
                 Select = [new() { Label = "count", Value = "count(*)" }],
                 Having = "count > 10",
@@ -78,7 +78,7 @@ namespace Alethic.Seq.Operator.Tests
         public void SignalExpressionIsValidated()
         {
             Assert.IsNull(new AlertConf { SignalExpression = new() }.Validate());
-            Assert.IsNotNull(new AlertConf { SignalExpression = new() { Id = "signal-1", SignalRef = new() { Name = "a" } } }.Validate());
+            Assert.IsNotNull(new AlertConf { SignalExpression = new() { SignalRef = new() { Name = "a" }, Union = [new() { SignalRef = new() { Id = "signal-1" } }] } }.Validate());
             Assert.IsNotNull(new AlertConf { SignalExpression = new() { Union = [] } }.Validate());
         }
 
@@ -100,10 +100,10 @@ namespace Alethic.Seq.Operator.Tests
         public void ChannelMustNameExactlyOneAppInstance()
         {
             Assert.IsNotNull(new AlertConf { NotificationChannels = [new()] }.Validate());
-            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceId = "appinstance-1", AppInstanceRef = new() { Name = "email" } }] }.Validate());
-            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceId = "" }] }.Validate());
+            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Name = "email", Id = "appinstance-1" } }] }.Validate());
+            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "" } }] }.Validate());
             Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() }] }.Validate());
-            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceId = "appinstance-1", IncludedContributingEventLimit = -1 }] }.Validate());
+            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-1" }, IncludedContributingEventLimit = -1 }] }.Validate());
         }
 
         /// <summary>
@@ -112,7 +112,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void ChannelOverridesAreValidated()
         {
-            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceId = "appinstance-1", AppSettingOverrides = [new() { Name = "To" }] }] }.Validate());
+            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-1" }, AppSettingOverrides = [new() { Name = "To" }] }] }.Validate());
         }
 
         /// <summary>
