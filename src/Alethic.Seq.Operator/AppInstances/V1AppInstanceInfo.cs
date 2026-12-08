@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
-using Alethic.Seq.Operator.ApiKey;
 
 namespace Alethic.Seq.Operator.AppInstances
 {
@@ -106,7 +105,7 @@ namespace Alethic.Seq.Operator.AppInstances
         /// </summary>
         [JsonPropertyName("inputSettings")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public V1ApiKeyInputSettings? InputSettings { get; set; }
+        public V1AppInstanceInputSettings? InputSettings { get; set; }
 
     }
 

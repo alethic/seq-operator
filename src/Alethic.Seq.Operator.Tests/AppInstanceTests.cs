@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
 
 using Alethic.Seq.Operator.AppInstances;
 using Alethic.Seq.Operator.Shared;
@@ -8,6 +10,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Seq.Api.Model.AppInstances;
 using Seq.Api.Model.Inputs;
+using Seq.Api.Model.Shared;
 using Seq.Api.Model.Signals;
 
 namespace Alethic.Seq.Operator.Tests
@@ -159,6 +162,69 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(TimeSpan.FromMinutes(5), instance.SuppressionTime);
             Assert.AreEqual(3, instance.EventsPerSuppressionWindow);
             Assert.AreEqual(global::Seq.Api.Model.LogEvents.LogEventLevel.Warning, instance.InputSettings.MinimumLevel);
+        }
+
+        /// <summary>
+        /// Applied properties take any JSON value, and are sent to Seq as that same JSON.
+        /// </summary>
+        [TestMethod]
+        public void AppliedPropertiesTakeAnyJsonValue()
+        {
+            var instance = Existing();
+            var conf = new V1AppInstanceConf
+            {
+                InputSettings = new()
+                {
+                    AppliedProperties = new Dictionary<string, JsonNode?>
+                    {
+                        ["Source"] = "pager",
+                        ["Priority"] = 3,
+                        ["Urgent"] = true,
+                        ["Tags"] = new JsonArray("a", "b"),
+                        ["Missing"] = null,
+                    },
+                },
+            };
+
+            Assert.IsTrue(V1AppInstanceController.ApplyToApi(instance, conf, null, false, null));
+            var applied = instance.InputSettings.AppliedProperties.ToDictionary(i => i.Name, i => Newtonsoft.Json.JsonConvert.SerializeObject(i.Value));
+            Assert.AreEqual("\"pager\"", applied["Source"]);
+            Assert.AreEqual("3", applied["Priority"]);
+            Assert.AreEqual("true", applied["Urgent"]);
+            Assert.AreEqual("[\"a\",\"b\"]", applied["Tags"]);
+            Assert.AreEqual("null", applied["Missing"]);
+
+            // applying it again, to what Seq now holds, is not a change
+            Assert.IsFalse(V1AppInstanceController.ApplyToApi(instance, conf, null, false, null));
+        }
+
+        /// <summary>
+        /// Applied properties Seq holds with equal values, such as a number Seq read back as a decimal, are not a change.
+        /// </summary>
+        [TestMethod]
+        public void AppliedPropertiesCompareByValue()
+        {
+            var instance = Existing();
+            instance.InputSettings.AppliedProperties.Add(new EventPropertyPart("Priority", 3.0m));
+
+            var conf = new V1AppInstanceConf { InputSettings = new() { AppliedProperties = new Dictionary<string, JsonNode?> { ["Priority"] = 3 } } };
+            Assert.IsFalse(V1AppInstanceController.ApplyToApi(instance, conf, null, false, null));
+        }
+
+        /// <summary>
+        /// Status shows the applied properties of an input app instance as the JSON values Seq holds.
+        /// </summary>
+        [TestMethod]
+        public void InfoShowsAppliedPropertiesAsJson()
+        {
+            var instance = Existing();
+            instance.IsInput = true;
+            instance.InputSettings.AppliedProperties.Add(new EventPropertyPart("Source", "pager"));
+            instance.InputSettings.AppliedProperties.Add(new EventPropertyPart("Priority", 3L));
+
+            var info = V1AppInstanceController.ToInfo(instance, new Dictionary<string, HashSet<string>>());
+            Assert.AreEqual("\"pager\"", info.InputSettings!.AppliedProperties!["Source"]!.ToJsonString());
+            Assert.AreEqual("3", info.InputSettings.AppliedProperties["Priority"]!.ToJsonString());
         }
 
         /// <summary>

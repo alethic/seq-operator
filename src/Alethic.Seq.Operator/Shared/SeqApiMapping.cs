@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-using Alethic.Seq.Operator.ApiKey;
+using Alethic.Seq.Operator.AppInstances;
 
 using Seq.Api.Model.Inputs;
 using Seq.Api.Model.Shared;
@@ -50,50 +50,33 @@ namespace Alethic.Seq.Operator.Shared
         };
 
         /// <summary>
-        /// Translates event properties to a dictionary, keeping the first of any properties with the same name.
+        /// Translates the input settings of an app instance to how status shows them.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        public static Dictionary<string, string?> ToDictionary(IEnumerable<EventPropertyPart> source)
+        public static V1AppInstanceInputSettings ToInfo(InputSettingsPart source) => new V1AppInstanceInputSettings()
         {
-            return source.GroupBy(i => i.Name).ToDictionary(i => i.Key, i => Convert.ToString(i.First().Value, CultureInfo.InvariantCulture));
-        }
-
-        /// <summary>
-        /// Translates the input settings of an API key or app instance to how status shows them.
-        /// </summary>
-        /// <param name="source"></param>
-        /// <returns></returns>
-        public static V1ApiKeyInputSettings ToInfo(InputSettingsPart source) => new V1ApiKeyInputSettings()
-        {
-            AppliedProperties = ToDictionary(source.AppliedProperties),
+            AppliedProperties = EventPropertyValues.ToDictionary(source.AppliedProperties),
             Filter = source.Filter is { } filter ? V1DescriptiveFilter.FromApi(filter) : null,
             UseServerTimestamps = source.UseServerTimestamps,
             MinimumLevel = source.MinimumLevel is { } level ? ToInfo(level) : null,
         };
 
         /// <summary>
-        /// Applies input settings to those of an API key or app instance, and returns whether anything changed. Fields
+        /// Applies input settings to those of an app instance, and returns whether anything changed. Fields
         /// the source leaves out are left as they are; applied properties, when set, replace those Seq has.
         /// </summary>
         /// <param name="target"></param>
         /// <param name="source"></param>
         /// <returns></returns>
-        public static bool ApplyToApi(InputSettingsPart target, V1ApiKeyInputSettings source)
+        public static bool ApplyToApi(InputSettingsPart target, V1AppInstanceInputSettings source)
         {
             var changed = false;
 
-            if (source.AppliedProperties is { } appliedProperties)
+            if (source.AppliedProperties is { } appliedProperties && EventPropertyValues.AreEqual(EventPropertyValues.ToDictionary(target.AppliedProperties), appliedProperties) == false)
             {
-                var actual = ToDictionary(target.AppliedProperties);
-                if (actual.Count != appliedProperties.Count || appliedProperties.Any(i => actual.TryGetValue(i.Key, out var value) == false || value != i.Value))
-                {
-                    target.AppliedProperties.Clear();
-                    foreach (var kvp in appliedProperties)
-                        target.AppliedProperties.Add(new EventPropertyPart(kvp.Key, kvp.Value));
-
-                    changed = true;
-                }
+                target.AppliedProperties = EventPropertyValues.ToApi(appliedProperties);
+                changed = true;
             }
 
             if (source.Filter is not null)

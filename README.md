@@ -413,7 +413,8 @@ The rest of the conf follows Seq's own names:
 - `acceptStreamedEvents`, with `streamedSignalExpression`: whether events arriving in Seq are sent to it, and
   which ones
 - `suppressionTime`, a duration such as `1m`, and `eventsPerSuppressionWindow`
-- `inputSettings`, the same as an ApiKey's, for apps that bring events into Seq
+- `inputSettings`, for apps that bring events into Seq: `filter`, `minimumLevel` and `useServerTimestamps` as an
+  ApiKey has them, and `appliedProperties`, whose values may be any JSON value rather than only text
 
 A **NuGetFeed** adds a feed to install private packages from:
 

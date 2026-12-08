@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
-using Alethic.Seq.Operator.ApiKey;
 using Alethic.Seq.Operator.Shared;
 
 namespace Alethic.Seq.Operator.AppInstances
@@ -87,7 +86,7 @@ namespace Alethic.Seq.Operator.AppInstances
         /// </summary>
         [JsonPropertyName("inputSettings")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public V1ApiKeyInputSettings? InputSettings { get; set; }
+        public V1AppInstanceInputSettings? InputSettings { get; set; }
 
         /// <summary>
         /// Returns a description of the first problem with the configuration, or <c>null</c> if there is none. Checks
