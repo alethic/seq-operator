@@ -74,8 +74,8 @@ namespace Alethic.Seq.Operator.Alerts
         public IList<AlertGroupingColumn>? GroupBy { get; set; }
 
         /// <summary>
-        /// The interval over which the alert condition is measured, as a .NET <see cref="System.TimeSpan"/>
-        /// (<c>d.hh:mm:ss</c>).
+        /// The interval over which the alert condition is measured, as Kubernetes writes a duration, such as
+        /// <c>5m0s</c>.
         /// </summary>
         [JsonPropertyName("timeGrouping")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -118,8 +118,8 @@ namespace Alethic.Seq.Operator.Alerts
         public IList<AlertNotificationChannelInfo>? NotificationChannels { get; set; }
 
         /// <summary>
-        /// How long after the alert triggers that no further notifications are sent, as a .NET
-        /// <see cref="System.TimeSpan"/> (<c>d.hh:mm:ss</c>).
+        /// How long after the alert triggers that no further notifications are sent, as Kubernetes writes a duration,
+        /// such as <c>1h0m0s</c>.
         /// </summary>
         [JsonPropertyName("suppressionTime")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

@@ -1,0 +1,294 @@
+{
+  "name": "v1alpha1",
+  "schema": {
+    "openAPIV3Schema": {
+      "properties": {
+        "spec": {
+          "properties": {
+            "conf": {
+              "nullable": true,
+              "properties": {
+                "inputSettings": {
+                  "nullable": true,
+                  "properties": {
+                    "appliedProperties": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "nullable": true,
+                      "type": "object"
+                    },
+                    "filter": {
+                      "nullable": true,
+                      "properties": {
+                        "description": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "descriptionIsExcluded": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "filter": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "filterNonStrict": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "minimumLevel": {
+                      "enum": [
+                        "Verbose",
+                        "Debug",
+                        "Information",
+                        "Warning",
+                        "Error",
+                        "Fatal"
+                      ],
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "useServerTimestamps": {
+                      "nullable": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "permissions": {
+                  "items": {
+                    "enum": [
+                      "Undefined",
+                      "Public",
+                      "Ingest",
+                      "Read",
+                      "Write",
+                      "Setup",
+                      "Project",
+                      "System",
+                      "Organization"
+                    ],
+                    "type": "string"
+                  },
+                  "nullable": true,
+                  "type": "array"
+                },
+                "title": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "init": {
+              "nullable": true,
+              "properties": {
+                "inputSettings": {
+                  "nullable": true,
+                  "properties": {
+                    "minimumLevel": {
+                      "enum": [
+                        "Verbose",
+                        "Debug",
+                        "Information",
+                        "Warning",
+                        "Error",
+                        "Fatal"
+                      ],
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "instanceRef": {
+              "nullable": true,
+              "properties": {
+                "name": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "namespace": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "secretRef": {
+              "nullable": true,
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "namespace": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "conf",
+            "instanceRef"
+          ],
+          "type": "object"
+        },
+        "status": {
+          "properties": {
+            "conditions": {
+              "items": {
+                "properties": {
+                  "error": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "message": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "status": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "type": {
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "id": {
+              "nullable": true,
+              "type": "string"
+            },
+            "info": {
+              "nullable": true,
+              "properties": {
+                "inputSettings": {
+                  "nullable": true,
+                  "properties": {
+                    "appliedProperties": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "nullable": true,
+                      "type": "object"
+                    },
+                    "filter": {
+                      "nullable": true,
+                      "properties": {
+                        "description": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "descriptionIsExcluded": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "filter": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "filterNonStrict": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "minimumLevel": {
+                      "enum": [
+                        "Verbose",
+                        "Debug",
+                        "Information",
+                        "Warning",
+                        "Error",
+                        "Fatal"
+                      ],
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "useServerTimestamps": {
+                      "nullable": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "isDefault": {
+                  "nullable": true,
+                  "type": "boolean"
+                },
+                "ownerId": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "permissions": {
+                  "items": {
+                    "enum": [
+                      "Undefined",
+                      "Public",
+                      "Ingest",
+                      "Read",
+                      "Write",
+                      "Setup",
+                      "Project",
+                      "System",
+                      "Organization"
+                    ],
+                    "type": "string"
+                  },
+                  "nullable": true,
+                  "type": "array"
+                },
+                "title": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "tokenPrefix": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "secretRef": {
+              "nullable": true,
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "namespace": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "spec"
+      ],
+      "type": "object"
+    }
+  },
+  "served": true,
+  "subresources": {
+    "status": {}
+  }
+}

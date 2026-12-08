@@ -93,13 +93,13 @@ namespace Alethic.Seq.Operator.Tests
                 SignalExpression = Signal("signal-1"),
                 Where = "Application = 'orders'",
                 GroupBy = [new() { Value = "Environment", Label = "env" }],
-                TimeGrouping = "00:01:00",
+                TimeGrouping = "1m",
                 Select = [new() { Value = "count(*)", Label = "count" }],
                 Having = "count > 0",
                 NotificationLevel = Alethic.Seq.Operator.Shared.LogEventLevel.Warning,
                 NotificationProperties = new Dictionary<string, JsonNode?> { ["Team"] = "payments" },
                 NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-1" }, Message = "Errors!", IncludeContributingEvents = true, IncludedContributingEventLimit = 10, AppSettingOverrides = [new() { Name = "To", Value = "ops@example.com" }, new() { Name = "Password", Value = "s3cret" }] }],
-                SuppressionTime = "01:00:00",
+                SuppressionTime = "1h",
             };
 
             // the password Seq does not return matches the one the spec gives, as long as it has not changed since it was sent
@@ -137,8 +137,8 @@ namespace Alethic.Seq.Operator.Tests
                 Protected = true,
                 Disabled = true,
                 Having = "count > 5",
-                TimeGrouping = "00:05:00",
-                SuppressionTime = "1.00:00:00",
+                TimeGrouping = "5m",
+                SuppressionTime = "24h",
                 NotificationLevel = Alethic.Seq.Operator.Shared.LogEventLevel.Error,
             };
 
@@ -337,7 +337,7 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual("\"payments\"", info.NotificationProperties["Team"]!.ToJsonString());
             Assert.AreEqual("3", info.NotificationProperties["Count"]!.ToJsonString());
             Assert.AreEqual("signal-1", info.SignalExpression);
-            Assert.AreEqual("00:01:00", info.TimeGrouping);
+            Assert.AreEqual("1m0s", info.TimeGrouping);
             Assert.AreEqual("channel-1", info.NotificationChannels![0].Id);
             Assert.AreEqual(10L, info.NotificationChannels[0].IncludedContributingEventLimit);
             Assert.AreEqual(AppSettingValues.Redacted, info.NotificationChannels[0].AppSettingOverrides!["To"]);

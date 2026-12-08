@@ -15,4 +15,8 @@
         <ProjectReference Include="..\Alethic.Seq.Operator\Alethic.Seq.Operator.csproj" />
     </ItemGroup>
 
+    <ItemGroup>
+        <None Include="V1alpha1Schemas\*.json" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
 </Project>

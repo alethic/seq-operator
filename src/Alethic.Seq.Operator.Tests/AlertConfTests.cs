@@ -33,8 +33,8 @@ namespace Alethic.Seq.Operator.Tests
             var conf = new AlertConf
             {
                 Title = "Errors",
-                TimeGrouping = "00:05:00",
-                SuppressionTime = "1.00:00:00",
+                TimeGrouping = "5m",
+                SuppressionTime = "24h",
                 SignalExpression = new() { Intersection = [new() { SignalRef = new() { Id = "signal-m33302" } }, new() { SignalRef = new() { Name = "orders" } }] },
                 GroupBy = [new() { Value = "Application" }],
                 Select = [new() { Label = "count", Value = "count(*)" }],
@@ -46,28 +46,33 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// A time grouping that is not a time span, or is zero or negative, is rejected.
+        /// A time grouping that is not a duration, is zero or negative, or is written as a .NET time span or a bare
+        /// number, is rejected.
         /// </summary>
         /// <param name="value">A time grouping that must be rejected.</param>
         [TestMethod]
         [DataRow("soon")]
-        [DataRow("00:00:00")]
-        [DataRow("-00:01:00")]
-        public void TimeGroupingMustBeAPositiveTimeSpan(string value)
+        [DataRow("0s")]
+        [DataRow("-1m")]
+        [DataRow("00:01:00")]
+        [DataRow("60")]
+        public void TimeGroupingMustBeAPositiveDuration(string value)
         {
             Assert.IsNotNull(new AlertConf { TimeGrouping = value }.Validate());
         }
 
         /// <summary>
-        /// A suppression time of zero passes validation, but a negative one, or one that is not a time span, is
-        /// rejected.
+        /// A suppression time of zero passes validation, but a negative one, or one that is not a duration, such as a
+        /// bare number, is rejected.
         /// </summary>
         [TestMethod]
         public void SuppressionTimeMayBeZeroButNotNegative()
         {
-            Assert.IsNull(new AlertConf { SuppressionTime = "00:00:00" }.Validate());
-            Assert.IsNotNull(new AlertConf { SuppressionTime = "-00:01:00" }.Validate());
+            Assert.IsNull(new AlertConf { SuppressionTime = "0s" }.Validate());
+            Assert.IsNull(new AlertConf { SuppressionTime = "0" }.Validate());
+            Assert.IsNotNull(new AlertConf { SuppressionTime = "-1m" }.Validate());
             Assert.IsNotNull(new AlertConf { SuppressionTime = "an hour" }.Validate());
+            Assert.IsNotNull(new AlertConf { SuppressionTime = "60" }.Validate());
         }
 
         /// <summary>

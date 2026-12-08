@@ -17,31 +17,31 @@ namespace Alethic.Seq.Operator.Instance
         /// Namespaces to be applied to.
         /// </summary>
         [JsonPropertyName("namespaces")]
-        public InstancePermissionNamespaces? Namespaces { get; set; }
+        public V1alpha1InstancePermissionNamespaces? Namespaces { get; set; }
 
         /// <summary>
         /// Permissions to apply to alerts.
         /// </summary>
         [JsonPropertyName("alerts")]
-        public InstanceAlertPermissions? Alerts { get; set; }
+        public V1alpha1InstanceAlertPermissions? Alerts { get; set; }
 
         /// <summary>
         /// Permissions to apply to API keys.
         /// </summary>
         [JsonPropertyName("apiKeys")]
-        public InstanceApiKeyPermissions? ApiKeys { get; set; }
+        public V1alpha1InstanceApiKeyPermissions? ApiKeys { get; set; }
 
         /// <summary>
         /// Permissions to apply to retention policies.
         /// </summary>
         [JsonPropertyName("retentionPolicies")]
-        public InstanceRetentionPolicyPermissions? RetentionPolicies { get; set; }
+        public V1alpha1InstanceRetentionPolicyPermissions? RetentionPolicies { get; set; }
 
         /// <summary>
         /// Permissions to apply to signals.
         /// </summary>
         [JsonPropertyName("signals")]
-        public InstanceSignalPermissions? Signals { get; set; }
+        public V1alpha1InstanceSignalPermissions? Signals { get; set; }
 
     }
 

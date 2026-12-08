@@ -23,8 +23,8 @@ namespace Alethic.Seq.Operator.Tests
 
     /// <summary>
     /// Pins how each kind is versioned. Both versions are served from one CustomResourceDefinition. Kinds whose schemas
-    /// are identical use <c>conversion: None</c>; Alert and Instance, whose v1 has grown past the frozen v1alpha1, convert
-    /// through the operator's webhook.
+    /// are identical use <c>conversion: None</c>, which <see cref="V1alpha1SchemaTests"/> checks; Alert and Instance,
+    /// whose v1 has grown past the frozen v1alpha1, convert through the operator's webhook.
     /// </summary>
     [TestClass]
     [RequiresPreviewFeatures]
@@ -85,23 +85,6 @@ namespace Alethic.Seq.Operator.Tests
                 Assert.AreEqual(Entity(v1).Kind, Entity(v1alpha1).Kind);
                 Assert.AreEqual(Entity(v1).PluralName, Entity(v1alpha1).PluralName);
                 CollectionAssert.AreEqual(v1.GetCustomAttribute<KubernetesEntityShortNamesAttribute>()!.ShortNames, v1alpha1.GetCustomAttribute<KubernetesEntityShortNamesAttribute>()!.ShortNames);
-            }
-        }
-
-        /// <summary>
-        /// A kind without a conversion webhook must share v1's spec and status types and add nothing of its own, so that
-        /// the generated schemas match and objects round-trip between versions without losing fields.
-        /// </summary>
-        [TestMethod]
-        public void V1alpha1WithoutAWebhookSharesTheV1Schema()
-        {
-            foreach (var (v1, v1alpha1) in Kinds())
-            {
-                if (ConvertedKinds().Any(i => i.V1 == v1))
-                    continue;
-
-                CollectionAssert.AreEqual(v1.BaseType!.GetGenericArguments(), v1alpha1.BaseType!.GetGenericArguments(), $"{v1alpha1.Name} has different spec or status types from {v1.Name}");
-                Assert.AreEqual(0, v1alpha1.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Length, $"{v1alpha1.Name} declares properties of its own");
             }
         }
 

@@ -87,8 +87,8 @@ namespace Alethic.Seq.Operator.AppInstances
         public string? StreamedSignalExpression { get; set; }
 
         /// <summary>
-        /// How long after an event is sent to the instance that further events are held back, as a .NET
-        /// <see cref="System.TimeSpan"/> (<c>d.hh:mm:ss</c>).
+        /// How long after an event is sent to the instance that further events are held back, as Kubernetes writes a
+        /// duration, such as <c>1m0s</c>.
         /// </summary>
         [JsonPropertyName("suppressionTime")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

@@ -90,7 +90,7 @@ namespace Alethic.Seq.Operator.Tests
             var alert = Alerts.Convert(new V1alpha1Alert
             {
                 Metadata = new V1ObjectMeta { Name = "errors" },
-                Spec = new V1alpha1AlertSpec { InstanceRef = new V1InstanceReference { Name = "seq" }, Conf = new V1alpha1AlertConf { Title = "Errors", Description = "Too many" } },
+                Spec = new V1alpha1AlertSpec { InstanceRef = new V1alpha1InstanceReference { Name = "seq" }, Conf = new V1alpha1AlertConf { Title = "Errors", Description = "Too many" } },
                 Status = new V1alpha1AlertStatus { Id = "alert-1", Info = new V1alpha1AlertInfo { Protected = true, Disabled = true, Having = "count > 0" } },
             });
 
@@ -157,7 +157,7 @@ namespace Alethic.Seq.Operator.Tests
             var instance = Instances.Revert(Instance());
             Assert.AreEqual("http://seq", instance.Spec.Remote!.Endpoint);
             Assert.AreEqual(2, instance.Spec.Permissions!.Length);
-            Assert.AreEqual(InstancePermissionNamespaceFrom.Same, instance.Spec.Permissions[0].Namespaces!.From);
+            Assert.AreEqual(V1alpha1InstancePermissionNamespaceFrom.Same, instance.Spec.Permissions[0].Namespaces!.From);
             Assert.IsTrue(instance.Spec.Permissions[0].Alerts!.Create);
             Assert.IsTrue(instance.Spec.Permissions[1].Signals!.Attach);
             Assert.AreEqual("Ready", instance.Status.Conditions[0].Type);

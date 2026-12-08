@@ -412,7 +412,7 @@ The rest of the conf follows Seq's own names:
   of alert notifications
 - `acceptStreamedEvents`, with `streamedSignalExpression`: whether events arriving in Seq are sent to it, and
   which ones
-- `suppressionTime` and `eventsPerSuppressionWindow`
+- `suppressionTime`, a duration such as `1m`, and `eventsPerSuppressionWindow`
 - `inputSettings`, the same as an ApiKey's, for apps that bring events into Seq
 
 A **NuGetFeed** adds a feed to install private packages from:
@@ -470,7 +470,7 @@ spec:
     where: Environment = 'production'
     groupBy:
     - value: Environment
-    timeGrouping: "00:05:00"
+    timeGrouping: 5m
     select:
     - label: count
       value: count(*)
@@ -487,7 +487,7 @@ spec:
       appSettingOverrides:
       - name: To
         value: payments@example.com
-    suppressionTime: "01:00:00"
+    suppressionTime: 1h
 ```
 
 `signalExpression` limits the events the alert looks at. Each level sets exactly one of:
@@ -513,7 +513,9 @@ instance, so a channel keeps its id in Seq, and any field the spec leaves out, w
 removed or reordered. The status shows an override's value only where some channel in the spec gives that same plain
 `value`; the rest show as `<set>`.
 
-`timeGrouping` and `suppressionTime` are .NET `TimeSpan`s, written `d.hh:mm:ss`. `select`, `groupBy`,
+`timeGrouping` and `suppressionTime` are durations, written the way Kubernetes writes them (Go's `time.Duration`):
+`30s`, `5m`, `1h30m` or `24h`. There is no unit for days, and a bare number such as `60` is rejected rather than read
+as days. Status writes them the same way, such as `5m0s`. `select`, `groupBy`,
 `notificationProperties` and `notificationChannels` replace what Seq has when they're set; an empty list clears it.
 The alert's status shows it as Seq has it, with its signals written in Seq's own notation (`,` for "and", `~` for
 "or").
@@ -611,6 +613,8 @@ therefore converts these two kinds between versions through a conversion webhook
 still have identical schemas and need none.
 
 - Nothing changes for clients of `v1`, the operator included.
+- An Alert's status shows `timeGrouping` and `suppressionTime` as durations such as `5m0s` through `v1`, and as
+  before, such as `00:05:00`, through `v1alpha1`.
 - A `v1alpha1` client sees only the fields `v1alpha1` has. Writing an Alert or Instance through `v1alpha1` replaces
   it with what `v1alpha1` can hold, so the fields only `v1` has are lost: the new Alert settings, and the `nuGetFeeds`,
   `apps` and `appInstances` permissions. Move a manifest to `v1` before you use any of them, and from then on write

@@ -31,18 +31,18 @@ namespace Alethic.Seq.Operator.Conversion
             public V1Instance Convert(V1alpha1Instance from)
             {
                 var result = new V1Instance { Metadata = from.Metadata };
-                result.Spec.Remote = from.Spec?.Remote;
-                result.Spec.Deployment = from.Spec?.Deployment;
+                result.Spec.Remote = V1alpha1Mapping.ToV1(from.Spec?.Remote);
+                result.Spec.Deployment = V1alpha1Mapping.ToV1(from.Spec?.Deployment);
                 result.Spec.Permissions = from.Spec?.Permissions?.Select(i => new InstancePermission
                 {
-                    Namespaces = i.Namespaces,
-                    Alerts = i.Alerts,
-                    ApiKeys = i.ApiKeys,
-                    RetentionPolicies = i.RetentionPolicies,
-                    Signals = i.Signals,
+                    Namespaces = V1alpha1Mapping.ToV1(i.Namespaces),
+                    Alerts = V1alpha1Mapping.ToV1(i.Alerts),
+                    ApiKeys = V1alpha1Mapping.ToV1(i.ApiKeys),
+                    RetentionPolicies = V1alpha1Mapping.ToV1(i.RetentionPolicies),
+                    Signals = V1alpha1Mapping.ToV1(i.Signals),
                 }).ToArray();
-                result.Spec.Conf = from.Spec?.Conf;
-                result.Status = from.Status;
+                result.Spec.Conf = V1alpha1Mapping.ToV1(from.Spec?.Conf);
+                result.Status = V1alpha1Mapping.ToV1(from.Status) ?? new();
                 return result;
             }
 
@@ -50,18 +50,18 @@ namespace Alethic.Seq.Operator.Conversion
             public V1alpha1Instance Revert(V1Instance to)
             {
                 var result = new V1alpha1Instance { Metadata = to.Metadata };
-                result.Spec.Remote = to.Spec?.Remote;
-                result.Spec.Deployment = to.Spec?.Deployment;
+                result.Spec.Remote = V1alpha1Mapping.ToV1alpha1(to.Spec?.Remote);
+                result.Spec.Deployment = V1alpha1Mapping.ToV1alpha1(to.Spec?.Deployment);
                 result.Spec.Permissions = to.Spec?.Permissions?.Select(i => new V1alpha1InstancePermission
                 {
-                    Namespaces = i.Namespaces,
-                    Alerts = i.Alerts,
-                    ApiKeys = i.ApiKeys,
-                    RetentionPolicies = i.RetentionPolicies,
-                    Signals = i.Signals,
+                    Namespaces = V1alpha1Mapping.ToV1alpha1(i.Namespaces),
+                    Alerts = V1alpha1Mapping.ToV1alpha1(i.Alerts),
+                    ApiKeys = V1alpha1Mapping.ToV1alpha1(i.ApiKeys),
+                    RetentionPolicies = V1alpha1Mapping.ToV1alpha1(i.RetentionPolicies),
+                    Signals = V1alpha1Mapping.ToV1alpha1(i.Signals),
                 }).ToArray();
-                result.Spec.Conf = to.Spec?.Conf;
-                result.Status = to.Status;
+                result.Spec.Conf = V1alpha1Mapping.ToV1alpha1(to.Spec?.Conf);
+                result.Status = V1alpha1Mapping.ToV1alpha1(to.Status) ?? new();
                 return result;
             }
 

@@ -32,7 +32,7 @@ namespace Alethic.Seq.Operator.Conversion
             public V1Alert Convert(V1alpha1Alert from)
             {
                 var result = new V1Alert { Metadata = from.Metadata };
-                result.Spec.InstanceRef = from.Spec?.InstanceRef;
+                result.Spec.InstanceRef = V1alpha1Mapping.ToV1(from.Spec?.InstanceRef);
                 result.Spec.Conf = from.Spec?.Conf is { } conf ? new AlertConf { Title = conf.Title, Description = conf.Description } : null;
                 result.Status.Id = from.Status?.Id;
                 result.Status.Info = from.Status?.Info is { } info ? new AlertInfo
@@ -43,15 +43,15 @@ namespace Alethic.Seq.Operator.Conversion
                     Protected = info.Protected,
                     Disabled = info.Disabled,
                     Where = info.Where,
-                    GroupBy = info.GroupBy,
-                    TimeGrouping = info.TimeGrouping,
-                    Select = info.Select,
+                    GroupBy = info.GroupBy?.Select(i => V1alpha1Mapping.ToV1(i)).ToList(),
+                    TimeGrouping = V1alpha1Mapping.DurationToV1(info.TimeGrouping),
+                    Select = info.Select?.Select(i => V1alpha1Mapping.ToV1(i)).ToList(),
                     Having = info.Having,
-                    NotificationLevel = info.NotificationLevel,
+                    NotificationLevel = V1alpha1Mapping.ToV1(info.NotificationLevel),
                     NotificationProperties = info.NotificationProperties?.ToDictionary(i => i.Key, i => EventPropertyValues.FromText(i.Value)),
-                    SuppressionTime = info.SuppressionTime,
+                    SuppressionTime = V1alpha1Mapping.DurationToV1(info.SuppressionTime),
                 } : null;
-                result.Status.Conditions = from.Status?.Conditions ?? [];
+                result.Status.Conditions = from.Status?.Conditions?.Select(i => V1alpha1Mapping.ToV1(i)).ToList() ?? [];
                 return result;
             }
 
@@ -59,7 +59,7 @@ namespace Alethic.Seq.Operator.Conversion
             public V1alpha1Alert Revert(V1Alert to)
             {
                 var result = new V1alpha1Alert { Metadata = to.Metadata };
-                result.Spec.InstanceRef = to.Spec?.InstanceRef;
+                result.Spec.InstanceRef = V1alpha1Mapping.ToV1alpha1(to.Spec?.InstanceRef);
                 result.Spec.Conf = to.Spec?.Conf is { } conf ? new V1alpha1AlertConf { Title = conf.Title, Description = conf.Description } : null;
                 result.Status.Id = to.Status?.Id;
                 result.Status.Info = to.Status?.Info is { } info ? new V1alpha1AlertInfo
@@ -70,15 +70,15 @@ namespace Alethic.Seq.Operator.Conversion
                     Protected = info.Protected,
                     Disabled = info.Disabled,
                     Where = info.Where,
-                    GroupBy = info.GroupBy,
-                    TimeGrouping = info.TimeGrouping,
-                    Select = info.Select,
+                    GroupBy = info.GroupBy?.Select(i => V1alpha1Mapping.ToV1alpha1(i)).ToList(),
+                    TimeGrouping = V1alpha1Mapping.DurationToV1alpha1(info.TimeGrouping),
+                    Select = info.Select?.Select(i => V1alpha1Mapping.ToV1alpha1(i)).ToList(),
                     Having = info.Having,
-                    NotificationLevel = info.NotificationLevel,
+                    NotificationLevel = V1alpha1Mapping.ToV1alpha1(info.NotificationLevel),
                     NotificationProperties = info.NotificationProperties?.ToDictionary(i => i.Key, i => EventPropertyValues.ToText(i.Value)),
-                    SuppressionTime = info.SuppressionTime,
+                    SuppressionTime = V1alpha1Mapping.DurationToV1alpha1(info.SuppressionTime),
                 } : null;
-                result.Status.Conditions = to.Status?.Conditions ?? [];
+                result.Status.Conditions = to.Status?.Conditions?.Select(i => V1alpha1Mapping.ToV1alpha1(i)).ToList() ?? [];
                 return result;
             }
 

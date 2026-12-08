@@ -65,7 +65,7 @@ namespace Alethic.Seq.Operator.Alerts
         /// </summary>
         [JsonPropertyName("groupBy")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public IList<AlertGroupingColumn>? GroupBy { get; set; }
+        public IList<V1alpha1AlertGroupingColumn>? GroupBy { get; set; }
 
         /// <summary>
         /// The interval over which the alert condition is measured, as a .NET <see cref="System.TimeSpan"/>
@@ -80,7 +80,7 @@ namespace Alethic.Seq.Operator.Alerts
         /// </summary>
         [JsonPropertyName("select")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public IList< AlertSelectColumn>? Select { get; set; }
+        public IList< V1alpha1AlertSelectColumn>? Select { get; set; }
 
         /// <summary>
         /// The alert condition: a having clause over the measurements in <see cref="Select"/>.
@@ -94,7 +94,7 @@ namespace Alethic.Seq.Operator.Alerts
         /// </summary>
         [JsonPropertyName("notificationLevel")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public LogEventLevel? NotificationLevel { get; set; }
+        public V1alpha1LogEventLevel? NotificationLevel { get; set; }
 
         /// <summary>
         /// Properties attached to the notifications the alert sends.

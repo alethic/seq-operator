@@ -11,7 +11,7 @@ namespace Alethic.Seq.Operator.Alerts
     /// Frozen as v1alpha1 was released: never change it. v1 has grown since; the conversion webhook converts between
     /// the two.
     /// </remarks>
-    public class V1alpha1AlertStatus : V1InstanceEntityStatus<V1alpha1AlertInfo>
+    public class V1alpha1AlertStatus
     {
 
         /// <summary>
@@ -30,7 +30,7 @@ namespace Alethic.Seq.Operator.Alerts
         /// The conditions of the resource: <c>Ready</c> and <c>Healthy</c>.
         /// </summary>
         [JsonPropertyName("conditions")]
-        public IList<V1EntityCondition> Conditions { get; set; } = new List<V1EntityCondition>();
+        public IList<V1alpha1EntityCondition> Conditions { get; set; } = new List<V1alpha1EntityCondition>();
 
     }
 

@@ -144,7 +144,7 @@ namespace Alethic.Seq.Operator.Tests
                 AcceptDirectInvocation = false,
                 AcceptStreamedEvents = true,
                 StreamedSignalExpression = new() { SignalRef = new() { Id = "signal-1" } },
-                SuppressionTime = "00:05:00",
+                SuppressionTime = "5m",
                 EventsPerSuppressionWindow = 3,
                 InputSettings = new() { MinimumLevel = Alethic.Seq.Operator.Shared.LogEventLevel.Warning },
             };
@@ -182,7 +182,7 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(AppSettingValues.Redacted, info.Settings["Host"]);
             Assert.AreEqual(AppSettingValues.Redacted, info.Settings["Password"]);
             Assert.IsFalse(info.Settings.ContainsKey("Port"));
-            Assert.AreEqual("00:00:00", info.SuppressionTime);
+            Assert.AreEqual("0s", info.SuppressionTime);
         }
 
         /// <summary>

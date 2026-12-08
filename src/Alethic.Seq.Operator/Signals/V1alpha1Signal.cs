@@ -19,7 +19,7 @@ namespace Alethic.Seq.Operator.Signals
     [EntityScope(EntityScope.Namespaced)]
     [KubernetesEntity(Group = "seq.k8s.datalust.co", ApiVersion = "v1alpha1", Kind = "Signal")]
     [KubernetesEntityShortNames("seqsignal")]
-    public class V1alpha1Signal : CustomKubernetesEntity<V1SignalSpec, V1SignalStatus>
+    public class V1alpha1Signal : CustomKubernetesEntity<V1alpha1SignalSpec, V1alpha1SignalStatus>
     {
 
     }

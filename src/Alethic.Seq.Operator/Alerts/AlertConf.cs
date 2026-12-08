@@ -67,7 +67,8 @@ namespace Alethic.Seq.Operator.Alerts
         public IList<AlertGroupingColumn>? GroupBy { get; set; }
 
         /// <summary>
-        /// The interval over which the alert condition is measured, as a .NET <see cref="TimeSpan"/> (<c>d.hh:mm:ss</c>).
+        /// The interval over which the alert condition is measured, as a duration such as <c>1m</c> or <c>5m</c>, written
+        /// the way Kubernetes writes durations (see <see cref="Durations"/>).
         /// </summary>
         [JsonPropertyName("timeGrouping")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -111,8 +112,9 @@ namespace Alethic.Seq.Operator.Alerts
         public IList<AlertNotificationChannel>? NotificationChannels { get; set; }
 
         /// <summary>
-        /// How long after the alert triggers that no further notifications are sent, as a .NET <see cref="TimeSpan"/>
-        /// (<c>d.hh:mm:ss</c>).
+        /// How long after the alert triggers that no further notifications are sent, as a duration such as <c>1h</c> or
+        /// <c>30m</c>, written the way Kubernetes writes durations (see <see cref="Durations"/>). <c>0s</c> sends every
+        /// notification.
         /// </summary>
         [JsonPropertyName("suppressionTime")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -125,11 +127,11 @@ namespace Alethic.Seq.Operator.Alerts
         /// <returns></returns>
         public string? Validate()
         {
-            if (TimeGrouping is not null && (SeqApiMapping.TryParseTimeSpan(TimeGrouping, out var timeGrouping) == false || timeGrouping <= TimeSpan.Zero))
-                return $"timeGrouping '{TimeGrouping}' is not a positive time span, such as 00:01:00";
+            if (TimeGrouping is not null && (Durations.TryParse(TimeGrouping, out var timeGrouping) == false || timeGrouping <= TimeSpan.Zero))
+                return $"timeGrouping '{TimeGrouping}' is not a positive duration, such as 1m or 5m";
 
-            if (SuppressionTime is not null && (SeqApiMapping.TryParseTimeSpan(SuppressionTime, out var suppressionTime) == false || suppressionTime < TimeSpan.Zero))
-                return $"suppressionTime '{SuppressionTime}' is not a time span, such as 01:00:00";
+            if (SuppressionTime is not null && (Durations.TryParse(SuppressionTime, out var suppressionTime) == false || suppressionTime < TimeSpan.Zero))
+                return $"suppressionTime '{SuppressionTime}' is not a duration, such as 1h or 30m";
 
             if (SignalExpression?.Validate("signalExpression") is string signalMessage)
                 return signalMessage;

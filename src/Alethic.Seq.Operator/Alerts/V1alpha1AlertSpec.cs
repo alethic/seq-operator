@@ -12,7 +12,7 @@ namespace Alethic.Seq.Operator.Alerts
     /// Frozen as v1alpha1 was released: never change it. v1 has grown since; the conversion webhook converts between
     /// the two.
     /// </remarks>
-    public class V1alpha1AlertSpec : V1InstanceEntitySpec<V1alpha1AlertConf>
+    public class V1alpha1AlertSpec
     {
 
         /// <summary>
@@ -20,7 +20,7 @@ namespace Alethic.Seq.Operator.Alerts
         /// </summary>
         [JsonPropertyName("instanceRef")]
         [Required]
-        public V1InstanceReference? InstanceRef { get; set; }
+        public V1alpha1InstanceReference? InstanceRef { get; set; }
 
         /// <summary>
         /// The alert settings the operator writes to Seq.

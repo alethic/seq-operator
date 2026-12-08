@@ -202,7 +202,7 @@ namespace Alethic.Seq.Operator.AppInstances
             AcceptPrivilegedInvocation = source.AcceptPrivilegedInvocation,
             AcceptStreamedEvents = source.AcceptStreamedEvents,
             StreamedSignalExpression = SignalExpressions.ToInfo(source.StreamedSignalExpression),
-            SuppressionTime = SeqApiMapping.ToInfo(source.SuppressionTime),
+            SuppressionTime = Durations.Format(source.SuppressionTime),
             EventsPerSuppressionWindow = source.EventsPerSuppressionWindow,
             InputSettings = source.IsInput == true && source.InputSettings is { } inputSettings ? SeqApiMapping.ToInfo(inputSettings) : null,
         };
@@ -278,7 +278,7 @@ namespace Alethic.Seq.Operator.AppInstances
                 changed = true;
             }
 
-            if (conf.SuppressionTime is { } suppressionTimeText && SeqApiMapping.TryParseTimeSpan(suppressionTimeText, out var suppressionTime) && target.SuppressionTime != suppressionTime)
+            if (conf.SuppressionTime is { } suppressionTimeText && Durations.TryParse(suppressionTimeText, out var suppressionTime) && target.SuppressionTime != suppressionTime)
             {
                 target.SuppressionTime = suppressionTime;
                 changed = true;

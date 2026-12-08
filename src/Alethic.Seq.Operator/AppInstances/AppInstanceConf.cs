@@ -68,8 +68,8 @@ namespace Alethic.Seq.Operator.AppInstances
         public SignalExpression? StreamedSignalExpression { get; set; }
 
         /// <summary>
-        /// How long after an event is sent to the instance that further events are held back, as a .NET
-        /// <see cref="System.TimeSpan"/> (<c>d.hh:mm:ss</c>).
+        /// How long after an event is sent to the instance that further events are held back, as a duration such as
+        /// <c>1m</c> or <c>30s</c>, written the way Kubernetes writes durations (see <see cref="Durations"/>).
         /// </summary>
         [JsonPropertyName("suppressionTime")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -110,8 +110,8 @@ namespace Alethic.Seq.Operator.AppInstances
             if (StreamedSignalExpression?.Validate("streamedSignalExpression") is string signalMessage)
                 return signalMessage;
 
-            if (SuppressionTime is not null && (SeqApiMapping.TryParseTimeSpan(SuppressionTime, out var suppressionTime) == false || suppressionTime < System.TimeSpan.Zero))
-                return $"suppressionTime '{SuppressionTime}' is not a time span, such as 00:01:00";
+            if (SuppressionTime is not null && (Durations.TryParse(SuppressionTime, out var suppressionTime) == false || suppressionTime < System.TimeSpan.Zero))
+                return $"suppressionTime '{SuppressionTime}' is not a duration, such as 1m or 30s";
 
             if (EventsPerSuppressionWindow is < 0)
                 return "eventsPerSuppressionWindow cannot be negative";

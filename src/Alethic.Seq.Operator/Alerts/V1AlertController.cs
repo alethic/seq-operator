@@ -209,13 +209,13 @@ namespace Alethic.Seq.Operator.Alerts
                 SignalExpression = SignalExpressions.ToInfo(source.SignalExpression),
                 Where = source.Where,
                 GroupBy = source.GroupBy.Select(i => new AlertGroupingColumn() { Label = i.Label, Value = i.Value, CaseInsensitive = i.IsCaseInsensitive }).ToList(),
-                TimeGrouping = SeqApiMapping.ToInfo(source.TimeGrouping),
+                TimeGrouping = Durations.Format(source.TimeGrouping),
                 Select = source.Select.Select(i => new AlertSelectColumn() { Label = i.Label, Value = i.Value, }).ToList(),
                 Having = source.Having,
                 NotificationLevel = SeqApiMapping.ToInfo(source.NotificationLevel),
                 NotificationProperties = EventPropertyValues.ToDictionary(source.NotificationProperties),
                 NotificationChannels = source.NotificationChannels.Select(i => ToInfo(i, plainValues)).ToList(),
-                SuppressionTime = SeqApiMapping.ToInfo(source.SuppressionTime),
+                SuppressionTime = Durations.Format(source.SuppressionTime),
             };
         }
 
@@ -308,7 +308,7 @@ namespace Alethic.Seq.Operator.Alerts
                 }
             }
 
-            if (conf.TimeGrouping is { } timeGroupingText && SeqApiMapping.TryParseTimeSpan(timeGroupingText, out var timeGrouping) && target.TimeGrouping != timeGrouping)
+            if (conf.TimeGrouping is { } timeGroupingText && Durations.TryParse(timeGroupingText, out var timeGrouping) && target.TimeGrouping != timeGrouping)
             {
                 target.TimeGrouping = timeGrouping;
                 changed = true;
@@ -350,7 +350,7 @@ namespace Alethic.Seq.Operator.Alerts
                 changed |= ApplyToApi(target.NotificationChannels, sources, channels, overridesChanged);
             }
 
-            if (conf.SuppressionTime is { } suppressionTimeText && SeqApiMapping.TryParseTimeSpan(suppressionTimeText, out var suppressionTime) && target.SuppressionTime != suppressionTime)
+            if (conf.SuppressionTime is { } suppressionTimeText && Durations.TryParse(suppressionTimeText, out var suppressionTime) && target.SuppressionTime != suppressionTime)
             {
                 target.SuppressionTime = suppressionTime;
                 changed = true;

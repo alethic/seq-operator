@@ -18,21 +18,6 @@ namespace Alethic.Seq.Operator.Shared
     {
 
         /// <summary>
-        /// Parses a <see cref="TimeSpan"/> as written in the spec, such as <c>01:00:00</c> or <c>1.00:00:00</c>.
-        /// </summary>
-        /// <param name="value"></param>
-        /// <param name="result"></param>
-        /// <returns></returns>
-        public static bool TryParseTimeSpan(string value, out TimeSpan result) => TimeSpan.TryParse(value, CultureInfo.InvariantCulture, out result);
-
-        /// <summary>
-        /// Writes a <see cref="TimeSpan"/> as status shows it.
-        /// </summary>
-        /// <param name="value"></param>
-        /// <returns></returns>
-        public static string ToInfo(TimeSpan value) => value.ToString("c", CultureInfo.InvariantCulture);
-
-        /// <summary>
         /// Translates a <see cref="global::Seq.Api.Model.LogEvents.LogEventLevel"/> to a <see cref="LogEventLevel"/>.
         /// </summary>
         /// <param name="level"></param>
