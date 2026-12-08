@@ -8,7 +8,7 @@ namespace Alethic.Seq.Operator.Apps
     /// The status of a <see cref="V1App"/>: the ID of the app in Seq, what Seq holds for it, and the conditions of the
     /// resource.
     /// </summary>
-    public class V1AppStatus : V1InstanceEntityStatus<AppInfo>
+    public class V1AppStatus : V1InstanceEntityStatus<V1AppInfo>
     {
 
         /// <inheritdoc />
@@ -17,7 +17,7 @@ namespace Alethic.Seq.Operator.Apps
 
         /// <inheritdoc />
         [JsonPropertyName("info")]
-        public AppInfo? Info { get; set; }
+        public V1AppInfo? Info { get; set; }
 
         /// <inheritdoc />
         [JsonPropertyName("conditions")]

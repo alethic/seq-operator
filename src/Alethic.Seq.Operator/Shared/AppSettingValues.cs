@@ -136,7 +136,7 @@ namespace Alethic.Seq.Operator.Shared
         /// </summary>
         /// <param name="settings"></param>
         /// <returns></returns>
-        public static Dictionary<string, HashSet<string>> PlainValues(IEnumerable<AppSetting?>? settings)
+        public static Dictionary<string, HashSet<string>> PlainValues(IEnumerable<V1AppSetting?>? settings)
         {
             var result = new Dictionary<string, HashSet<string>>();
 

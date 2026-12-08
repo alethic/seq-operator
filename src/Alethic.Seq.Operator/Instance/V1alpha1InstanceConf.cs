@@ -4,7 +4,7 @@ namespace Alethic.Seq.Operator.Instance
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="InstanceConf"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1InstanceConf"/>, frozen as released.
     /// Settings the operator applies to the Seq instance through its API. A setting left unset is left as Seq has it.
     /// </summary>
     public class V1alpha1InstanceConf

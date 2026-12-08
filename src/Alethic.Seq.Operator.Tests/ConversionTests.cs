@@ -45,19 +45,19 @@ namespace Alethic.Seq.Operator.Tests
             Spec = new V1AlertSpec
             {
                 InstanceRef = new V1InstanceReference { Name = "seq" },
-                Conf = new AlertConf
+                Conf = new V1AlertConf
                 {
                     Title = "Errors",
                     Description = "Too many",
                     Protected = true,
-                    SignalExpression = new SignalExpression { SignalRef = new() { Id = "signal-1" } },
+                    SignalExpression = new V1SignalExpression { SignalRef = new() { Id = "signal-1" } },
                 },
             },
             Status = new V1AlertStatus
             {
                 Id = "alert-1",
                 LastAppliedHash = "abc",
-                Info = new AlertInfo { Title = "Errors", Protected = true, Disabled = false, Having = "count > 0", SignalExpression = "signal-1" },
+                Info = new V1AlertInfo { Title = "Errors", Protected = true, Disabled = false, Having = "count > 0", SignalExpression = "signal-1" },
                 Conditions = [new V1EntityCondition { Type = "Ready", Status = "True" }],
             },
         };
@@ -137,11 +137,11 @@ namespace Alethic.Seq.Operator.Tests
             Metadata = new V1ObjectMeta { Name = "seq", NamespaceProperty = "logging" },
             Spec = new V1InstanceSpec
             {
-                Remote = new InstanceRemoteSpec { Endpoint = "http://seq" },
+                Remote = new V1InstanceRemoteSpec { Endpoint = "http://seq" },
                 Permissions =
                 [
-                    new InstancePermission { Namespaces = new() { From = InstancePermissionNamespaceFrom.Same }, Alerts = new() { Create = true }, Apps = new() { Create = true } },
-                    new InstancePermission { Namespaces = new() { From = InstancePermissionNamespaceFrom.All }, Signals = new() { Attach = true }, AppInstances = new() { Create = true } },
+                    new V1InstancePermission { Namespaces = new() { From = V1InstancePermissionNamespaceFrom.Same }, Alerts = new() { Create = true }, Apps = new() { Create = true } },
+                    new V1InstancePermission { Namespaces = new() { From = V1InstancePermissionNamespaceFrom.All }, Signals = new() { Attach = true }, AppInstances = new() { Create = true } },
                 ],
             },
             Status = new V1InstanceStatus { Conditions = [new V1EntityCondition { Type = "Ready", Status = "True" }] },

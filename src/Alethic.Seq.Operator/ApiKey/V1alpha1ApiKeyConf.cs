@@ -4,7 +4,7 @@ namespace Alethic.Seq.Operator.ApiKey
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="ApiKeyConf"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1ApiKeyConf"/>, frozen as released.
     /// The API key settings the operator writes to Seq. A field left out is not changed in Seq, except the title, which
     /// then defaults to one the operator generates.
     /// </summary>

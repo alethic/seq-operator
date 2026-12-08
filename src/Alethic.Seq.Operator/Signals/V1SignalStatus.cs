@@ -8,7 +8,7 @@ namespace Alethic.Seq.Operator.Signals
     /// The status of a <see cref="V1Signal"/>: the ID of the signal in Seq, what Seq holds for it, and the conditions
     /// of the resource.
     /// </summary>
-    public class V1SignalStatus : V1InstanceEntityStatus<SignalInfo>
+    public class V1SignalStatus : V1InstanceEntityStatus<V1SignalInfo>
     {
 
         /// <inheritdoc />
@@ -17,7 +17,7 @@ namespace Alethic.Seq.Operator.Signals
 
         /// <inheritdoc />
         [JsonPropertyName("info")]
-        public SignalInfo? Info { get; set; }
+        public V1SignalInfo? Info { get; set; }
 
         /// <inheritdoc />
         [JsonPropertyName("conditions")]

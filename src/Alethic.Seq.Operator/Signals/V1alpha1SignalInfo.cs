@@ -7,7 +7,7 @@ namespace Alethic.Seq.Operator.Signals
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="SignalInfo"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1SignalInfo"/>, frozen as released.
     /// The signal as Seq holds it, mirrored in the status of a Signal resource.
     /// </summary>
     public class V1alpha1SignalInfo

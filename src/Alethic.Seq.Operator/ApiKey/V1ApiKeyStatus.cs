@@ -10,7 +10,7 @@ namespace Alethic.Seq.Operator.ApiKey
     /// The status of a <see cref="V1ApiKey"/>: the ID of the key in Seq, the secret holding its token, what Seq holds
     /// for it, and the conditions of the resource.
     /// </summary>
-    public class V1ApiKeyStatus : V1InstanceEntityStatus<ApiKeyInfo>
+    public class V1ApiKeyStatus : V1InstanceEntityStatus<V1ApiKeyInfo>
     {
 
         /// <inheritdoc />
@@ -26,7 +26,7 @@ namespace Alethic.Seq.Operator.ApiKey
 
         /// <inheritdoc />
         [JsonPropertyName("info")]
-        public ApiKeyInfo? Info { get; set; }
+        public V1ApiKeyInfo? Info { get; set; }
 
         /// <inheritdoc />
         [JsonPropertyName("conditions")]

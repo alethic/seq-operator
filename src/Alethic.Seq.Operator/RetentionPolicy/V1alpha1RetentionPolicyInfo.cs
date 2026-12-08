@@ -5,7 +5,7 @@ namespace Alethic.Seq.Operator.RetentionPolicy
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="RetentionPolicyInfo"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1RetentionPolicyInfo"/>, frozen as released.
     /// The retention policy as Seq holds it, mirrored in the status of a RetentionPolicy resource.
     /// </summary>
     public class V1alpha1RetentionPolicyInfo

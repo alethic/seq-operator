@@ -23,7 +23,7 @@ namespace Alethic.Seq.Operator.Instance
         /// </summary>
         /// <param name="deployment"></param>
         /// <returns></returns>
-        public static ResourceQuantity Desired(InstanceDeploymentSpec deployment) => new(deployment.Persistence?.Capacity ?? DefaultCapacity);
+        public static ResourceQuantity Desired(V1InstanceDeploymentSpec deployment) => new(deployment.Persistence?.Capacity ?? DefaultCapacity);
 
         /// <summary>
         /// Gets the storage a claim currently requests, if any.

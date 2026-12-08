@@ -6,8 +6,8 @@ namespace Alethic.Seq.Operator.Instance
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="InstancePermissionNamespaces"/>, frozen as released.
-    /// The namespaces an <see cref="InstancePermission"/> applies to.
+    /// The v1alpha1 form of <see cref="V1InstancePermissionNamespaces"/>, frozen as released.
+    /// The namespaces an <see cref="V1InstancePermission"/> applies to.
     /// </summary>
     public class V1alpha1InstancePermissionNamespaces
     {

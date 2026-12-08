@@ -15,7 +15,7 @@ namespace Alethic.Seq.Operator.Alerts
     [KubernetesEntityShortNames("seqalert")]
     public partial class V1Alert :
         CustomKubernetesEntity<V1AlertSpec, V1AlertStatus>,
-        V1InstanceEntity<V1AlertSpec, V1AlertStatus, AlertConf, AlertInfo>
+        V1InstanceEntity<V1AlertSpec, V1AlertStatus, V1AlertConf, V1AlertInfo>
     {
 
     }

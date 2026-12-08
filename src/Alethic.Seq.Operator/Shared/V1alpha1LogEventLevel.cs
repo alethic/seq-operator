@@ -2,7 +2,7 @@
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="LogEventLevel"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1LogEventLevel"/>, frozen as released.
     /// Specifies the meaning and relative importance of a log event.
     /// </summary>
     public enum V1alpha1LogEventLevel

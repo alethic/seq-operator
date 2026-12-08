@@ -6,7 +6,7 @@ namespace Alethic.Seq.Operator.Instance
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="InstanceRemoteSpec"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1InstanceRemoteSpec"/>, frozen as released.
     /// Describes connection information to reach a remote Seq instance.
     /// </summary>
     public class V1alpha1InstanceRemoteSpec

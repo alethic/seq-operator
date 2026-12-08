@@ -14,7 +14,7 @@ namespace Alethic.Seq.Operator.Tests
 {
 
     /// <summary>
-    /// Covers how an AppInstanceConf is applied to an app instance read from Seq, how that app instance is reported as
+    /// Covers how an V1AppInstanceConf is applied to an app instance read from Seq, how that app instance is reported as
     /// status info, and how the conf is validated.
     /// </summary>
     [TestClass]
@@ -55,13 +55,13 @@ namespace Alethic.Seq.Operator.Tests
         /// <summary>
         /// Builds a conf that sets only the given settings, each with a literal value.
         /// </summary>
-        static AppInstanceConf Conf(params (string Name, string Value)[] values)
+        static V1AppInstanceConf Conf(params (string Name, string Value)[] values)
         {
-            var settings = new List<AppSetting>();
+            var settings = new List<V1AppSetting>();
             foreach (var (name, value) in values)
-                settings.Add(new AppSetting { Name = name, Value = value });
+                settings.Add(new V1AppSetting { Name = name, Value = value });
 
-            return new AppInstanceConf { Settings = settings };
+            return new V1AppInstanceConf { Settings = settings };
         }
 
         /// <summary>
@@ -70,7 +70,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void EmptyConfChangesNothing()
         {
-            Assert.IsFalse(V1AppInstanceController.ApplyToApi(Existing(), new AppInstanceConf(), null, false, null));
+            Assert.IsFalse(V1AppInstanceController.ApplyToApi(Existing(), new V1AppInstanceConf(), null, false, null));
         }
 
         /// <summary>
@@ -137,7 +137,7 @@ namespace Alethic.Seq.Operator.Tests
         public void ScalarsAreApplied()
         {
             var instance = Existing();
-            var conf = new AppInstanceConf
+            var conf = new V1AppInstanceConf
             {
                 Title = "Pager",
                 InvocationOverridableSettings = ["To", "Host"],
@@ -146,7 +146,7 @@ namespace Alethic.Seq.Operator.Tests
                 StreamedSignalExpression = new() { SignalRef = new() { Id = "signal-1" } },
                 SuppressionTime = "5m",
                 EventsPerSuppressionWindow = 3,
-                InputSettings = new() { MinimumLevel = Alethic.Seq.Operator.Shared.LogEventLevel.Warning },
+                InputSettings = new() { MinimumLevel = Alethic.Seq.Operator.Shared.V1LogEventLevel.Warning },
             };
 
             Assert.IsTrue(V1AppInstanceController.ApplyToApi(instance, conf, null, false, SignalExpressionPart.Signal("signal-1")));
@@ -167,7 +167,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void OverridableSettingsCompareAsASet()
         {
-            Assert.IsFalse(V1AppInstanceController.ApplyToApi(Existing(), new AppInstanceConf { InvocationOverridableSettings = ["To"] }, null, false, null));
+            Assert.IsFalse(V1AppInstanceController.ApplyToApi(Existing(), new V1AppInstanceConf { InvocationOverridableSettings = ["To"] }, null, false, null));
         }
 
         /// <summary>
@@ -193,14 +193,14 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void ConfValidation()
         {
-            Assert.IsNull(new AppInstanceConf().Validate());
-            Assert.IsNotNull(new AppInstanceConf { AppRef = new() { Name = "email", Id = "hostedapp-1" } }.Validate());
-            Assert.IsNotNull(new AppInstanceConf { AppRef = new() }.Validate());
-            Assert.IsNotNull(new AppInstanceConf { Settings = [new() { Name = "To" }] }.Validate());
-            Assert.IsNotNull(new AppInstanceConf { InvocationOverridableSettings = [""] }.Validate());
-            Assert.IsNotNull(new AppInstanceConf { StreamedSignalExpression = new() { Union = [] } }.Validate());
-            Assert.IsNotNull(new AppInstanceConf { SuppressionTime = "soon" }.Validate());
-            Assert.IsNotNull(new AppInstanceConf { EventsPerSuppressionWindow = -1 }.Validate());
+            Assert.IsNull(new V1AppInstanceConf().Validate());
+            Assert.IsNotNull(new V1AppInstanceConf { AppRef = new() { Name = "email", Id = "hostedapp-1" } }.Validate());
+            Assert.IsNotNull(new V1AppInstanceConf { AppRef = new() }.Validate());
+            Assert.IsNotNull(new V1AppInstanceConf { Settings = [new() { Name = "To" }] }.Validate());
+            Assert.IsNotNull(new V1AppInstanceConf { InvocationOverridableSettings = [""] }.Validate());
+            Assert.IsNotNull(new V1AppInstanceConf { StreamedSignalExpression = new() { Union = [] } }.Validate());
+            Assert.IsNotNull(new V1AppInstanceConf { SuppressionTime = "soon" }.Validate());
+            Assert.IsNotNull(new V1AppInstanceConf { EventsPerSuppressionWindow = -1 }.Validate());
         }
 
     }

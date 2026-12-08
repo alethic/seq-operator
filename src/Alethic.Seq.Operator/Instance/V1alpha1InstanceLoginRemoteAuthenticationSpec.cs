@@ -8,7 +8,7 @@ namespace Alethic.Seq.Operator.Instance
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="InstanceLoginRemoteAuthenticationSpec"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1InstanceLoginRemoteAuthenticationSpec"/>, frozen as released.
     /// Describes information to authenticate with Seq using a username and password.
     /// </summary>
     public class V1alpha1InstanceLoginRemoteAuthenticationSpec

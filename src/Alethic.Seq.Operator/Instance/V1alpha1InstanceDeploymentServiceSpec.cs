@@ -7,7 +7,7 @@ namespace Alethic.Seq.Operator.Instance
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="InstanceDeploymentServiceSpec"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1InstanceDeploymentServiceSpec"/>, frozen as released.
     /// Describes the Service through which a deployed instance of Seq is reached.
     /// </summary>
     public class V1alpha1InstanceDeploymentServiceSpec

@@ -9,7 +9,7 @@ namespace Alethic.Seq.Operator.RetentionPolicy
     /// The spec of a <see cref="V1RetentionPolicy"/>: the Seq instance the policy is in, and the settings to write to
     /// it.
     /// </summary>
-    public class V1RetentionPolicySpec : V1InstanceEntitySpec<RetentionPolicyConf>
+    public class V1RetentionPolicySpec : V1InstanceEntitySpec<V1RetentionPolicyConf>
     {
 
         /// <inheritdoc />
@@ -20,7 +20,7 @@ namespace Alethic.Seq.Operator.RetentionPolicy
         /// <inheritdoc />
         [JsonPropertyName("conf")]
         [Required]
-        public RetentionPolicyConf? Conf { get; set; }
+        public V1RetentionPolicyConf? Conf { get; set; }
 
     }
 

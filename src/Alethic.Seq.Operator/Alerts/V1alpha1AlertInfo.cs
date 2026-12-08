@@ -8,7 +8,7 @@ namespace Alethic.Seq.Operator.Alerts
 
     /// <summary>
     /// The alert as Seq holds it, mirrored in the status of a <c>v1alpha1</c> Alert resource: the counterpart of
-    /// <see cref="AlertInfo"/>.
+    /// <see cref="V1AlertInfo"/>.
     /// </summary>
     /// <remarks>
     /// Frozen as v1alpha1 was released: never change it. v1 has grown since; the conversion webhook converts between

@@ -20,7 +20,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void EmptyConfIsValid()
         {
-            Assert.IsNull(new AlertConf().Validate());
+            Assert.IsNull(new V1AlertConf().Validate());
         }
 
         /// <summary>
@@ -30,7 +30,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void FullConfIsValid()
         {
-            var conf = new AlertConf
+            var conf = new V1AlertConf
             {
                 Title = "Errors",
                 TimeGrouping = "5m",
@@ -58,7 +58,7 @@ namespace Alethic.Seq.Operator.Tests
         [DataRow("60")]
         public void TimeGroupingMustBeAPositiveDuration(string value)
         {
-            Assert.IsNotNull(new AlertConf { TimeGrouping = value }.Validate());
+            Assert.IsNotNull(new V1AlertConf { TimeGrouping = value }.Validate());
         }
 
         /// <summary>
@@ -68,11 +68,11 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void SuppressionTimeMayBeZeroButNotNegative()
         {
-            Assert.IsNull(new AlertConf { SuppressionTime = "0s" }.Validate());
-            Assert.IsNull(new AlertConf { SuppressionTime = "0" }.Validate());
-            Assert.IsNotNull(new AlertConf { SuppressionTime = "-1m" }.Validate());
-            Assert.IsNotNull(new AlertConf { SuppressionTime = "an hour" }.Validate());
-            Assert.IsNotNull(new AlertConf { SuppressionTime = "60" }.Validate());
+            Assert.IsNull(new V1AlertConf { SuppressionTime = "0s" }.Validate());
+            Assert.IsNull(new V1AlertConf { SuppressionTime = "0" }.Validate());
+            Assert.IsNotNull(new V1AlertConf { SuppressionTime = "-1m" }.Validate());
+            Assert.IsNotNull(new V1AlertConf { SuppressionTime = "an hour" }.Validate());
+            Assert.IsNotNull(new V1AlertConf { SuppressionTime = "60" }.Validate());
         }
 
         /// <summary>
@@ -82,9 +82,9 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void SignalExpressionIsValidated()
         {
-            Assert.IsNull(new AlertConf { SignalExpression = new() }.Validate());
-            Assert.IsNotNull(new AlertConf { SignalExpression = new() { SignalRef = new() { Name = "a" }, Union = [new() { SignalRef = new() { Id = "signal-1" } }] } }.Validate());
-            Assert.IsNotNull(new AlertConf { SignalExpression = new() { Union = [] } }.Validate());
+            Assert.IsNull(new V1AlertConf { SignalExpression = new() }.Validate());
+            Assert.IsNotNull(new V1AlertConf { SignalExpression = new() { SignalRef = new() { Name = "a" }, Union = [new() { SignalRef = new() { Id = "signal-1" } }] } }.Validate());
+            Assert.IsNotNull(new V1AlertConf { SignalExpression = new() { Union = [] } }.Validate());
         }
 
         /// <summary>
@@ -93,8 +93,8 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void ColumnsNeedAValue()
         {
-            Assert.IsNotNull(new AlertConf { Select = [new() { Label = "count" }] }.Validate());
-            Assert.IsNotNull(new AlertConf { GroupBy = [new() { Label = "app" }] }.Validate());
+            Assert.IsNotNull(new V1AlertConf { Select = [new() { Label = "count" }] }.Validate());
+            Assert.IsNotNull(new V1AlertConf { GroupBy = [new() { Label = "app" }] }.Validate());
         }
 
         /// <summary>
@@ -104,11 +104,11 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void ChannelMustNameExactlyOneAppInstance()
         {
-            Assert.IsNotNull(new AlertConf { NotificationChannels = [new()] }.Validate());
-            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Name = "email", Id = "appinstance-1" } }] }.Validate());
-            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "" } }] }.Validate());
-            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() }] }.Validate());
-            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-1" }, IncludedContributingEventLimit = -1 }] }.Validate());
+            Assert.IsNotNull(new V1AlertConf { NotificationChannels = [new()] }.Validate());
+            Assert.IsNotNull(new V1AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Name = "email", Id = "appinstance-1" } }] }.Validate());
+            Assert.IsNotNull(new V1AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "" } }] }.Validate());
+            Assert.IsNotNull(new V1AlertConf { NotificationChannels = [new() { AppInstanceRef = new() }] }.Validate());
+            Assert.IsNotNull(new V1AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-1" }, IncludedContributingEventLimit = -1 }] }.Validate());
         }
 
         /// <summary>
@@ -117,7 +117,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void ChannelOverridesAreValidated()
         {
-            Assert.IsNotNull(new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-1" }, AppSettingOverrides = [new() { Name = "To" }] }] }.Validate());
+            Assert.IsNotNull(new V1AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-1" }, AppSettingOverrides = [new() { Name = "To" }] }] }.Validate());
         }
 
         /// <summary>
@@ -126,7 +126,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void EmptyListsAreValid()
         {
-            var conf = new AlertConf { GroupBy = [], Select = [], NotificationChannels = [], NotificationProperties = new Dictionary<string, System.Text.Json.Nodes.JsonNode?>() };
+            var conf = new V1AlertConf { GroupBy = [], Select = [], NotificationChannels = [], NotificationProperties = new Dictionary<string, System.Text.Json.Nodes.JsonNode?>() };
             Assert.IsNull(conf.Validate());
         }
 

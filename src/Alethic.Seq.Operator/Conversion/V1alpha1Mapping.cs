@@ -46,82 +46,82 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1LogEventLevel"/> to a <see cref="LogEventLevel"/>.
+        /// Maps a <see cref="V1alpha1LogEventLevel"/> to a <see cref="V1LogEventLevel"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        public static LogEventLevel ToV1(V1alpha1LogEventLevel source) => source switch
+        public static V1LogEventLevel ToV1(V1alpha1LogEventLevel source) => source switch
         {
-            V1alpha1LogEventLevel.Verbose => LogEventLevel.Verbose,
-            V1alpha1LogEventLevel.Debug => LogEventLevel.Debug,
-            V1alpha1LogEventLevel.Information => LogEventLevel.Information,
-            V1alpha1LogEventLevel.Warning => LogEventLevel.Warning,
-            V1alpha1LogEventLevel.Error => LogEventLevel.Error,
-            V1alpha1LogEventLevel.Fatal => LogEventLevel.Fatal,
+            V1alpha1LogEventLevel.Verbose => V1LogEventLevel.Verbose,
+            V1alpha1LogEventLevel.Debug => V1LogEventLevel.Debug,
+            V1alpha1LogEventLevel.Information => V1LogEventLevel.Information,
+            V1alpha1LogEventLevel.Warning => V1LogEventLevel.Warning,
+            V1alpha1LogEventLevel.Error => V1LogEventLevel.Error,
+            V1alpha1LogEventLevel.Fatal => V1LogEventLevel.Fatal,
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, null),
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1LogEventLevel"/> to a <see cref="LogEventLevel"/>, keeping <c>null</c>.
+        /// Maps a <see cref="V1alpha1LogEventLevel"/> to a <see cref="V1LogEventLevel"/>, keeping <c>null</c>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        public static LogEventLevel? ToV1(V1alpha1LogEventLevel? source) => source is { } value ? ToV1(value) : null;
+        public static V1LogEventLevel? ToV1(V1alpha1LogEventLevel? source) => source is { } value ? ToV1(value) : null;
 
         /// <summary>
-        /// Maps a <see cref="LogEventLevel"/> to a <see cref="V1alpha1LogEventLevel"/>.
+        /// Maps a <see cref="V1LogEventLevel"/> to a <see cref="V1alpha1LogEventLevel"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        public static V1alpha1LogEventLevel ToV1alpha1(LogEventLevel source) => source switch
+        public static V1alpha1LogEventLevel ToV1alpha1(V1LogEventLevel source) => source switch
         {
-            LogEventLevel.Verbose => V1alpha1LogEventLevel.Verbose,
-            LogEventLevel.Debug => V1alpha1LogEventLevel.Debug,
-            LogEventLevel.Information => V1alpha1LogEventLevel.Information,
-            LogEventLevel.Warning => V1alpha1LogEventLevel.Warning,
-            LogEventLevel.Error => V1alpha1LogEventLevel.Error,
-            LogEventLevel.Fatal => V1alpha1LogEventLevel.Fatal,
+            V1LogEventLevel.Verbose => V1alpha1LogEventLevel.Verbose,
+            V1LogEventLevel.Debug => V1alpha1LogEventLevel.Debug,
+            V1LogEventLevel.Information => V1alpha1LogEventLevel.Information,
+            V1LogEventLevel.Warning => V1alpha1LogEventLevel.Warning,
+            V1LogEventLevel.Error => V1alpha1LogEventLevel.Error,
+            V1LogEventLevel.Fatal => V1alpha1LogEventLevel.Fatal,
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, null),
         };
 
         /// <summary>
-        /// Maps a <see cref="LogEventLevel"/> to a <see cref="V1alpha1LogEventLevel"/>, keeping <c>null</c>.
+        /// Maps a <see cref="V1LogEventLevel"/> to a <see cref="V1alpha1LogEventLevel"/>, keeping <c>null</c>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        public static V1alpha1LogEventLevel? ToV1alpha1(LogEventLevel? source) => source is { } value ? ToV1alpha1(value) : null;
+        public static V1alpha1LogEventLevel? ToV1alpha1(V1LogEventLevel? source) => source is { } value ? ToV1alpha1(value) : null;
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1AlertSelectColumn"/> to a <see cref="AlertSelectColumn"/>, field by field.
+        /// Maps a <see cref="V1alpha1AlertSelectColumn"/> to a <see cref="V1AlertSelectColumn"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static AlertSelectColumn? ToV1(V1alpha1AlertSelectColumn? source) => source is null ? null : new AlertSelectColumn
+        public static V1AlertSelectColumn? ToV1(V1alpha1AlertSelectColumn? source) => source is null ? null : new V1AlertSelectColumn
         {
             Label = source.Label,
             Value = source.Value,
         };
 
         /// <summary>
-        /// Maps a <see cref="AlertSelectColumn"/> to a <see cref="V1alpha1AlertSelectColumn"/>, field by field.
+        /// Maps a <see cref="V1AlertSelectColumn"/> to a <see cref="V1alpha1AlertSelectColumn"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1AlertSelectColumn? ToV1alpha1(AlertSelectColumn? source) => source is null ? null : new V1alpha1AlertSelectColumn
+        public static V1alpha1AlertSelectColumn? ToV1alpha1(V1AlertSelectColumn? source) => source is null ? null : new V1alpha1AlertSelectColumn
         {
             Label = source.Label,
             Value = source.Value,
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1AlertGroupingColumn"/> to a <see cref="AlertGroupingColumn"/>, field by field.
+        /// Maps a <see cref="V1alpha1AlertGroupingColumn"/> to a <see cref="V1AlertGroupingColumn"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static AlertGroupingColumn? ToV1(V1alpha1AlertGroupingColumn? source) => source is null ? null : new AlertGroupingColumn
+        public static V1AlertGroupingColumn? ToV1(V1alpha1AlertGroupingColumn? source) => source is null ? null : new V1AlertGroupingColumn
         {
             Label = source.Label,
             Value = source.Value,
@@ -129,12 +129,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="AlertGroupingColumn"/> to a <see cref="V1alpha1AlertGroupingColumn"/>, field by field.
+        /// Maps a <see cref="V1AlertGroupingColumn"/> to a <see cref="V1alpha1AlertGroupingColumn"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1AlertGroupingColumn? ToV1alpha1(AlertGroupingColumn? source) => source is null ? null : new V1alpha1AlertGroupingColumn
+        public static V1alpha1AlertGroupingColumn? ToV1alpha1(V1AlertGroupingColumn? source) => source is null ? null : new V1alpha1AlertGroupingColumn
         {
             Label = source.Label,
             Value = source.Value,
@@ -192,12 +192,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceInfo"/> to a <see cref="InstanceInfo"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceInfo"/> to a <see cref="V1InstanceInfo"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceInfo? ToV1(V1alpha1InstanceInfo? source) => source is null ? null : new InstanceInfo
+        public static V1InstanceInfo? ToV1(V1alpha1InstanceInfo? source) => source is null ? null : new V1InstanceInfo
         {
             Auth = ToV1(source.Auth),
             DataAgeWarningThresholdMilliseconds = source.DataAgeWarningThresholdMilliseconds,
@@ -222,12 +222,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceInfo"/> to a <see cref="V1alpha1InstanceInfo"/>, field by field.
+        /// Maps a <see cref="V1InstanceInfo"/> to a <see cref="V1alpha1InstanceInfo"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceInfo? ToV1alpha1(InstanceInfo? source) => source is null ? null : new V1alpha1InstanceInfo
+        public static V1alpha1InstanceInfo? ToV1alpha1(V1InstanceInfo? source) => source is null ? null : new V1alpha1InstanceInfo
         {
             Auth = ToV1alpha1(source.Auth),
             DataAgeWarningThresholdMilliseconds = source.DataAgeWarningThresholdMilliseconds,
@@ -252,12 +252,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceInfoLicense"/> to a <see cref="InstanceInfoLicense"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceInfoLicense"/> to a <see cref="V1InstanceInfoLicense"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceInfoLicense? ToV1(V1alpha1InstanceInfoLicense? source) => source is null ? null : new InstanceInfoLicense
+        public static V1InstanceInfoLicense? ToV1(V1alpha1InstanceInfoLicense? source) => source is null ? null : new V1InstanceInfoLicense
         {
             AutomaticallyRefresh = source.AutomaticallyRefresh,
             Clustered = source.Clustered,
@@ -271,12 +271,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceInfoLicense"/> to a <see cref="V1alpha1InstanceInfoLicense"/>, field by field.
+        /// Maps a <see cref="V1InstanceInfoLicense"/> to a <see cref="V1alpha1InstanceInfoLicense"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceInfoLicense? ToV1alpha1(InstanceInfoLicense? source) => source is null ? null : new V1alpha1InstanceInfoLicense
+        public static V1alpha1InstanceInfoLicense? ToV1alpha1(V1InstanceInfoLicense? source) => source is null ? null : new V1alpha1InstanceInfoLicense
         {
             AutomaticallyRefresh = source.AutomaticallyRefresh,
             Clustered = source.Clustered,
@@ -290,12 +290,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceConfAuthenticationSpec"/> to a <see cref="InstanceConfAuthenticationSpec"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceConfAuthenticationSpec"/> to a <see cref="V1InstanceConfAuthenticationSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceConfAuthenticationSpec? ToV1(V1alpha1InstanceConfAuthenticationSpec? source) => source is null ? null : new InstanceConfAuthenticationSpec
+        public static V1InstanceConfAuthenticationSpec? ToV1(V1alpha1InstanceConfAuthenticationSpec? source) => source is null ? null : new V1InstanceConfAuthenticationSpec
         {
             Local = ToV1(source.Local),
             ActiveDirectory = ToV1(source.ActiveDirectory),
@@ -305,12 +305,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceConfAuthenticationSpec"/> to a <see cref="V1alpha1InstanceConfAuthenticationSpec"/>, field by field.
+        /// Maps a <see cref="V1InstanceConfAuthenticationSpec"/> to a <see cref="V1alpha1InstanceConfAuthenticationSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceConfAuthenticationSpec? ToV1alpha1(InstanceConfAuthenticationSpec? source) => source is null ? null : new V1alpha1InstanceConfAuthenticationSpec
+        public static V1alpha1InstanceConfAuthenticationSpec? ToV1alpha1(V1InstanceConfAuthenticationSpec? source) => source is null ? null : new V1alpha1InstanceConfAuthenticationSpec
         {
             Local = ToV1alpha1(source.Local),
             ActiveDirectory = ToV1alpha1(source.ActiveDirectory),
@@ -320,12 +320,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceConfAuthenticationSpec.OidcAuth"/> to a <see cref="InstanceConfAuthenticationSpec.OidcAuth"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceConfAuthenticationSpec.OidcAuth"/> to a <see cref="V1InstanceConfAuthenticationSpec.OidcAuth"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceConfAuthenticationSpec.OidcAuth? ToV1(V1alpha1InstanceConfAuthenticationSpec.OidcAuth? source) => source is null ? null : new InstanceConfAuthenticationSpec.OidcAuth
+        public static V1InstanceConfAuthenticationSpec.OidcAuth? ToV1(V1alpha1InstanceConfAuthenticationSpec.OidcAuth? source) => source is null ? null : new V1InstanceConfAuthenticationSpec.OidcAuth
         {
             Authority = source.Authority,
             ClientId = source.ClientId,
@@ -336,12 +336,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceConfAuthenticationSpec.OidcAuth"/> to a <see cref="V1alpha1InstanceConfAuthenticationSpec.OidcAuth"/>, field by field.
+        /// Maps a <see cref="V1InstanceConfAuthenticationSpec.OidcAuth"/> to a <see cref="V1alpha1InstanceConfAuthenticationSpec.OidcAuth"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceConfAuthenticationSpec.OidcAuth? ToV1alpha1(InstanceConfAuthenticationSpec.OidcAuth? source) => source is null ? null : new V1alpha1InstanceConfAuthenticationSpec.OidcAuth
+        public static V1alpha1InstanceConfAuthenticationSpec.OidcAuth? ToV1alpha1(V1InstanceConfAuthenticationSpec.OidcAuth? source) => source is null ? null : new V1alpha1InstanceConfAuthenticationSpec.OidcAuth
         {
             Authority = source.Authority,
             ClientId = source.ClientId,
@@ -352,12 +352,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceConfAuthenticationSpec.EntraAuth"/> to a <see cref="InstanceConfAuthenticationSpec.EntraAuth"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceConfAuthenticationSpec.EntraAuth"/> to a <see cref="V1InstanceConfAuthenticationSpec.EntraAuth"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceConfAuthenticationSpec.EntraAuth? ToV1(V1alpha1InstanceConfAuthenticationSpec.EntraAuth? source) => source is null ? null : new InstanceConfAuthenticationSpec.EntraAuth
+        public static V1InstanceConfAuthenticationSpec.EntraAuth? ToV1(V1alpha1InstanceConfAuthenticationSpec.EntraAuth? source) => source is null ? null : new V1InstanceConfAuthenticationSpec.EntraAuth
         {
             Authority = source.Authority,
             ClientId = source.ClientId,
@@ -367,12 +367,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceConfAuthenticationSpec.EntraAuth"/> to a <see cref="V1alpha1InstanceConfAuthenticationSpec.EntraAuth"/>, field by field.
+        /// Maps a <see cref="V1InstanceConfAuthenticationSpec.EntraAuth"/> to a <see cref="V1alpha1InstanceConfAuthenticationSpec.EntraAuth"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceConfAuthenticationSpec.EntraAuth? ToV1alpha1(InstanceConfAuthenticationSpec.EntraAuth? source) => source is null ? null : new V1alpha1InstanceConfAuthenticationSpec.EntraAuth
+        public static V1alpha1InstanceConfAuthenticationSpec.EntraAuth? ToV1alpha1(V1InstanceConfAuthenticationSpec.EntraAuth? source) => source is null ? null : new V1alpha1InstanceConfAuthenticationSpec.EntraAuth
         {
             Authority = source.Authority,
             ClientId = source.ClientId,
@@ -382,56 +382,56 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceConfAuthenticationSpec.ActiveDirectoryAuth"/> to a <see cref="InstanceConfAuthenticationSpec.ActiveDirectoryAuth"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceConfAuthenticationSpec.ActiveDirectoryAuth"/> to a <see cref="V1InstanceConfAuthenticationSpec.ActiveDirectoryAuth"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceConfAuthenticationSpec.ActiveDirectoryAuth? ToV1(V1alpha1InstanceConfAuthenticationSpec.ActiveDirectoryAuth? source) => source is null ? null : new InstanceConfAuthenticationSpec.ActiveDirectoryAuth
+        public static V1InstanceConfAuthenticationSpec.ActiveDirectoryAuth? ToV1(V1alpha1InstanceConfAuthenticationSpec.ActiveDirectoryAuth? source) => source is null ? null : new V1InstanceConfAuthenticationSpec.ActiveDirectoryAuth
         {
             AutomaticAccessADGroup = source.AutomaticAccessADGroup,
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceConfAuthenticationSpec.ActiveDirectoryAuth"/> to a <see cref="V1alpha1InstanceConfAuthenticationSpec.ActiveDirectoryAuth"/>, field by field.
+        /// Maps a <see cref="V1InstanceConfAuthenticationSpec.ActiveDirectoryAuth"/> to a <see cref="V1alpha1InstanceConfAuthenticationSpec.ActiveDirectoryAuth"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceConfAuthenticationSpec.ActiveDirectoryAuth? ToV1alpha1(InstanceConfAuthenticationSpec.ActiveDirectoryAuth? source) => source is null ? null : new V1alpha1InstanceConfAuthenticationSpec.ActiveDirectoryAuth
+        public static V1alpha1InstanceConfAuthenticationSpec.ActiveDirectoryAuth? ToV1alpha1(V1InstanceConfAuthenticationSpec.ActiveDirectoryAuth? source) => source is null ? null : new V1alpha1InstanceConfAuthenticationSpec.ActiveDirectoryAuth
         {
             AutomaticAccessADGroup = source.AutomaticAccessADGroup,
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceConfAuthenticationSpec.LocalAuth"/> to a <see cref="InstanceConfAuthenticationSpec.LocalAuth"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceConfAuthenticationSpec.LocalAuth"/> to a <see cref="V1InstanceConfAuthenticationSpec.LocalAuth"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceConfAuthenticationSpec.LocalAuth? ToV1(V1alpha1InstanceConfAuthenticationSpec.LocalAuth? source) => source is null ? null : new InstanceConfAuthenticationSpec.LocalAuth
+        public static V1InstanceConfAuthenticationSpec.LocalAuth? ToV1(V1alpha1InstanceConfAuthenticationSpec.LocalAuth? source) => source is null ? null : new V1InstanceConfAuthenticationSpec.LocalAuth
         {
 
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceConfAuthenticationSpec.LocalAuth"/> to a <see cref="V1alpha1InstanceConfAuthenticationSpec.LocalAuth"/>, field by field.
+        /// Maps a <see cref="V1InstanceConfAuthenticationSpec.LocalAuth"/> to a <see cref="V1alpha1InstanceConfAuthenticationSpec.LocalAuth"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceConfAuthenticationSpec.LocalAuth? ToV1alpha1(InstanceConfAuthenticationSpec.LocalAuth? source) => source is null ? null : new V1alpha1InstanceConfAuthenticationSpec.LocalAuth
+        public static V1alpha1InstanceConfAuthenticationSpec.LocalAuth? ToV1alpha1(V1InstanceConfAuthenticationSpec.LocalAuth? source) => source is null ? null : new V1alpha1InstanceConfAuthenticationSpec.LocalAuth
         {
 
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceDeploymentStatus"/> to a <see cref="InstanceDeploymentStatus"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceDeploymentStatus"/> to a <see cref="V1InstanceDeploymentStatus"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceDeploymentStatus? ToV1(V1alpha1InstanceDeploymentStatus? source) => source is null ? null : new InstanceDeploymentStatus
+        public static V1InstanceDeploymentStatus? ToV1(V1alpha1InstanceDeploymentStatus? source) => source is null ? null : new V1InstanceDeploymentStatus
         {
             Endpoint = source.Endpoint,
             LoginSecretRef = source.LoginSecretRef,
@@ -439,12 +439,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceDeploymentStatus"/> to a <see cref="V1alpha1InstanceDeploymentStatus"/>, field by field.
+        /// Maps a <see cref="V1InstanceDeploymentStatus"/> to a <see cref="V1alpha1InstanceDeploymentStatus"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceDeploymentStatus? ToV1alpha1(InstanceDeploymentStatus? source) => source is null ? null : new V1alpha1InstanceDeploymentStatus
+        public static V1alpha1InstanceDeploymentStatus? ToV1alpha1(V1InstanceDeploymentStatus? source) => source is null ? null : new V1alpha1InstanceDeploymentStatus
         {
             Endpoint = source.Endpoint,
             LoginSecretRef = source.LoginSecretRef,
@@ -452,12 +452,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceConf"/> to a <see cref="InstanceConf"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceConf"/> to a <see cref="V1InstanceConf"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceConf? ToV1(V1alpha1InstanceConf? source) => source is null ? null : new InstanceConf
+        public static V1InstanceConf? ToV1(V1alpha1InstanceConf? source) => source is null ? null : new V1InstanceConf
         {
             Auth = ToV1(source.Auth),
             DataAgeWarningThresholdMilliseconds = source.DataAgeWarningThresholdMilliseconds,
@@ -477,12 +477,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceConf"/> to a <see cref="V1alpha1InstanceConf"/>, field by field.
+        /// Maps a <see cref="V1InstanceConf"/> to a <see cref="V1alpha1InstanceConf"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceConf? ToV1alpha1(InstanceConf? source) => source is null ? null : new V1alpha1InstanceConf
+        public static V1alpha1InstanceConf? ToV1alpha1(V1InstanceConf? source) => source is null ? null : new V1alpha1InstanceConf
         {
             Auth = ToV1alpha1(source.Auth),
             DataAgeWarningThresholdMilliseconds = source.DataAgeWarningThresholdMilliseconds,
@@ -502,84 +502,84 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceConfLicense"/> to a <see cref="InstanceConfLicense"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceConfLicense"/> to a <see cref="V1InstanceConfLicense"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceConfLicense? ToV1(V1alpha1InstanceConfLicense? source) => source is null ? null : new InstanceConfLicense
+        public static V1InstanceConfLicense? ToV1(V1alpha1InstanceConfLicense? source) => source is null ? null : new V1InstanceConfLicense
         {
             SecretKeyRef = source.SecretKeyRef,
             AutomaticallyRefresh = source.AutomaticallyRefresh,
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceConfLicense"/> to a <see cref="V1alpha1InstanceConfLicense"/>, field by field.
+        /// Maps a <see cref="V1InstanceConfLicense"/> to a <see cref="V1alpha1InstanceConfLicense"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceConfLicense? ToV1alpha1(InstanceConfLicense? source) => source is null ? null : new V1alpha1InstanceConfLicense
+        public static V1alpha1InstanceConfLicense? ToV1alpha1(V1InstanceConfLicense? source) => source is null ? null : new V1alpha1InstanceConfLicense
         {
             SecretKeyRef = source.SecretKeyRef,
             AutomaticallyRefresh = source.AutomaticallyRefresh,
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceSignalPermissions"/> to a <see cref="InstanceSignalPermissions"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceSignalPermissions"/> to a <see cref="V1InstanceSignalPermissions"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceSignalPermissions? ToV1(V1alpha1InstanceSignalPermissions? source) => source is null ? null : new InstanceSignalPermissions
+        public static V1InstanceSignalPermissions? ToV1(V1alpha1InstanceSignalPermissions? source) => source is null ? null : new V1InstanceSignalPermissions
         {
             Create = source.Create,
             Attach = source.Attach,
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceSignalPermissions"/> to a <see cref="V1alpha1InstanceSignalPermissions"/>, field by field.
+        /// Maps a <see cref="V1InstanceSignalPermissions"/> to a <see cref="V1alpha1InstanceSignalPermissions"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceSignalPermissions? ToV1alpha1(InstanceSignalPermissions? source) => source is null ? null : new V1alpha1InstanceSignalPermissions
+        public static V1alpha1InstanceSignalPermissions? ToV1alpha1(V1InstanceSignalPermissions? source) => source is null ? null : new V1alpha1InstanceSignalPermissions
         {
             Create = source.Create,
             Attach = source.Attach,
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceRetentionPolicyPermissions"/> to a <see cref="InstanceRetentionPolicyPermissions"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceRetentionPolicyPermissions"/> to a <see cref="V1InstanceRetentionPolicyPermissions"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceRetentionPolicyPermissions? ToV1(V1alpha1InstanceRetentionPolicyPermissions? source) => source is null ? null : new InstanceRetentionPolicyPermissions
+        public static V1InstanceRetentionPolicyPermissions? ToV1(V1alpha1InstanceRetentionPolicyPermissions? source) => source is null ? null : new V1InstanceRetentionPolicyPermissions
         {
             Create = source.Create,
             Attach = source.Attach,
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceRetentionPolicyPermissions"/> to a <see cref="V1alpha1InstanceRetentionPolicyPermissions"/>, field by field.
+        /// Maps a <see cref="V1InstanceRetentionPolicyPermissions"/> to a <see cref="V1alpha1InstanceRetentionPolicyPermissions"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceRetentionPolicyPermissions? ToV1alpha1(InstanceRetentionPolicyPermissions? source) => source is null ? null : new V1alpha1InstanceRetentionPolicyPermissions
+        public static V1alpha1InstanceRetentionPolicyPermissions? ToV1alpha1(V1InstanceRetentionPolicyPermissions? source) => source is null ? null : new V1alpha1InstanceRetentionPolicyPermissions
         {
             Create = source.Create,
             Attach = source.Attach,
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceApiKeyPermissions"/> to a <see cref="InstanceApiKeyPermissions"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceApiKeyPermissions"/> to a <see cref="V1InstanceApiKeyPermissions"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceApiKeyPermissions? ToV1(V1alpha1InstanceApiKeyPermissions? source) => source is null ? null : new InstanceApiKeyPermissions
+        public static V1InstanceApiKeyPermissions? ToV1(V1alpha1InstanceApiKeyPermissions? source) => source is null ? null : new V1InstanceApiKeyPermissions
         {
             Create = source.Create,
             Attach = source.Attach,
@@ -594,12 +594,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceApiKeyPermissions"/> to a <see cref="V1alpha1InstanceApiKeyPermissions"/>, field by field.
+        /// Maps a <see cref="V1InstanceApiKeyPermissions"/> to a <see cref="V1alpha1InstanceApiKeyPermissions"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceApiKeyPermissions? ToV1alpha1(InstanceApiKeyPermissions? source) => source is null ? null : new V1alpha1InstanceApiKeyPermissions
+        public static V1alpha1InstanceApiKeyPermissions? ToV1alpha1(V1InstanceApiKeyPermissions? source) => source is null ? null : new V1alpha1InstanceApiKeyPermissions
         {
             Create = source.Create,
             Attach = source.Attach,
@@ -614,102 +614,102 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceAlertPermissions"/> to a <see cref="InstanceAlertPermissions"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceAlertPermissions"/> to a <see cref="V1InstanceAlertPermissions"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceAlertPermissions? ToV1(V1alpha1InstanceAlertPermissions? source) => source is null ? null : new InstanceAlertPermissions
+        public static V1InstanceAlertPermissions? ToV1(V1alpha1InstanceAlertPermissions? source) => source is null ? null : new V1InstanceAlertPermissions
         {
             Create = source.Create,
             Attach = source.Attach,
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceAlertPermissions"/> to a <see cref="V1alpha1InstanceAlertPermissions"/>, field by field.
+        /// Maps a <see cref="V1InstanceAlertPermissions"/> to a <see cref="V1alpha1InstanceAlertPermissions"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceAlertPermissions? ToV1alpha1(InstanceAlertPermissions? source) => source is null ? null : new V1alpha1InstanceAlertPermissions
+        public static V1alpha1InstanceAlertPermissions? ToV1alpha1(V1InstanceAlertPermissions? source) => source is null ? null : new V1alpha1InstanceAlertPermissions
         {
             Create = source.Create,
             Attach = source.Attach,
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstancePermissionNamespaces"/> to a <see cref="InstancePermissionNamespaces"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstancePermissionNamespaces"/> to a <see cref="V1InstancePermissionNamespaces"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstancePermissionNamespaces? ToV1(V1alpha1InstancePermissionNamespaces? source) => source is null ? null : new InstancePermissionNamespaces
+        public static V1InstancePermissionNamespaces? ToV1(V1alpha1InstancePermissionNamespaces? source) => source is null ? null : new V1InstancePermissionNamespaces
         {
             From = ToV1(source.From),
             Selector = source.Selector,
         };
 
         /// <summary>
-        /// Maps a <see cref="InstancePermissionNamespaces"/> to a <see cref="V1alpha1InstancePermissionNamespaces"/>, field by field.
+        /// Maps a <see cref="V1InstancePermissionNamespaces"/> to a <see cref="V1alpha1InstancePermissionNamespaces"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstancePermissionNamespaces? ToV1alpha1(InstancePermissionNamespaces? source) => source is null ? null : new V1alpha1InstancePermissionNamespaces
+        public static V1alpha1InstancePermissionNamespaces? ToV1alpha1(V1InstancePermissionNamespaces? source) => source is null ? null : new V1alpha1InstancePermissionNamespaces
         {
             From = ToV1alpha1(source.From),
             Selector = source.Selector,
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstancePermissionNamespaceFrom"/> to a <see cref="InstancePermissionNamespaceFrom"/>.
+        /// Maps a <see cref="V1alpha1InstancePermissionNamespaceFrom"/> to a <see cref="V1InstancePermissionNamespaceFrom"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        public static InstancePermissionNamespaceFrom ToV1(V1alpha1InstancePermissionNamespaceFrom source) => source switch
+        public static V1InstancePermissionNamespaceFrom ToV1(V1alpha1InstancePermissionNamespaceFrom source) => source switch
         {
-            V1alpha1InstancePermissionNamespaceFrom.All => InstancePermissionNamespaceFrom.All,
-            V1alpha1InstancePermissionNamespaceFrom.Selector => InstancePermissionNamespaceFrom.Selector,
-            V1alpha1InstancePermissionNamespaceFrom.Same => InstancePermissionNamespaceFrom.Same,
-            V1alpha1InstancePermissionNamespaceFrom.None => InstancePermissionNamespaceFrom.None,
+            V1alpha1InstancePermissionNamespaceFrom.All => V1InstancePermissionNamespaceFrom.All,
+            V1alpha1InstancePermissionNamespaceFrom.Selector => V1InstancePermissionNamespaceFrom.Selector,
+            V1alpha1InstancePermissionNamespaceFrom.Same => V1InstancePermissionNamespaceFrom.Same,
+            V1alpha1InstancePermissionNamespaceFrom.None => V1InstancePermissionNamespaceFrom.None,
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, null),
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstancePermissionNamespaceFrom"/> to a <see cref="InstancePermissionNamespaceFrom"/>, keeping <c>null</c>.
+        /// Maps a <see cref="V1alpha1InstancePermissionNamespaceFrom"/> to a <see cref="V1InstancePermissionNamespaceFrom"/>, keeping <c>null</c>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        public static InstancePermissionNamespaceFrom? ToV1(V1alpha1InstancePermissionNamespaceFrom? source) => source is { } value ? ToV1(value) : null;
+        public static V1InstancePermissionNamespaceFrom? ToV1(V1alpha1InstancePermissionNamespaceFrom? source) => source is { } value ? ToV1(value) : null;
 
         /// <summary>
-        /// Maps a <see cref="InstancePermissionNamespaceFrom"/> to a <see cref="V1alpha1InstancePermissionNamespaceFrom"/>.
+        /// Maps a <see cref="V1InstancePermissionNamespaceFrom"/> to a <see cref="V1alpha1InstancePermissionNamespaceFrom"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        public static V1alpha1InstancePermissionNamespaceFrom ToV1alpha1(InstancePermissionNamespaceFrom source) => source switch
+        public static V1alpha1InstancePermissionNamespaceFrom ToV1alpha1(V1InstancePermissionNamespaceFrom source) => source switch
         {
-            InstancePermissionNamespaceFrom.All => V1alpha1InstancePermissionNamespaceFrom.All,
-            InstancePermissionNamespaceFrom.Selector => V1alpha1InstancePermissionNamespaceFrom.Selector,
-            InstancePermissionNamespaceFrom.Same => V1alpha1InstancePermissionNamespaceFrom.Same,
-            InstancePermissionNamespaceFrom.None => V1alpha1InstancePermissionNamespaceFrom.None,
+            V1InstancePermissionNamespaceFrom.All => V1alpha1InstancePermissionNamespaceFrom.All,
+            V1InstancePermissionNamespaceFrom.Selector => V1alpha1InstancePermissionNamespaceFrom.Selector,
+            V1InstancePermissionNamespaceFrom.Same => V1alpha1InstancePermissionNamespaceFrom.Same,
+            V1InstancePermissionNamespaceFrom.None => V1alpha1InstancePermissionNamespaceFrom.None,
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, null),
         };
 
         /// <summary>
-        /// Maps a <see cref="InstancePermissionNamespaceFrom"/> to a <see cref="V1alpha1InstancePermissionNamespaceFrom"/>, keeping <c>null</c>.
+        /// Maps a <see cref="V1InstancePermissionNamespaceFrom"/> to a <see cref="V1alpha1InstancePermissionNamespaceFrom"/>, keeping <c>null</c>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        public static V1alpha1InstancePermissionNamespaceFrom? ToV1alpha1(InstancePermissionNamespaceFrom? source) => source is { } value ? ToV1alpha1(value) : null;
+        public static V1alpha1InstancePermissionNamespaceFrom? ToV1alpha1(V1InstancePermissionNamespaceFrom? source) => source is { } value ? ToV1alpha1(value) : null;
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceDeploymentSpec"/> to a <see cref="InstanceDeploymentSpec"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceDeploymentSpec"/> to a <see cref="V1InstanceDeploymentSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceDeploymentSpec? ToV1(V1alpha1InstanceDeploymentSpec? source) => source is null ? null : new InstanceDeploymentSpec
+        public static V1InstanceDeploymentSpec? ToV1(V1alpha1InstanceDeploymentSpec? source) => source is null ? null : new V1InstanceDeploymentSpec
         {
             Endpoint = source.Endpoint,
             LoginSecretRef = source.LoginSecretRef,
@@ -737,12 +737,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceDeploymentSpec"/> to a <see cref="V1alpha1InstanceDeploymentSpec"/>, field by field.
+        /// Maps a <see cref="V1InstanceDeploymentSpec"/> to a <see cref="V1alpha1InstanceDeploymentSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceDeploymentSpec? ToV1alpha1(InstanceDeploymentSpec? source) => source is null ? null : new V1alpha1InstanceDeploymentSpec
+        public static V1alpha1InstanceDeploymentSpec? ToV1alpha1(V1InstanceDeploymentSpec? source) => source is null ? null : new V1alpha1InstanceDeploymentSpec
         {
             Endpoint = source.Endpoint,
             LoginSecretRef = source.LoginSecretRef,
@@ -770,36 +770,36 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceDeploymentPersistenceSpec"/> to a <see cref="InstanceDeploymentPersistenceSpec"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceDeploymentPersistenceSpec"/> to a <see cref="V1InstanceDeploymentPersistenceSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceDeploymentPersistenceSpec? ToV1(V1alpha1InstanceDeploymentPersistenceSpec? source) => source is null ? null : new InstanceDeploymentPersistenceSpec
+        public static V1InstanceDeploymentPersistenceSpec? ToV1(V1alpha1InstanceDeploymentPersistenceSpec? source) => source is null ? null : new V1InstanceDeploymentPersistenceSpec
         {
             StorageClassName = source.StorageClassName,
             Capacity = source.Capacity,
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceDeploymentPersistenceSpec"/> to a <see cref="V1alpha1InstanceDeploymentPersistenceSpec"/>, field by field.
+        /// Maps a <see cref="V1InstanceDeploymentPersistenceSpec"/> to a <see cref="V1alpha1InstanceDeploymentPersistenceSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceDeploymentPersistenceSpec? ToV1alpha1(InstanceDeploymentPersistenceSpec? source) => source is null ? null : new V1alpha1InstanceDeploymentPersistenceSpec
+        public static V1alpha1InstanceDeploymentPersistenceSpec? ToV1alpha1(V1InstanceDeploymentPersistenceSpec? source) => source is null ? null : new V1alpha1InstanceDeploymentPersistenceSpec
         {
             StorageClassName = source.StorageClassName,
             Capacity = source.Capacity,
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceDeploymentServiceSpec"/> to a <see cref="InstanceDeploymentServiceSpec"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceDeploymentServiceSpec"/> to a <see cref="V1InstanceDeploymentServiceSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceDeploymentServiceSpec? ToV1(V1alpha1InstanceDeploymentServiceSpec? source) => source is null ? null : new InstanceDeploymentServiceSpec
+        public static V1InstanceDeploymentServiceSpec? ToV1(V1alpha1InstanceDeploymentServiceSpec? source) => source is null ? null : new V1InstanceDeploymentServiceSpec
         {
             Name = source.Name,
             Annotations = source.Annotations,
@@ -825,12 +825,12 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceDeploymentServiceSpec"/> to a <see cref="V1alpha1InstanceDeploymentServiceSpec"/>, field by field.
+        /// Maps a <see cref="V1InstanceDeploymentServiceSpec"/> to a <see cref="V1alpha1InstanceDeploymentServiceSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceDeploymentServiceSpec? ToV1alpha1(InstanceDeploymentServiceSpec? source) => source is null ? null : new V1alpha1InstanceDeploymentServiceSpec
+        public static V1alpha1InstanceDeploymentServiceSpec? ToV1alpha1(V1InstanceDeploymentServiceSpec? source) => source is null ? null : new V1alpha1InstanceDeploymentServiceSpec
         {
             Name = source.Name,
             Annotations = source.Annotations,
@@ -856,93 +856,93 @@ namespace Alethic.Seq.Operator.Conversion
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceRemoteSpec"/> to a <see cref="InstanceRemoteSpec"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceRemoteSpec"/> to a <see cref="V1InstanceRemoteSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceRemoteSpec? ToV1(V1alpha1InstanceRemoteSpec? source) => source is null ? null : new InstanceRemoteSpec
+        public static V1InstanceRemoteSpec? ToV1(V1alpha1InstanceRemoteSpec? source) => source is null ? null : new V1InstanceRemoteSpec
         {
             Endpoint = source.Endpoint,
             Authentication = source.Authentication?.Select(i => ToV1(i)).ToArray(),
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceRemoteSpec"/> to a <see cref="V1alpha1InstanceRemoteSpec"/>, field by field.
+        /// Maps a <see cref="V1InstanceRemoteSpec"/> to a <see cref="V1alpha1InstanceRemoteSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceRemoteSpec? ToV1alpha1(InstanceRemoteSpec? source) => source is null ? null : new V1alpha1InstanceRemoteSpec
+        public static V1alpha1InstanceRemoteSpec? ToV1alpha1(V1InstanceRemoteSpec? source) => source is null ? null : new V1alpha1InstanceRemoteSpec
         {
             Endpoint = source.Endpoint,
             Authentication = source.Authentication?.Select(i => ToV1alpha1(i)).ToArray(),
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceRemoteAuthenticationSpec"/> to a <see cref="InstanceRemoteAuthenticationSpec"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceRemoteAuthenticationSpec"/> to a <see cref="V1InstanceRemoteAuthenticationSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceRemoteAuthenticationSpec? ToV1(V1alpha1InstanceRemoteAuthenticationSpec? source) => source is null ? null : new InstanceRemoteAuthenticationSpec
+        public static V1InstanceRemoteAuthenticationSpec? ToV1(V1alpha1InstanceRemoteAuthenticationSpec? source) => source is null ? null : new V1InstanceRemoteAuthenticationSpec
         {
             Token = ToV1(source.Token),
             Login = ToV1(source.Login),
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceRemoteAuthenticationSpec"/> to a <see cref="V1alpha1InstanceRemoteAuthenticationSpec"/>, field by field.
+        /// Maps a <see cref="V1InstanceRemoteAuthenticationSpec"/> to a <see cref="V1alpha1InstanceRemoteAuthenticationSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceRemoteAuthenticationSpec? ToV1alpha1(InstanceRemoteAuthenticationSpec? source) => source is null ? null : new V1alpha1InstanceRemoteAuthenticationSpec
+        public static V1alpha1InstanceRemoteAuthenticationSpec? ToV1alpha1(V1InstanceRemoteAuthenticationSpec? source) => source is null ? null : new V1alpha1InstanceRemoteAuthenticationSpec
         {
             Token = ToV1alpha1(source.Token),
             Login = ToV1alpha1(source.Login),
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceLoginRemoteAuthenticationSpec"/> to a <see cref="InstanceLoginRemoteAuthenticationSpec"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceLoginRemoteAuthenticationSpec"/> to a <see cref="V1InstanceLoginRemoteAuthenticationSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceLoginRemoteAuthenticationSpec? ToV1(V1alpha1InstanceLoginRemoteAuthenticationSpec? source) => source is null ? null : new InstanceLoginRemoteAuthenticationSpec
+        public static V1InstanceLoginRemoteAuthenticationSpec? ToV1(V1alpha1InstanceLoginRemoteAuthenticationSpec? source) => source is null ? null : new V1InstanceLoginRemoteAuthenticationSpec
         {
             SecretRef = source.SecretRef,
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceLoginRemoteAuthenticationSpec"/> to a <see cref="V1alpha1InstanceLoginRemoteAuthenticationSpec"/>, field by field.
+        /// Maps a <see cref="V1InstanceLoginRemoteAuthenticationSpec"/> to a <see cref="V1alpha1InstanceLoginRemoteAuthenticationSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceLoginRemoteAuthenticationSpec? ToV1alpha1(InstanceLoginRemoteAuthenticationSpec? source) => source is null ? null : new V1alpha1InstanceLoginRemoteAuthenticationSpec
+        public static V1alpha1InstanceLoginRemoteAuthenticationSpec? ToV1alpha1(V1InstanceLoginRemoteAuthenticationSpec? source) => source is null ? null : new V1alpha1InstanceLoginRemoteAuthenticationSpec
         {
             SecretRef = source.SecretRef,
         };
 
         /// <summary>
-        /// Maps a <see cref="V1alpha1InstanceTokenRemoteAuthenticationSpec"/> to a <see cref="InstanceTokenRemoteAuthenticationSpec"/>, field by field.
+        /// Maps a <see cref="V1alpha1InstanceTokenRemoteAuthenticationSpec"/> to a <see cref="V1InstanceTokenRemoteAuthenticationSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static InstanceTokenRemoteAuthenticationSpec? ToV1(V1alpha1InstanceTokenRemoteAuthenticationSpec? source) => source is null ? null : new InstanceTokenRemoteAuthenticationSpec
+        public static V1InstanceTokenRemoteAuthenticationSpec? ToV1(V1alpha1InstanceTokenRemoteAuthenticationSpec? source) => source is null ? null : new V1InstanceTokenRemoteAuthenticationSpec
         {
             SecretRef = source.SecretRef,
         };
 
         /// <summary>
-        /// Maps a <see cref="InstanceTokenRemoteAuthenticationSpec"/> to a <see cref="V1alpha1InstanceTokenRemoteAuthenticationSpec"/>, field by field.
+        /// Maps a <see cref="V1InstanceTokenRemoteAuthenticationSpec"/> to a <see cref="V1alpha1InstanceTokenRemoteAuthenticationSpec"/>, field by field.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         [return: NotNullIfNotNull(nameof(source))]
-        public static V1alpha1InstanceTokenRemoteAuthenticationSpec? ToV1alpha1(InstanceTokenRemoteAuthenticationSpec? source) => source is null ? null : new V1alpha1InstanceTokenRemoteAuthenticationSpec
+        public static V1alpha1InstanceTokenRemoteAuthenticationSpec? ToV1alpha1(V1InstanceTokenRemoteAuthenticationSpec? source) => source is null ? null : new V1alpha1InstanceTokenRemoteAuthenticationSpec
         {
             SecretRef = source.SecretRef,
         };

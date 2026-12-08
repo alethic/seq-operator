@@ -4,7 +4,7 @@ namespace Alethic.Seq.Operator.Alerts
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="AlertGroupingColumn"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1AlertGroupingColumn"/>, frozen as released.
     /// A grouping an alert applies to the events, in addition to the time grouping.
     /// </summary>
     public class V1alpha1AlertGroupingColumn

@@ -7,7 +7,7 @@ namespace Alethic.Seq.Operator.Alerts
     /// <summary>
     /// The status of an Alert resource.
     /// </summary>
-    public class V1AlertStatus : V1InstanceEntityStatus<AlertInfo>
+    public class V1AlertStatus : V1InstanceEntityStatus<V1AlertInfo>
     {
 
         /// <summary>
@@ -20,7 +20,7 @@ namespace Alethic.Seq.Operator.Alerts
         /// The alert as Seq last reported it.
         /// </summary>
         [JsonPropertyName("info")]
-        public AlertInfo? Info { get; set; }
+        public V1AlertInfo? Info { get; set; }
 
         /// <summary>
         /// A hash of the app setting overrides last sent to Seq, which does not return sensitive ones, so that a change

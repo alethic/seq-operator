@@ -6,7 +6,7 @@ namespace Alethic.Seq.Operator.Instance
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="InstanceConfAuthenticationSpec"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1InstanceConfAuthenticationSpec"/>, frozen as released.
     /// The authentication Seq uses. Set one of <see cref="Local"/>, <see cref="ActiveDirectory"/>, <see cref="Entra"/>
     /// and <see cref="Oidc"/>; if more are set, the first in that order is used. With none set, authentication is
     /// turned off.

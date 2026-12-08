@@ -312,7 +312,7 @@ namespace Alethic.Seq.Operator
         /// <returns></returns>
         /// <exception cref="InvalidOperationException"></exception>
         /// <exception cref="RetryException"></exception>
-        async Task<SeqConnection?> CreateSeqLoginConnectionAsync(V1Instance instance, string endpoint, InstanceLoginRemoteAuthenticationSpec loginDef, CancellationToken cancellationToken)
+        async Task<SeqConnection?> CreateSeqLoginConnectionAsync(V1Instance instance, string endpoint, V1InstanceLoginRemoteAuthenticationSpec loginDef, CancellationToken cancellationToken)
         {
             var secretRef = loginDef.SecretRef;
             if (secretRef == null)
@@ -376,7 +376,7 @@ namespace Alethic.Seq.Operator
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
         /// <exception cref="RetryException"></exception>
-        async Task<SeqConnection?> CreateSeqTokenConnectionAsync(V1Instance instance, string endpoint, InstanceTokenRemoteAuthenticationSpec tokenDef, CancellationToken cancellationToken)
+        async Task<SeqConnection?> CreateSeqTokenConnectionAsync(V1Instance instance, string endpoint, V1InstanceTokenRemoteAuthenticationSpec tokenDef, CancellationToken cancellationToken)
         {
             var secretRef = tokenDef.SecretRef;
             if (secretRef is null)
@@ -396,7 +396,7 @@ namespace Alethic.Seq.Operator
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
         /// <exception cref="InvalidOperationException"></exception>
-        async Task<SeqConnection?> CreateSeqConnectionAsync(V1Instance instance, InstanceRemoteSpec remote, CancellationToken cancellationToken)
+        async Task<SeqConnection?> CreateSeqConnectionAsync(V1Instance instance, V1InstanceRemoteSpec remote, CancellationToken cancellationToken)
         {
             var endpoint = remote.Endpoint;
             if (string.IsNullOrWhiteSpace(endpoint))

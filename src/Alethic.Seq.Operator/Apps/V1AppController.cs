@@ -35,7 +35,7 @@ namespace Alethic.Seq.Operator.Apps
     [EntityRbac(typeof(V1NuGetFeed), Verbs = RbacVerb.List | RbacVerb.Get)]
     [EntityRbac(typeof(Eventsv1Event), Verbs = RbacVerb.All)]
     public partial class V1AppController :
-        V1InstanceEntityController<V1App, V1AppSpec, V1AppStatus, AppConf, AppInfo>,
+        V1InstanceEntityController<V1App, V1AppSpec, V1AppStatus, V1AppConf, V1AppInfo>,
         IEntityController<V1App>
     {
 
@@ -65,7 +65,7 @@ namespace Alethic.Seq.Operator.Apps
         protected override Task<bool> CanCreateFromAsync(V1Instance instance, V1App entity, CancellationToken cancellationToken) => instance.CheckPermissionAsync(Lookup, entity, false, p => p.Apps?.Create, cancellationToken);
 
         /// <inheritdoc />
-        protected override async Task<AppInfo?> GetAsync(V1App entity, SeqConnection api, string id, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task<V1AppInfo?> GetAsync(V1App entity, SeqConnection api, string id, string defaultNamespace, CancellationToken cancellationToken)
         {
             try
             {
@@ -78,13 +78,13 @@ namespace Alethic.Seq.Operator.Apps
         }
 
         /// <inheritdoc />
-        protected override Task<string?> ValidateUpdateAsync(V1Instance instance, V1App entity, AppConf? conf, CancellationToken cancellationToken)
+        protected override Task<string?> ValidateUpdateAsync(V1Instance instance, V1App entity, V1AppConf? conf, CancellationToken cancellationToken)
         {
             return Task.FromResult(conf is null ? "version is required" : conf.Validate());
         }
 
         /// <inheritdoc />
-        protected override async Task<string?> ValidateCreateAsync(V1Instance instance, V1App entity, AppConf? conf, CancellationToken cancellationToken)
+        protected override async Task<string?> ValidateCreateAsync(V1Instance instance, V1App entity, V1AppConf? conf, CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(conf?.PackageId))
                 return "packageId is required to install an app";
@@ -93,7 +93,7 @@ namespace Alethic.Seq.Operator.Apps
         }
 
         /// <inheritdoc />
-        protected override async Task<string> CreateAsync(V1Instance instance, V1App entity, SeqConnection api, AppConf? conf, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task<string> CreateAsync(V1Instance instance, V1App entity, SeqConnection api, V1AppConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
             if (conf is not { PackageId: { } packageId, Version: { } version })
                 throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: packageId and version are required to install an app.");
@@ -107,7 +107,7 @@ namespace Alethic.Seq.Operator.Apps
         }
 
         /// <inheritdoc />
-        protected override async Task UpdateAsync(V1Instance instance, V1App entity, SeqConnection api, string id, AppInfo? info, AppConf? conf, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task UpdateAsync(V1Instance instance, V1App entity, SeqConnection api, string id, V1AppInfo? info, V1AppConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
             if (conf is null)
                 return;
@@ -140,7 +140,7 @@ namespace Alethic.Seq.Operator.Apps
         /// <param name="conf"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<string> ResolveFeedIdAsync(V1Instance instance, V1App entity, SeqConnection api, AppConf conf, CancellationToken cancellationToken)
+        async Task<string> ResolveFeedIdAsync(V1Instance instance, V1App entity, SeqConnection api, V1AppConf conf, CancellationToken cancellationToken)
         {
             if (conf.FeedRef is { } feedRef)
                 return await ResolveReferenceIdAsync<V1NuGetFeed>(instance, entity, "NuGetFeed", feedRef, i => i.Spec.InstanceRef, i => i.Status?.Id, cancellationToken);
@@ -159,7 +159,7 @@ namespace Alethic.Seq.Operator.Apps
         /// <param name="conf"></param>
         /// <param name="feedId"></param>
         /// <returns></returns>
-        internal static string? GetUpdate(AppEntity data, AppConf conf, string feedId)
+        internal static string? GetUpdate(AppEntity data, V1AppConf conf, string feedId)
         {
             var package = data.Package ?? new AppPackagePart();
 
@@ -221,11 +221,11 @@ namespace Alethic.Seq.Operator.Apps
         }
 
         /// <summary>
-        /// Translates an <see cref="AppEntity"/> to an <see cref="AppInfo"/>.
+        /// Translates an <see cref="AppEntity"/> to an <see cref="V1AppInfo"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        internal static AppInfo ToInfo(AppEntity source) => new AppInfo()
+        internal static V1AppInfo ToInfo(AppEntity source) => new V1AppInfo()
         {
             Name = source.Name,
             Description = string.IsNullOrEmpty(source.Description) ? null : source.Description,
@@ -235,7 +235,7 @@ namespace Alethic.Seq.Operator.Apps
             UpdateAvailable = source.Package?.UpdateAvailable,
             IsInput = source.IsInput,
             AllowReprocessing = source.AllowReprocessing,
-            AvailableSettings = source.AvailableSettings?.Select(i => new AppSettingDefinition()
+            AvailableSettings = source.AvailableSettings?.Select(i => new V1AppSettingDefinition()
             {
                 Name = i.Name,
                 DisplayName = i.DisplayName,
@@ -243,7 +243,7 @@ namespace Alethic.Seq.Operator.Apps
                 IsOptional = i.IsOptional,
                 HelpText = string.IsNullOrEmpty(i.HelpText) ? null : i.HelpText,
                 Syntax = string.IsNullOrEmpty(i.Syntax) ? null : i.Syntax,
-                AllowedValues = i.AllowedValues?.Select(v => new AppSettingAllowedValue() { Value = v.Value, Description = v.Description }).ToList(),
+                AllowedValues = i.AllowedValues?.Select(v => new V1AppSettingAllowedValue() { Value = v.Value, Description = v.Description }).ToList(),
             }).ToList(),
         };
 

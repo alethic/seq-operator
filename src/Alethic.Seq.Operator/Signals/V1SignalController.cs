@@ -37,7 +37,7 @@ namespace Alethic.Seq.Operator.Signals
     [EntityRbac(typeof(V1Secret), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(Eventsv1Event), Verbs = RbacVerb.All)]
     public partial class V1SignalController :
-        V1InstanceEntityController<V1Signal, V1SignalSpec, V1SignalStatus, SignalConf, SignalInfo>,
+        V1InstanceEntityController<V1Signal, V1SignalSpec, V1SignalStatus, V1SignalConf, V1SignalInfo>,
         IEntityController<V1Signal>
     {
 
@@ -71,7 +71,7 @@ namespace Alethic.Seq.Operator.Signals
         }
 
         /// <inheritdoc />
-        protected override async Task<SignalInfo?> GetAsync(V1Signal entity, SeqConnection api, string id, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task<V1SignalInfo?> GetAsync(V1Signal entity, SeqConnection api, string id, string defaultNamespace, CancellationToken cancellationToken)
         {
             try
             {
@@ -84,13 +84,13 @@ namespace Alethic.Seq.Operator.Signals
         }
 
         /// <inheritdoc />
-        protected override async Task<string?> ValidateUpdateAsync(V1Instance instance, V1Signal entity, SignalConf? conf, CancellationToken cancellationToken)
+        protected override async Task<string?> ValidateUpdateAsync(V1Instance instance, V1Signal entity, V1SignalConf? conf, CancellationToken cancellationToken)
         {
             return null;
         }
 
         /// <inheritdoc />
-        protected override async Task<string> CreateAsync(V1Instance instance, V1Signal entity, SeqConnection api, SignalConf? conf, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task<string> CreateAsync(V1Instance instance, V1Signal entity, SeqConnection api, V1SignalConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
             Logger.LogInformation("{EntityTypeName} creating Signal in Seq.", EntityTypeName);
 
@@ -104,7 +104,7 @@ namespace Alethic.Seq.Operator.Signals
         }
 
         /// <inheritdoc />
-        protected override async Task UpdateAsync(V1Instance instance, V1Signal entity, SeqConnection api, string id, SignalInfo? info, SignalConf? conf, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task UpdateAsync(V1Instance instance, V1Signal entity, SeqConnection api, string id, V1SignalInfo? info, V1SignalConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
             Logger.LogInformation("{EntityTypeName} updating Signal in Seq with id: {Id}", EntityTypeName, id);
 
@@ -124,11 +124,11 @@ namespace Alethic.Seq.Operator.Signals
         }
 
         /// <summary>
-        /// Translates a <see cref="SignalEntity"/> to a <see cref="SignalInfo"/>.
+        /// Translates a <see cref="SignalEntity"/> to a <see cref="V1SignalInfo"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        SignalInfo ToInfo(SignalEntity source) => new SignalInfo()
+        V1SignalInfo ToInfo(SignalEntity source) => new V1SignalInfo()
         {
             Title = source.Title,
             Description = source.Description,
@@ -136,30 +136,30 @@ namespace Alethic.Seq.Operator.Signals
             IsIndexSuppressed = source.IsIndexSuppressed,
             IsProtected = source.IsProtected,
             Grouping = ToInfo(source.Grouping),
-            Filters = source.Filters.Select(DescriptiveFilter.FromApi).ToList(),
+            Filters = source.Filters.Select(V1DescriptiveFilter.FromApi).ToList(),
             Columns = source.Columns.Select(ToInfo).ToList(),
         };
 
         /// <summary>
-        /// Transforms the <see cref="global::Seq.Api.Model.Signals.SignalGrouping"/> to a <see cref="SignalGrouping"/>.
+        /// Transforms the <see cref="global::Seq.Api.Model.Signals.SignalGrouping"/> to a <see cref="V1SignalGrouping"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         /// <exception cref="NotImplementedException"></exception>
-        SignalGrouping ToInfo(global::Seq.Api.Model.Signals.SignalGrouping source) => source switch
+        V1SignalGrouping ToInfo(global::Seq.Api.Model.Signals.SignalGrouping source) => source switch
         {
-            global::Seq.Api.Model.Signals.SignalGrouping.Inferred => SignalGrouping.Inferred,
-            global::Seq.Api.Model.Signals.SignalGrouping.Explicit => SignalGrouping.Explicit,
-            global::Seq.Api.Model.Signals.SignalGrouping.None => SignalGrouping.None,
+            global::Seq.Api.Model.Signals.SignalGrouping.Inferred => V1SignalGrouping.Inferred,
+            global::Seq.Api.Model.Signals.SignalGrouping.Explicit => V1SignalGrouping.Explicit,
+            global::Seq.Api.Model.Signals.SignalGrouping.None => V1SignalGrouping.None,
             _ => throw new NotImplementedException(),
         };
 
         /// <summary>
-        /// Transforms the <see cref="SignalColumnPart"/> to a <see cref="SignalColumn"/>.
+        /// Transforms the <see cref="SignalColumnPart"/> to a <see cref="V1SignalColumn"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        SignalColumn ToInfo(SignalColumnPart source) => new SignalColumn()
+        V1SignalColumn ToInfo(SignalColumnPart source) => new V1SignalColumn()
         {
             Expression = source.Expression
         };
@@ -170,7 +170,7 @@ namespace Alethic.Seq.Operator.Signals
         /// <param name="target"></param>
         /// <param name="conf"></param>
         /// <returns></returns>
-        bool ApplyToApi(SignalEntity target, SignalConf? conf)
+        bool ApplyToApi(SignalEntity target, V1SignalConf? conf)
         {
             var changed = false;
 
@@ -201,9 +201,9 @@ namespace Alethic.Seq.Operator.Signals
                 changed = true;
             }
 
-            if (conf.Grouping is not null && target.Grouping != ToApi((SignalGrouping)conf.Grouping))
+            if (conf.Grouping is not null && target.Grouping != ToApi((V1SignalGrouping)conf.Grouping))
             {
-                target.Grouping = ToApi((SignalGrouping)conf.Grouping);
+                target.Grouping = ToApi((V1SignalGrouping)conf.Grouping);
                 changed = true;
             }
 
@@ -222,7 +222,7 @@ namespace Alethic.Seq.Operator.Signals
         /// <param name="target"></param>
         /// <param name="source"></param>
         /// <exception cref="NotImplementedException"></exception>
-        bool ApplyToApi(List<DescriptiveFilterPart> target, IList<DescriptiveFilter> source)
+        bool ApplyToApi(List<DescriptiveFilterPart> target, IList<V1DescriptiveFilter> source)
         {
             var changed = false;
 
@@ -271,7 +271,7 @@ namespace Alethic.Seq.Operator.Signals
         /// <param name="target"></param>
         /// <param name="source"></param>
         /// <exception cref="NotImplementedException"></exception>
-        bool ApplyToApi(List<SignalColumnPart> target, IList<SignalColumn> source)
+        bool ApplyToApi(List<SignalColumnPart> target, IList<V1SignalColumn> source)
         {
             var changed = false;
 
@@ -297,18 +297,18 @@ namespace Alethic.Seq.Operator.Signals
         }
 
         /// <summary>
-        /// Transforms a <see cref="SignalGrouping"/> to a <see cref="global::Seq.Api.Model.Signals.SignalGrouping"/>.
+        /// Transforms a <see cref="V1SignalGrouping"/> to a <see cref="global::Seq.Api.Model.Signals.SignalGrouping"/>.
         /// </summary>
         /// <param name="grouping"></param>
         /// <returns></returns>
         /// <exception cref="NotImplementedException"></exception>
-        global::Seq.Api.Model.Signals.SignalGrouping ToApi(SignalGrouping grouping)
+        global::Seq.Api.Model.Signals.SignalGrouping ToApi(V1SignalGrouping grouping)
         {
             return grouping switch
             {
-                SignalGrouping.Inferred => global::Seq.Api.Model.Signals.SignalGrouping.Inferred,
-                SignalGrouping.Explicit => global::Seq.Api.Model.Signals.SignalGrouping.Explicit,
-                SignalGrouping.None => global::Seq.Api.Model.Signals.SignalGrouping.None,
+                V1SignalGrouping.Inferred => global::Seq.Api.Model.Signals.SignalGrouping.Inferred,
+                V1SignalGrouping.Explicit => global::Seq.Api.Model.Signals.SignalGrouping.Explicit,
+                V1SignalGrouping.None => global::Seq.Api.Model.Signals.SignalGrouping.None,
                 _ => throw new NotImplementedException(),
             };
         }

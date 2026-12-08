@@ -8,7 +8,7 @@ namespace Alethic.Seq.Operator.RetentionPolicy
     /// The status of a <see cref="V1RetentionPolicy"/>: the ID of the policy in Seq, what Seq holds for it, and the
     /// conditions of the resource.
     /// </summary>
-    public class V1RetentionPolicyStatus : V1InstanceEntityStatus<RetentionPolicyInfo>
+    public class V1RetentionPolicyStatus : V1InstanceEntityStatus<V1RetentionPolicyInfo>
     {
 
         /// <inheritdoc />
@@ -17,7 +17,7 @@ namespace Alethic.Seq.Operator.RetentionPolicy
 
         /// <inheritdoc />
         [JsonPropertyName("info")]
-        public RetentionPolicyInfo? Info { get; set; }
+        public V1RetentionPolicyInfo? Info { get; set; }
 
         /// <inheritdoc />
         [JsonPropertyName("conditions")]

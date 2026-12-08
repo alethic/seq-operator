@@ -15,7 +15,7 @@ namespace Alethic.Seq.Operator.Signals
     [KubernetesEntityShortNames("seqsignal")]
     public partial class V1Signal :
         CustomKubernetesEntity<V1SignalSpec, V1SignalStatus>,
-        V1InstanceEntity<V1SignalSpec, V1SignalStatus, SignalConf, SignalInfo>
+        V1InstanceEntity<V1SignalSpec, V1SignalStatus, V1SignalConf, V1SignalInfo>
     {
 
     }

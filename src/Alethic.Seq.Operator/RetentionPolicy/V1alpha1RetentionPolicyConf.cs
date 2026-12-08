@@ -4,7 +4,7 @@ namespace Alethic.Seq.Operator.RetentionPolicy
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="RetentionPolicyConf"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1RetentionPolicyConf"/>, frozen as released.
     /// The retention policy settings the operator writes to Seq. A field left out is not changed in Seq.
     /// </summary>
     public class V1alpha1RetentionPolicyConf

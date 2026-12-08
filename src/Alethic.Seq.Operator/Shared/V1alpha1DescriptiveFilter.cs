@@ -6,7 +6,7 @@ namespace Alethic.Seq.Operator.Shared
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="DescriptiveFilter"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1DescriptiveFilter"/>, frozen as released.
     /// A filter with a human-readable description, as Seq stores it as a <see cref="DescriptiveFilterPart"/>.
     /// </summary>
     public class V1alpha1DescriptiveFilter

@@ -4,7 +4,7 @@ namespace Alethic.Seq.Operator.Alerts
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="AlertSelectColumn"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1AlertSelectColumn"/>, frozen as released.
     /// A measurement an alert takes over the events in each time grouping, tested by the alert condition.
     /// </summary>
     public class V1alpha1AlertSelectColumn

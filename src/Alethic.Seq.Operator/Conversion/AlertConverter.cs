@@ -33,9 +33,9 @@ namespace Alethic.Seq.Operator.Conversion
             {
                 var result = new V1Alert { Metadata = from.Metadata };
                 result.Spec.InstanceRef = V1alpha1Mapping.ToV1(from.Spec?.InstanceRef);
-                result.Spec.Conf = from.Spec?.Conf is { } conf ? new AlertConf { Title = conf.Title, Description = conf.Description } : null;
+                result.Spec.Conf = from.Spec?.Conf is { } conf ? new V1AlertConf { Title = conf.Title, Description = conf.Description } : null;
                 result.Status.Id = from.Status?.Id;
-                result.Status.Info = from.Status?.Info is { } info ? new AlertInfo
+                result.Status.Info = from.Status?.Info is { } info ? new V1AlertInfo
                 {
                     Title = info.Title,
                     Description = info.Description,

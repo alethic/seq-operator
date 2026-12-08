@@ -27,7 +27,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void EmptyMeansNoSignals()
         {
-            var expression = new SignalExpression();
+            var expression = new V1SignalExpression();
             Assert.IsNull(expression.Validate("e"));
             Assert.IsNull(expression.ToApi(IdOf));
         }
@@ -38,8 +38,8 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void SingleSignalByIdOrReference()
         {
-            Assert.AreEqual("signal-m33301", new SignalExpression { SignalRef = new() { Id = "signal-m33301" } }.ToApi(IdOf)!.SignalId);
-            Assert.AreEqual("signal-orders", new SignalExpression { SignalRef = new() { Name = "orders" } }.ToApi(IdOf)!.SignalId);
+            Assert.AreEqual("signal-m33301", new V1SignalExpression { SignalRef = new() { Id = "signal-m33301" } }.ToApi(IdOf)!.SignalId);
+            Assert.AreEqual("signal-orders", new V1SignalExpression { SignalRef = new() { Name = "orders" } }.ToApi(IdOf)!.SignalId);
         }
 
         /// <summary>
@@ -49,7 +49,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void IntersectionOfUnions()
         {
-            var expression = new SignalExpression
+            var expression = new V1SignalExpression
             {
                 Intersection =
                 [
@@ -72,7 +72,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void UnionOfIntersections()
         {
-            var expression = new SignalExpression
+            var expression = new V1SignalExpression
             {
                 Union =
                 [
@@ -91,7 +91,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void ManyOperandsAreCombinedInOrder()
         {
-            var part = new SignalExpression { Intersection = [new() { SignalRef = new() { Id = "a" } }, new() { SignalRef = new() { Id = "b" } }, new() { SignalRef = new() { Id = "c" } }] }.ToApi(IdOf)!;
+            var part = new V1SignalExpression { Intersection = [new() { SignalRef = new() { Id = "a" } }, new() { SignalRef = new() { Id = "b" } }, new() { SignalRef = new() { Id = "c" } }] }.ToApi(IdOf)!;
             Assert.AreEqual("a,b,c", SignalExpressions.ToInfo(part)!.Replace("(", "").Replace(")", ""));
         }
 
@@ -102,7 +102,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void ReferencesAreListed()
         {
-            var expression = new SignalExpression
+            var expression = new V1SignalExpression
             {
                 Intersection =
                 [
@@ -121,10 +121,10 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void EachLevelSetsExactlyOneThing()
         {
-            Assert.IsNotNull(new SignalExpression { SignalRef = new() { Name = "b" }, Union = [new() { SignalRef = new() { Name = "a" } }] }.Validate("e"));
-            Assert.IsNotNull(new SignalExpression { Union = [new()] }.Validate("e"));
-            Assert.IsNotNull(new SignalExpression { Union = [new() { Union = [new()] }] }.Validate("e"));
-            Assert.IsNotNull(new SignalExpression { Union = [new() { SignalRef = new() { Id = "a" }, Intersection = [new() { SignalRef = new() { Id = "b" } }] }] }.Validate("e"));
+            Assert.IsNotNull(new V1SignalExpression { SignalRef = new() { Name = "b" }, Union = [new() { SignalRef = new() { Name = "a" } }] }.Validate("e"));
+            Assert.IsNotNull(new V1SignalExpression { Union = [new()] }.Validate("e"));
+            Assert.IsNotNull(new V1SignalExpression { Union = [new() { Union = [new()] }] }.Validate("e"));
+            Assert.IsNotNull(new V1SignalExpression { Union = [new() { SignalRef = new() { Id = "a" }, Intersection = [new() { SignalRef = new() { Id = "b" } }] }] }.Validate("e"));
         }
 
         /// <summary>
@@ -133,10 +133,10 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void ListsAndNamesMayNotBeEmpty()
         {
-            Assert.IsNotNull(new SignalExpression { Union = [] }.Validate("e"));
-            Assert.IsNotNull(new SignalExpression { Intersection = [new() { Union = [] }] }.Validate("e"));
-            Assert.IsNotNull(new SignalExpression { SignalRef = new() { Id = " " } }.Validate("e"));
-            Assert.IsNotNull(new SignalExpression { SignalRef = new() }.Validate("e"));
+            Assert.IsNotNull(new V1SignalExpression { Union = [] }.Validate("e"));
+            Assert.IsNotNull(new V1SignalExpression { Intersection = [new() { Union = [] }] }.Validate("e"));
+            Assert.IsNotNull(new V1SignalExpression { SignalRef = new() { Id = " " } }.Validate("e"));
+            Assert.IsNotNull(new V1SignalExpression { SignalRef = new() }.Validate("e"));
         }
 
         /// <summary>
@@ -145,7 +145,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void MessageSaysWhere()
         {
-            StringAssert.Contains(new SignalExpression { Union = [new() { SignalRef = new() { Id = "a" } }, new()] }.Validate("signalExpression"), "signalExpression.union[1]");
+            StringAssert.Contains(new V1SignalExpression { Union = [new() { SignalRef = new() { Id = "a" } }, new()] }.Validate("signalExpression"), "signalExpression.union[1]");
         }
 
     }

@@ -5,7 +5,7 @@ namespace Alethic.Seq.Operator.Instance
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="InstanceInfo"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1InstanceInfo"/>, frozen as released.
     /// The settings of the Seq instance as last read from Seq, shown in status. Secret settings are redacted.
     /// </summary>
     public class V1alpha1InstanceInfo

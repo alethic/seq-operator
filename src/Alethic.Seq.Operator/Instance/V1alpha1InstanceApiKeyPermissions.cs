@@ -6,8 +6,8 @@ namespace Alethic.Seq.Operator.Instance
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="InstanceApiKeyPermissions"/>, frozen as released.
-    /// Permissions on ApiKey resources in the namespaces an <see cref="InstancePermission"/> applies to, including
+    /// The v1alpha1 form of <see cref="V1InstanceApiKeyPermissions"/>, frozen as released.
+    /// Permissions on ApiKey resources in the namespaces an <see cref="V1InstancePermission"/> applies to, including
     /// which Seq permissions they may assign to the API keys they create.
     /// </summary>
     public class V1alpha1InstanceApiKeyPermissions

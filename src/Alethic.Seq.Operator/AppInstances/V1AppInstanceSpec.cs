@@ -9,7 +9,7 @@ namespace Alethic.Seq.Operator.AppInstances
     /// The spec of a <see cref="V1AppInstance"/>: the Seq instance the app instance is in, and the settings to write to
     /// it.
     /// </summary>
-    public class V1AppInstanceSpec : V1InstanceEntitySpec<AppInstanceConf>
+    public class V1AppInstanceSpec : V1InstanceEntitySpec<V1AppInstanceConf>
     {
 
         /// <inheritdoc />
@@ -20,7 +20,7 @@ namespace Alethic.Seq.Operator.AppInstances
         /// <inheritdoc />
         [JsonPropertyName("conf")]
         [Required]
-        public AppInstanceConf? Conf { get; set; }
+        public V1AppInstanceConf? Conf { get; set; }
 
     }
 

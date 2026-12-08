@@ -8,7 +8,7 @@ namespace Alethic.Seq.Operator.NuGetFeeds
     /// <summary>
     /// The spec of a <see cref="V1NuGetFeed"/>: the Seq instance the feed is in, and the settings to write to it.
     /// </summary>
-    public class V1NuGetFeedSpec : V1InstanceEntitySpec<NuGetFeedConf>
+    public class V1NuGetFeedSpec : V1InstanceEntitySpec<V1NuGetFeedConf>
     {
 
         /// <inheritdoc />
@@ -19,7 +19,7 @@ namespace Alethic.Seq.Operator.NuGetFeeds
         /// <inheritdoc />
         [JsonPropertyName("conf")]
         [Required]
-        public NuGetFeedConf? Conf { get; set; }
+        public V1NuGetFeedConf? Conf { get; set; }
 
     }
 

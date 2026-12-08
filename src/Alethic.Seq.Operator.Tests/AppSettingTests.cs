@@ -17,7 +17,7 @@ namespace Alethic.Seq.Operator.Tests
         /// <summary>
         /// Builds a setting whose value is read from a key of a Secret.
         /// </summary>
-        static AppSetting FromSecret(string name) => new() { Name = name, ValueFrom = new() { SecretKeyRef = new() { Name = "smtp", Key = "password" } } };
+        static V1AppSetting FromSecret(string name) => new() { Name = name, ValueFrom = new() { SecretKeyRef = new() { Name = "smtp", Key = "password" } } };
 
         /// <summary>
         /// No settings, an empty list, and settings with a literal value, even an empty one, or a Secret reference pass
@@ -26,9 +26,9 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void ValidSettings()
         {
-            Assert.IsNull(AppSetting.Validate(null, "settings"));
-            Assert.IsNull(AppSetting.Validate([], "settings"));
-            Assert.IsNull(AppSetting.Validate([new() { Name = "To", Value = "" }, FromSecret("Password")], "settings"));
+            Assert.IsNull(V1AppSetting.Validate(null, "settings"));
+            Assert.IsNull(V1AppSetting.Validate([], "settings"));
+            Assert.IsNull(V1AppSetting.Validate([new() { Name = "To", Value = "" }, FromSecret("Password")], "settings"));
         }
 
         /// <summary>
@@ -38,11 +38,11 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void EachSettingHasANameAndExactlyOneValue()
         {
-            Assert.IsNotNull(AppSetting.Validate([new() { Value = "x" }], "settings"));
-            Assert.IsNotNull(AppSetting.Validate([new() { Name = "To" }], "settings"));
-            Assert.IsNotNull(AppSetting.Validate([new() { Name = "To", Value = "x", ValueFrom = new() { SecretKeyRef = new() { Name = "a", Key = "b" } } }], "settings"));
-            Assert.IsNotNull(AppSetting.Validate([new() { Name = "To", ValueFrom = new() }], "settings"));
-            Assert.IsNotNull(AppSetting.Validate([new() { Name = "To", ValueFrom = new() { SecretKeyRef = new() { Name = "a" } } }], "settings"));
+            Assert.IsNotNull(V1AppSetting.Validate([new() { Value = "x" }], "settings"));
+            Assert.IsNotNull(V1AppSetting.Validate([new() { Name = "To" }], "settings"));
+            Assert.IsNotNull(V1AppSetting.Validate([new() { Name = "To", Value = "x", ValueFrom = new() { SecretKeyRef = new() { Name = "a", Key = "b" } } }], "settings"));
+            Assert.IsNotNull(V1AppSetting.Validate([new() { Name = "To", ValueFrom = new() }], "settings"));
+            Assert.IsNotNull(V1AppSetting.Validate([new() { Name = "To", ValueFrom = new() { SecretKeyRef = new() { Name = "a" } } }], "settings"));
         }
 
         /// <summary>
@@ -51,7 +51,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void NamesAreUnique()
         {
-            Assert.IsNotNull(AppSetting.Validate([new() { Name = "To", Value = "a" }, new() { Name = "To", Value = "b" }], "settings"));
+            Assert.IsNotNull(V1AppSetting.Validate([new() { Name = "To", Value = "a" }, new() { Name = "To", Value = "b" }], "settings"));
         }
 
         /// <summary>

@@ -7,7 +7,7 @@ namespace Alethic.Seq.Operator.Signals
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="SignalConf"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1SignalConf"/>, frozen as released.
     /// The signal settings the operator writes to Seq. A field left out is not changed in Seq. A list that is set is
     /// written over the list in Seq item by item, in order; items Seq holds past the end of it are left in place.
     /// </summary>

@@ -10,7 +10,7 @@ namespace Alethic.Seq.Operator.Tests
 {
 
     /// <summary>
-    /// Covers how an installed app is compared with an AppConf, how it is reported as status info, and how the conf is
+    /// Covers how an installed app is compared with an V1AppConf, how it is reported as status info, and how the conf is
     /// validated.
     /// </summary>
     [TestClass]
@@ -35,7 +35,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void SameVersionNeedsNoUpdate()
         {
-            Assert.IsNull(V1AppController.GetUpdate(Installed(), new AppConf { PackageId = "seq.app.emailplus", Version = "4.0.0" }, "nugetfeed-1"));
+            Assert.IsNull(V1AppController.GetUpdate(Installed(), new V1AppConf { PackageId = "seq.app.emailplus", Version = "4.0.0" }, "nugetfeed-1"));
         }
 
         /// <summary>
@@ -44,7 +44,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void NewVersionIsAnUpdate()
         {
-            Assert.AreEqual("4.1.0", V1AppController.GetUpdate(Installed(), new AppConf { Version = "4.1.0" }, "nugetfeed-1"));
+            Assert.AreEqual("4.1.0", V1AppController.GetUpdate(Installed(), new V1AppConf { Version = "4.1.0" }, "nugetfeed-1"));
         }
 
         /// <summary>
@@ -55,8 +55,8 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void SameVersionWrittenDifferentlyNeedsNoUpdate()
         {
-            Assert.IsNull(V1AppController.GetUpdate(Installed(), new AppConf { Version = "4.0" }, "nugetfeed-1"));
-            Assert.IsNull(V1AppController.GetUpdate(Installed(), new AppConf { Version = "4.00.0.0+build.7" }, "nugetfeed-1"));
+            Assert.IsNull(V1AppController.GetUpdate(Installed(), new V1AppConf { Version = "4.0" }, "nugetfeed-1"));
+            Assert.IsNull(V1AppController.GetUpdate(Installed(), new V1AppConf { Version = "4.00.0.0+build.7" }, "nugetfeed-1"));
             Assert.IsTrue(V1AppController.IsSameVersion("1.0.0-Beta.1", "1.0-beta.1"));
             Assert.IsFalse(V1AppController.IsSameVersion("1.0.0-beta.1", "1.0.0"));
             Assert.IsFalse(V1AppController.IsSameVersion("1.0.1", "1.0"));
@@ -70,7 +70,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void PackageCannotChange()
         {
-            Assert.ThrowsExactly<InvalidOperationException>(() => V1AppController.GetUpdate(Installed(), new AppConf { PackageId = "Seq.App.Slack", Version = "4.0.0" }, "nugetfeed-1"));
+            Assert.ThrowsExactly<InvalidOperationException>(() => V1AppController.GetUpdate(Installed(), new V1AppConf { PackageId = "Seq.App.Slack", Version = "4.0.0" }, "nugetfeed-1"));
         }
 
         /// <summary>
@@ -80,7 +80,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void FeedCannotChange()
         {
-            Assert.ThrowsExactly<InvalidOperationException>(() => V1AppController.GetUpdate(Installed(), new AppConf { Version = "4.0.0" }, "nugetfeed-2"));
+            Assert.ThrowsExactly<InvalidOperationException>(() => V1AppController.GetUpdate(Installed(), new V1AppConf { Version = "4.0.0" }, "nugetfeed-2"));
         }
 
         /// <summary>
@@ -102,11 +102,11 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void ConfValidation()
         {
-            Assert.IsNull(new AppConf { PackageId = "Seq.App.EmailPlus", Version = "4.0.0" }.Validate());
-            Assert.IsNotNull(new AppConf { PackageId = "Seq.App.EmailPlus" }.Validate());
-            Assert.IsNotNull(new AppConf { PackageId = " ", Version = "4.0.0" }.Validate());
-            Assert.IsNotNull(new AppConf { Version = "4.0.0", FeedRef = new() { Name = "private", Id = "nugetfeed-1" } }.Validate());
-            Assert.IsNotNull(new AppConf { Version = "4.0.0", FeedRef = new() }.Validate());
+            Assert.IsNull(new V1AppConf { PackageId = "Seq.App.EmailPlus", Version = "4.0.0" }.Validate());
+            Assert.IsNotNull(new V1AppConf { PackageId = "Seq.App.EmailPlus" }.Validate());
+            Assert.IsNotNull(new V1AppConf { PackageId = " ", Version = "4.0.0" }.Validate());
+            Assert.IsNotNull(new V1AppConf { Version = "4.0.0", FeedRef = new() { Name = "private", Id = "nugetfeed-1" } }.Validate());
+            Assert.IsNotNull(new V1AppConf { Version = "4.0.0", FeedRef = new() }.Validate());
         }
 
     }

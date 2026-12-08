@@ -4,7 +4,7 @@ namespace Alethic.Seq.Operator.ApiKey
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="ApiKeyPermission"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1ApiKeyPermission"/>, frozen as released.
     /// A Seq permission that can be assigned to an API key.
     /// </summary>
     public enum V1alpha1ApiKeyPermission

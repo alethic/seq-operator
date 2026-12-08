@@ -8,7 +8,7 @@ namespace Alethic.Seq.Operator.Tests
 {
 
     /// <summary>
-    /// Covers how a NuGetFeedConf is applied to a feed read from Seq, and how the conf is validated.
+    /// Covers how a V1NuGetFeedConf is applied to a feed read from Seq, and how the conf is validated.
     /// </summary>
     [TestClass]
     public class NuGetFeedTests
@@ -38,7 +38,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void MatchingConfChangesNothing()
         {
-            var conf = new NuGetFeedConf { Name = "Private", Location = "https://nuget.example.com/v3/index.json", Username = "seq" };
+            var conf = new V1NuGetFeedConf { Name = "Private", Location = "https://nuget.example.com/v3/index.json", Username = "seq" };
             Assert.IsFalse(V1NuGetFeedController.ApplyToApi(Existing(), conf, "s3cret", false));
         }
 
@@ -50,10 +50,10 @@ namespace Alethic.Seq.Operator.Tests
         public void EquivalentLocationKeepsSeqsForm()
         {
             var feed = Existing();
-            Assert.IsFalse(V1NuGetFeedController.ApplyToApi(feed, new NuGetFeedConf { Location = "HTTPS://nuget.example.com/v3/index.json/" }, null, false));
+            Assert.IsFalse(V1NuGetFeedController.ApplyToApi(feed, new V1NuGetFeedConf { Location = "HTTPS://nuget.example.com/v3/index.json/" }, null, false));
             Assert.AreEqual("https://nuget.example.com/v3/index.json", feed.Location);
 
-            Assert.IsTrue(V1NuGetFeedController.ApplyToApi(feed, new NuGetFeedConf { Location = "https://mirror.example.com/v3/index.json" }, null, false));
+            Assert.IsTrue(V1NuGetFeedController.ApplyToApi(feed, new V1NuGetFeedConf { Location = "https://mirror.example.com/v3/index.json" }, null, false));
             Assert.AreEqual("https://mirror.example.com/v3/index.json", feed.Location);
         }
 
@@ -65,7 +65,7 @@ namespace Alethic.Seq.Operator.Tests
         public void PasswordIsSentOnlyWhenChanged()
         {
             var feed = Existing();
-            Assert.IsTrue(V1NuGetFeedController.ApplyToApi(feed, new NuGetFeedConf(), "n3w", true));
+            Assert.IsTrue(V1NuGetFeedController.ApplyToApi(feed, new V1NuGetFeedConf(), "n3w", true));
             Assert.AreEqual("n3w", feed.NewPassword);
         }
 
@@ -77,7 +77,7 @@ namespace Alethic.Seq.Operator.Tests
         public void FieldsAreApplied()
         {
             var feed = Existing();
-            Assert.IsTrue(V1NuGetFeedController.ApplyToApi(feed, new NuGetFeedConf { Name = "Mirror", Username = "" }, null, false));
+            Assert.IsTrue(V1NuGetFeedController.ApplyToApi(feed, new V1NuGetFeedConf { Name = "Mirror", Username = "" }, null, false));
             Assert.AreEqual("Mirror", feed.Name);
             Assert.AreEqual("", feed.Username);
             Assert.AreEqual("https://nuget.example.com/v3/index.json", feed.Location);
@@ -90,9 +90,9 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void ConfValidation()
         {
-            Assert.IsNull(new NuGetFeedConf().Validate());
-            Assert.IsNotNull(new NuGetFeedConf { Location = "nuget" }.Validate());
-            Assert.IsNotNull(new NuGetFeedConf { PasswordRef = new() { Name = "feed" } }.Validate());
+            Assert.IsNull(new V1NuGetFeedConf().Validate());
+            Assert.IsNotNull(new V1NuGetFeedConf { Location = "nuget" }.Validate());
+            Assert.IsNotNull(new V1NuGetFeedConf { PasswordRef = new() { Name = "feed" } }.Validate());
         }
 
     }

@@ -18,7 +18,7 @@ namespace Alethic.Seq.Operator.Tests
 {
 
     /// <summary>
-    /// Covers how an AlertConf is applied to an alert read from Seq, and how that alert is reported back as status
+    /// Covers how an V1AlertConf is applied to an alert read from Seq, and how that alert is reported back as status
     /// info.
     /// </summary>
     [TestClass]
@@ -64,7 +64,7 @@ namespace Alethic.Seq.Operator.Tests
         /// <summary>
         /// Builds a signal expression naming a single signal by ID.
         /// </summary>
-        static SignalExpression Signal(string id) => new() { SignalRef = new() { Id = id } };
+        static V1SignalExpression Signal(string id) => new() { SignalRef = new() { Id = id } };
 
         /// <summary>
         /// An empty conf reports no change, and leaves the alert's signal expression and notification channels as Seq
@@ -74,7 +74,7 @@ namespace Alethic.Seq.Operator.Tests
         public void EmptyConfChangesNothing()
         {
             var alert = Existing();
-            Assert.IsFalse(V1AlertController.ApplyToApi(alert, new AlertConf(), null, null, false));
+            Assert.IsFalse(V1AlertController.ApplyToApi(alert, new V1AlertConf(), null, null, false));
             Assert.AreEqual("signal-1", SignalExpressions.ToInfo(alert.SignalExpression));
             Assert.AreEqual(1, alert.NotificationChannels.Count);
         }
@@ -86,7 +86,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void ConfMatchingSeqChangesNothing()
         {
-            var conf = new AlertConf
+            var conf = new V1AlertConf
             {
                 Title = "Errors",
                 Description = "Too many errors",
@@ -96,7 +96,7 @@ namespace Alethic.Seq.Operator.Tests
                 TimeGrouping = "1m",
                 Select = [new() { Value = "count(*)", Label = "count" }],
                 Having = "count > 0",
-                NotificationLevel = Alethic.Seq.Operator.Shared.LogEventLevel.Warning,
+                NotificationLevel = Alethic.Seq.Operator.Shared.V1LogEventLevel.Warning,
                 NotificationProperties = new Dictionary<string, JsonNode?> { ["Team"] = "payments" },
                 NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-1" }, Message = "Errors!", IncludeContributingEvents = true, IncludedContributingEventLimit = 10, AppSettingOverrides = [new() { Name = "To", Value = "ops@example.com" }, new() { Name = "Password", Value = "s3cret" }] }],
                 SuppressionTime = "1h",
@@ -115,7 +115,7 @@ namespace Alethic.Seq.Operator.Tests
         public void ChangedOverridesAreSentAgain()
         {
             var alert = Existing();
-            var conf = new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-1" }, AppSettingOverrides = [new() { Name = "To", Value = "ops@example.com" }, new() { Name = "Password", Value = "n3w" }] }] };
+            var conf = new V1AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-1" }, AppSettingOverrides = [new() { Name = "To", Value = "ops@example.com" }, new() { Name = "Password", Value = "n3w" }] }] };
             var channels = new[] { new ResolvedNotificationChannel("appinstance-1", Overrides(("To", "ops@example.com"), ("Password", "n3w"))) };
 
             Assert.IsTrue(V1AlertController.ApplyToApi(alert, conf, null, channels, true));
@@ -131,7 +131,7 @@ namespace Alethic.Seq.Operator.Tests
         public void ScalarsAreApplied()
         {
             var alert = Existing();
-            var conf = new AlertConf
+            var conf = new V1AlertConf
             {
                 Title = "Fatal errors",
                 Protected = true,
@@ -139,7 +139,7 @@ namespace Alethic.Seq.Operator.Tests
                 Having = "count > 5",
                 TimeGrouping = "5m",
                 SuppressionTime = "24h",
-                NotificationLevel = Alethic.Seq.Operator.Shared.LogEventLevel.Error,
+                NotificationLevel = Alethic.Seq.Operator.Shared.V1LogEventLevel.Error,
             };
 
             Assert.IsTrue(V1AlertController.ApplyToApi(alert, conf, null, null, false));
@@ -163,7 +163,7 @@ namespace Alethic.Seq.Operator.Tests
         public void EmptyWhereClearsIt()
         {
             var alert = Existing();
-            Assert.IsTrue(V1AlertController.ApplyToApi(alert, new AlertConf { Where = "" }, null, null, false));
+            Assert.IsTrue(V1AlertController.ApplyToApi(alert, new V1AlertConf { Where = "" }, null, null, false));
             Assert.IsNull(alert.Where);
         }
 
@@ -175,7 +175,7 @@ namespace Alethic.Seq.Operator.Tests
         {
             var alert = Existing();
             var expression = SignalExpressionPart.Union(SignalExpressionPart.Signal("signal-2"), SignalExpressionPart.Signal("signal-3"));
-            Assert.IsTrue(V1AlertController.ApplyToApi(alert, new AlertConf { SignalExpression = new() }, expression, null, false));
+            Assert.IsTrue(V1AlertController.ApplyToApi(alert, new V1AlertConf { SignalExpression = new() }, expression, null, false));
             Assert.AreEqual(SignalExpressionKind.Union, alert.SignalExpression.Kind);
         }
 
@@ -186,7 +186,7 @@ namespace Alethic.Seq.Operator.Tests
         public void EmptySignalExpressionClearsIt()
         {
             var alert = Existing();
-            Assert.IsTrue(V1AlertController.ApplyToApi(alert, new AlertConf { SignalExpression = new() }, null, null, false));
+            Assert.IsTrue(V1AlertController.ApplyToApi(alert, new V1AlertConf { SignalExpression = new() }, null, null, false));
             Assert.IsNull(alert.SignalExpression);
         }
 
@@ -198,7 +198,7 @@ namespace Alethic.Seq.Operator.Tests
         public void ListsAreReplacedNotMerged()
         {
             var alert = Existing();
-            var conf = new AlertConf
+            var conf = new V1AlertConf
             {
                 Select = [new() { Value = "count(*)", Label = "count" }, new() { Value = "max(Elapsed)", Label = "slowest" }],
                 GroupBy = [],
@@ -222,7 +222,7 @@ namespace Alethic.Seq.Operator.Tests
         public void ChannelToTheSameAppKeepsItsIdAndUnsetFields()
         {
             var alert = Existing();
-            var conf = new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Name = "email" }, Message = "Orders are failing" }] };
+            var conf = new V1AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Name = "email" }, Message = "Orders are failing" }] };
 
             Assert.IsTrue(V1AlertController.ApplyToApi(alert, conf, null, [new("appinstance-1", null)], false));
             var channel = alert.NotificationChannels[0];
@@ -242,7 +242,7 @@ namespace Alethic.Seq.Operator.Tests
         public void InsertedChannelLeavesTheOthersAsTheyWere()
         {
             var alert = Existing();
-            var conf = new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-2" } }, new() { AppInstanceRef = new() { Name = "email" } }] };
+            var conf = new V1AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-2" } }, new() { AppInstanceRef = new() { Name = "email" } }] };
 
             Assert.IsTrue(V1AlertController.ApplyToApi(alert, conf, null, [new("appinstance-2", null), new("appinstance-1", null)], false));
             Assert.AreEqual(2, alert.NotificationChannels.Count);
@@ -288,7 +288,7 @@ namespace Alethic.Seq.Operator.Tests
         public void ChannelToAnotherAppStartsAfresh()
         {
             var alert = Existing();
-            var conf = new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-2" } }] };
+            var conf = new V1AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-2" } }] };
 
             Assert.IsTrue(V1AlertController.ApplyToApi(alert, conf, null, [new("appinstance-2", null)], false));
             var channel = alert.NotificationChannels[0];
@@ -306,7 +306,7 @@ namespace Alethic.Seq.Operator.Tests
         public void ChannelsLeftOutOfTheListAreRemoved()
         {
             var alert = Existing();
-            Assert.IsTrue(V1AlertController.ApplyToApi(alert, new AlertConf { NotificationChannels = [] }, null, [], false));
+            Assert.IsTrue(V1AlertController.ApplyToApi(alert, new V1AlertConf { NotificationChannels = [] }, null, [], false));
             Assert.AreEqual(0, alert.NotificationChannels.Count);
         }
 
@@ -316,7 +316,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void ChannelsNeedResolvingEach()
         {
-            var conf = new AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Name = "email" } }] };
+            var conf = new V1AlertConf { NotificationChannels = [new() { AppInstanceRef = new() { Name = "email" } }] };
             Assert.ThrowsExactly<ArgumentException>(() => V1AlertController.ApplyToApi(Existing(), conf, null, null, false));
         }
 
@@ -330,7 +330,7 @@ namespace Alethic.Seq.Operator.Tests
         {
             var alert = Existing();
             alert.NotificationProperties = [new EventPropertyPart("Team", "payments"), new EventPropertyPart("Team", "orders"), new EventPropertyPart("Count", 3L)];
-            var channels = new List<AlertNotificationChannel> { new() { AppInstanceRef = new() { Id = "appinstance-1" }, AppSettingOverrides = [new() { Name = "To", ValueFrom = new() { SecretKeyRef = new() { Name = "ops", Key = "to" } } }] } };
+            var channels = new List<V1AlertNotificationChannel> { new() { AppInstanceRef = new() { Id = "appinstance-1" }, AppSettingOverrides = [new() { Name = "To", ValueFrom = new() { SecretKeyRef = new() { Name = "ops", Key = "to" } } }] } };
 
             var info = V1AlertController.ToInfo(alert, channels);
             Assert.AreEqual(2, info.NotificationProperties!.Count);
@@ -356,7 +356,7 @@ namespace Alethic.Seq.Operator.Tests
             alert.NotificationChannels[0].NotificationAppSettingOverrides = new() { ["To"] = "ops@example.com", ["WebhookUrl"] = "https://hooks.example.com/s3cret" };
 
             // the channel that gives To is second in the spec, and WebhookUrl is no longer given
-            var channels = new List<AlertNotificationChannel>
+            var channels = new List<V1AlertNotificationChannel>
             {
                 new() { AppInstanceRef = new() { Id = "appinstance-2" } },
                 new() { AppInstanceRef = new() { Id = "appinstance-1" }, AppSettingOverrides = [new() { Name = "To", Value = "ops@example.com" }] },

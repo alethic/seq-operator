@@ -15,7 +15,7 @@ namespace Alethic.Seq.Operator.RetentionPolicy
     [KubernetesEntityShortNames("seqretentionpolicy")]
     public partial class V1RetentionPolicy :
         CustomKubernetesEntity<V1RetentionPolicySpec, V1RetentionPolicyStatus>,
-        V1InstanceEntity<V1RetentionPolicySpec, V1RetentionPolicyStatus, RetentionPolicyConf, RetentionPolicyInfo>
+        V1InstanceEntity<V1RetentionPolicySpec, V1RetentionPolicyStatus, V1RetentionPolicyConf, V1RetentionPolicyInfo>
     {
 
     }

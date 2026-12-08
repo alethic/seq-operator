@@ -2,7 +2,7 @@
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="SignalGrouping"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1SignalGrouping"/>, frozen as released.
     /// How a signal is grouped in the Seq UI.
     /// </summary>
     public enum V1alpha1SignalGrouping

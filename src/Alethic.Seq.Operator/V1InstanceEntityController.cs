@@ -233,7 +233,7 @@ namespace Alethic.Seq.Operator
         /// <param name="expression"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        protected async Task<SignalExpressionPart?> ResolveSignalExpressionAsync(V1Instance instance, TEntity entity, SignalExpression expression, CancellationToken cancellationToken)
+        protected async Task<SignalExpressionPart?> ResolveSignalExpressionAsync(V1Instance instance, TEntity entity, V1SignalExpression expression, CancellationToken cancellationToken)
         {
             var ids = new Dictionary<(string Namespace, string Name), string>();
 
@@ -254,7 +254,7 @@ namespace Alethic.Seq.Operator
         /// <param name="settings"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        protected async Task<ResolvedAppSettings> ResolveSettingsAsync(TEntity entity, IEnumerable<AppSetting> settings, CancellationToken cancellationToken)
+        protected async Task<ResolvedAppSettings> ResolveSettingsAsync(TEntity entity, IEnumerable<V1AppSetting> settings, CancellationToken cancellationToken)
         {
             var values = new Dictionary<string, string?>();
             var fromSecrets = new HashSet<string>();

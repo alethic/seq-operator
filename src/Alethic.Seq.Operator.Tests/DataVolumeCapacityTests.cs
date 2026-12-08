@@ -20,9 +20,9 @@ namespace Alethic.Seq.Operator.Tests
         /// <summary>
         /// Builds a deployment spec with the given persistence capacity, or with no persistence when given <c>null</c>.
         /// </summary>
-        static InstanceDeploymentSpec Deployment(string? capacity) => new()
+        static V1InstanceDeploymentSpec Deployment(string? capacity) => new()
         {
-            Persistence = capacity is null ? null : new InstanceDeploymentPersistenceSpec() { Capacity = capacity },
+            Persistence = capacity is null ? null : new V1InstanceDeploymentPersistenceSpec() { Capacity = capacity },
         };
 
         /// <summary>

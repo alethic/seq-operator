@@ -15,7 +15,7 @@ namespace Alethic.Seq.Operator.NuGetFeeds
     [KubernetesEntityShortNames("seqnugetfeed")]
     public partial class V1NuGetFeed :
         CustomKubernetesEntity<V1NuGetFeedSpec, V1NuGetFeedStatus>,
-        V1InstanceEntity<V1NuGetFeedSpec, V1NuGetFeedStatus, NuGetFeedConf, NuGetFeedInfo>
+        V1InstanceEntity<V1NuGetFeedSpec, V1NuGetFeedStatus, V1NuGetFeedConf, V1NuGetFeedInfo>
     {
 
     }

@@ -8,7 +8,7 @@ namespace Alethic.Seq.Operator.NuGetFeeds
     /// The status of a <see cref="V1NuGetFeed"/>: the ID of the feed in Seq, what Seq holds for it, and the conditions
     /// of the resource.
     /// </summary>
-    public class V1NuGetFeedStatus : V1InstanceEntityStatus<NuGetFeedInfo>
+    public class V1NuGetFeedStatus : V1InstanceEntityStatus<V1NuGetFeedInfo>
     {
 
         /// <inheritdoc />
@@ -17,7 +17,7 @@ namespace Alethic.Seq.Operator.NuGetFeeds
 
         /// <inheritdoc />
         [JsonPropertyName("info")]
-        public NuGetFeedInfo? Info { get; set; }
+        public V1NuGetFeedInfo? Info { get; set; }
 
         /// <summary>
         /// A hash of the password last sent to Seq, which Seq does not return, so that a change to it is noticed.

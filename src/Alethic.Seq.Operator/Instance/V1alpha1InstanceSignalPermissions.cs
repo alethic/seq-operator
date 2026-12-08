@@ -4,8 +4,8 @@ namespace Alethic.Seq.Operator.Instance
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="InstanceSignalPermissions"/>, frozen as released.
-    /// Permissions on Signal resources in the namespaces an <see cref="InstancePermission"/> applies to.
+    /// The v1alpha1 form of <see cref="V1InstanceSignalPermissions"/>, frozen as released.
+    /// Permissions on Signal resources in the namespaces an <see cref="V1InstancePermission"/> applies to.
     /// </summary>
     public class V1alpha1InstanceSignalPermissions
     {

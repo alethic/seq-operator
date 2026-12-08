@@ -33,7 +33,7 @@ namespace Alethic.Seq.Operator.Conversion
                 var result = new V1Instance { Metadata = from.Metadata };
                 result.Spec.Remote = V1alpha1Mapping.ToV1(from.Spec?.Remote);
                 result.Spec.Deployment = V1alpha1Mapping.ToV1(from.Spec?.Deployment);
-                result.Spec.Permissions = from.Spec?.Permissions?.Select(i => new InstancePermission
+                result.Spec.Permissions = from.Spec?.Permissions?.Select(i => new V1InstancePermission
                 {
                     Namespaces = V1alpha1Mapping.ToV1(i.Namespaces),
                     Alerts = V1alpha1Mapping.ToV1(i.Alerts),

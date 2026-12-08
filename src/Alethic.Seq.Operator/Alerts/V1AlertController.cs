@@ -42,7 +42,7 @@ namespace Alethic.Seq.Operator.Alerts
     [EntityRbac(typeof(V1Secret), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(Eventsv1Event), Verbs = RbacVerb.All)]
     public partial class V1AlertController :
-        V1InstanceEntityController<V1Alert, V1AlertSpec, V1AlertStatus, AlertConf, AlertInfo>,
+        V1InstanceEntityController<V1Alert, V1AlertSpec, V1AlertStatus, V1AlertConf, V1AlertInfo>,
         IEntityController<V1Alert>
     {
 
@@ -78,7 +78,7 @@ namespace Alethic.Seq.Operator.Alerts
         protected override Task<bool> CanCreateFromAsync(V1Instance instance, V1Alert entity, CancellationToken cancellationToken) => instance.CheckPermissionAsync(Lookup, entity, false, p => p.Alerts?.Create, cancellationToken);
 
         /// <inheritdoc />
-        protected override async Task<AlertInfo?> GetAsync(V1Alert entity, SeqConnection api, string id, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task<V1AlertInfo?> GetAsync(V1Alert entity, SeqConnection api, string id, string defaultNamespace, CancellationToken cancellationToken)
         {
             try
             {
@@ -91,13 +91,13 @@ namespace Alethic.Seq.Operator.Alerts
         }
 
         /// <inheritdoc />
-        protected override Task<string?> ValidateUpdateAsync(V1Instance instance, V1Alert entity, AlertConf? conf, CancellationToken cancellationToken)
+        protected override Task<string?> ValidateUpdateAsync(V1Instance instance, V1Alert entity, V1AlertConf? conf, CancellationToken cancellationToken)
         {
             return Task.FromResult(conf?.Validate());
         }
 
         /// <inheritdoc />
-        protected override async Task<string?> ValidateCreateAsync(V1Instance instance, V1Alert entity, AlertConf? conf, CancellationToken cancellationToken)
+        protected override async Task<string?> ValidateCreateAsync(V1Instance instance, V1Alert entity, V1AlertConf? conf, CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(conf?.Title))
                 return "title is required to create an alert";
@@ -106,7 +106,7 @@ namespace Alethic.Seq.Operator.Alerts
         }
 
         /// <inheritdoc />
-        protected override async Task<string> CreateAsync(V1Instance instance, V1Alert entity, SeqConnection api, AlertConf? conf, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task<string> CreateAsync(V1Instance instance, V1Alert entity, SeqConnection api, V1AlertConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
             // start from the server's defaults, so that whatever the spec leaves out is what Seq would choose
             var data = await api.Alerts.TemplateAsync(cancellationToken: cancellationToken);
@@ -127,7 +127,7 @@ namespace Alethic.Seq.Operator.Alerts
         }
 
         /// <inheritdoc />
-        protected override async Task UpdateAsync(V1Instance instance, V1Alert entity, SeqConnection api, string id, AlertInfo? info, AlertConf? conf, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task UpdateAsync(V1Instance instance, V1Alert entity, SeqConnection api, string id, V1AlertInfo? info, V1AlertConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
             if (conf is null)
                 return;
@@ -165,7 +165,7 @@ namespace Alethic.Seq.Operator.Alerts
         /// <param name="creating">Whether <paramref name="target"/> is a new alert, which has none of the overrides yet.</param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<(bool Changed, string? Hash)> ApplyToApiAsync(V1Instance instance, V1Alert entity, SeqConnection api, AlertEntity target, AlertConf conf, bool creating, CancellationToken cancellationToken)
+        async Task<(bool Changed, string? Hash)> ApplyToApiAsync(V1Instance instance, V1Alert entity, SeqConnection api, AlertEntity target, V1AlertConf conf, bool creating, CancellationToken cancellationToken)
         {
             var signal = conf.SignalExpression is { } expression ? await ResolveSignalExpressionAsync(instance, entity, expression, cancellationToken) : null;
 
@@ -189,17 +189,17 @@ namespace Alethic.Seq.Operator.Alerts
         }
 
         /// <summary>
-        /// Translates a <see cref="AlertEntity"/> to a <see cref="AlertInfo"/>.
+        /// Translates a <see cref="AlertEntity"/> to a <see cref="V1AlertInfo"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <param name="channels">The configured channels. Status shows an override's value only where one of them gives
         /// it as a plain value.</param>
         /// <returns></returns>
-        internal static AlertInfo ToInfo(AlertEntity source, IList<AlertNotificationChannel>? channels)
+        internal static V1AlertInfo ToInfo(AlertEntity source, IList<V1AlertNotificationChannel>? channels)
         {
             var plainValues = AppSettingValues.PlainValues((channels ?? []).SelectMany(i => i?.AppSettingOverrides ?? []));
 
-            return new AlertInfo()
+            return new V1AlertInfo()
             {
                 Title = source.Title,
                 Description = source.Description,
@@ -208,9 +208,9 @@ namespace Alethic.Seq.Operator.Alerts
                 Disabled = source.IsDisabled,
                 SignalExpression = SignalExpressions.ToInfo(source.SignalExpression),
                 Where = source.Where,
-                GroupBy = source.GroupBy.Select(i => new AlertGroupingColumn() { Label = i.Label, Value = i.Value, CaseInsensitive = i.IsCaseInsensitive }).ToList(),
+                GroupBy = source.GroupBy.Select(i => new V1AlertGroupingColumn() { Label = i.Label, Value = i.Value, CaseInsensitive = i.IsCaseInsensitive }).ToList(),
                 TimeGrouping = Durations.Format(source.TimeGrouping),
-                Select = source.Select.Select(i => new AlertSelectColumn() { Label = i.Label, Value = i.Value, }).ToList(),
+                Select = source.Select.Select(i => new V1AlertSelectColumn() { Label = i.Label, Value = i.Value, }).ToList(),
                 Having = source.Having,
                 NotificationLevel = SeqApiMapping.ToInfo(source.NotificationLevel),
                 NotificationProperties = EventPropertyValues.ToDictionary(source.NotificationProperties),
@@ -220,12 +220,12 @@ namespace Alethic.Seq.Operator.Alerts
         }
 
         /// <summary>
-        /// Translates a <see cref="NotificationChannelPart"/> to a <see cref="AlertNotificationChannelInfo"/>.
+        /// Translates a <see cref="NotificationChannelPart"/> to a <see cref="V1AlertNotificationChannelInfo"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <param name="plainValues">The plain values the configured channels give each override.</param>
         /// <returns></returns>
-        static AlertNotificationChannelInfo ToInfo(NotificationChannelPart source, IReadOnlyDictionary<string, HashSet<string>> plainValues) => new AlertNotificationChannelInfo()
+        static V1AlertNotificationChannelInfo ToInfo(NotificationChannelPart source, IReadOnlyDictionary<string, HashSet<string>> plainValues) => new V1AlertNotificationChannelInfo()
         {
             Id = source.Id,
             AppInstanceId = source.NotificationAppInstanceId,
@@ -249,8 +249,8 @@ namespace Alethic.Seq.Operator.Alerts
         /// <summary>
         /// Applies <paramref name="conf"/> to <paramref name="target"/>, and returns whether anything changed. Fields the
         /// configuration leaves out are left as they are. <paramref name="signal"/> is the resolved
-        /// <see cref="AlertConf.SignalExpression"/>, and <paramref name="channels"/> the resolved
-        /// <see cref="AlertConf.NotificationChannels"/>; each is used only if the configuration sets it.
+        /// <see cref="V1AlertConf.SignalExpression"/>, and <paramref name="channels"/> the resolved
+        /// <see cref="V1AlertConf.NotificationChannels"/>; each is used only if the configuration sets it.
         /// </summary>
         /// <param name="target"></param>
         /// <param name="conf"></param>
@@ -258,7 +258,7 @@ namespace Alethic.Seq.Operator.Alerts
         /// <param name="channels"></param>
         /// <param name="overridesChanged">Whether the app setting overrides have changed since they were last sent, in ways Seq cannot show.</param>
         /// <returns></returns>
-        internal static bool ApplyToApi(AlertEntity target, AlertConf conf, SignalExpressionPart? signal, IReadOnlyList<ResolvedNotificationChannel>? channels, bool overridesChanged)
+        internal static bool ApplyToApi(AlertEntity target, V1AlertConf conf, SignalExpressionPart? signal, IReadOnlyList<ResolvedNotificationChannel>? channels, bool overridesChanged)
         {
             var changed = false;
 
@@ -330,7 +330,7 @@ namespace Alethic.Seq.Operator.Alerts
                 changed = true;
             }
 
-            if (conf.NotificationLevel is Shared.LogEventLevel level && target.NotificationLevel != SeqApiMapping.ToApi(level))
+            if (conf.NotificationLevel is Shared.V1LogEventLevel level && target.NotificationLevel != SeqApiMapping.ToApi(level))
             {
                 target.NotificationLevel = SeqApiMapping.ToApi(level);
                 changed = true;
@@ -371,7 +371,7 @@ namespace Alethic.Seq.Operator.Alerts
         /// <param name="resolved"></param>
         /// <param name="overridesChanged"></param>
         /// <returns></returns>
-        static bool ApplyToApi(List<NotificationChannelPart> target, IList<AlertNotificationChannel> source, IReadOnlyList<ResolvedNotificationChannel> resolved, bool overridesChanged)
+        static bool ApplyToApi(List<NotificationChannelPart> target, IList<V1AlertNotificationChannel> source, IReadOnlyList<ResolvedNotificationChannel> resolved, bool overridesChanged)
         {
             var desired = new List<NotificationChannelPart>(source.Count);
             var changed = overridesChanged || source.Count != target.Count;

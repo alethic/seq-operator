@@ -2,8 +2,8 @@
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="InstancePermissionNamespaceFrom"/>, frozen as released.
-    /// Which namespaces an <see cref="InstancePermission"/> applies to.
+    /// The v1alpha1 form of <see cref="V1InstancePermissionNamespaceFrom"/>, frozen as released.
+    /// Which namespaces an <see cref="V1InstancePermission"/> applies to.
     /// </summary>
     public enum V1alpha1InstancePermissionNamespaceFrom
     {

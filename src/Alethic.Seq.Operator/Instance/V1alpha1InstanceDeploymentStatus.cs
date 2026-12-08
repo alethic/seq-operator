@@ -6,7 +6,7 @@ namespace Alethic.Seq.Operator.Instance
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="InstanceDeploymentStatus"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1InstanceDeploymentStatus"/>, frozen as released.
     /// Describes the objects the operator deployed for an instance of Seq, and how it reaches that Seq.
     /// </summary>
     public class V1alpha1InstanceDeploymentStatus

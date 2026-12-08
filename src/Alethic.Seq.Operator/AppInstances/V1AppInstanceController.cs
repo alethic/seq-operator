@@ -42,7 +42,7 @@ namespace Alethic.Seq.Operator.AppInstances
     [EntityRbac(typeof(V1Secret), Verbs = RbacVerb.List | RbacVerb.Get)]
     [EntityRbac(typeof(Eventsv1Event), Verbs = RbacVerb.All)]
     public partial class V1AppInstanceController :
-        V1InstanceEntityController<V1AppInstance, V1AppInstanceSpec, V1AppInstanceStatus, AppInstanceConf, AppInstanceInfo>,
+        V1InstanceEntityController<V1AppInstance, V1AppInstanceSpec, V1AppInstanceStatus, V1AppInstanceConf, V1AppInstanceInfo>,
         IEntityController<V1AppInstance>
     {
 
@@ -67,7 +67,7 @@ namespace Alethic.Seq.Operator.AppInstances
         protected override Task<bool> CanCreateFromAsync(V1Instance instance, V1AppInstance entity, CancellationToken cancellationToken) => instance.CheckPermissionAsync(Lookup, entity, false, p => p.AppInstances?.Create, cancellationToken);
 
         /// <inheritdoc />
-        protected override async Task<AppInstanceInfo?> GetAsync(V1AppInstance entity, SeqConnection api, string id, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task<V1AppInstanceInfo?> GetAsync(V1AppInstance entity, SeqConnection api, string id, string defaultNamespace, CancellationToken cancellationToken)
         {
             try
             {
@@ -80,13 +80,13 @@ namespace Alethic.Seq.Operator.AppInstances
         }
 
         /// <inheritdoc />
-        protected override Task<string?> ValidateUpdateAsync(V1Instance instance, V1AppInstance entity, AppInstanceConf? conf, CancellationToken cancellationToken)
+        protected override Task<string?> ValidateUpdateAsync(V1Instance instance, V1AppInstance entity, V1AppInstanceConf? conf, CancellationToken cancellationToken)
         {
             return Task.FromResult(conf?.Validate());
         }
 
         /// <inheritdoc />
-        protected override async Task<string?> ValidateCreateAsync(V1Instance instance, V1AppInstance entity, AppInstanceConf? conf, CancellationToken cancellationToken)
+        protected override async Task<string?> ValidateCreateAsync(V1Instance instance, V1AppInstance entity, V1AppInstanceConf? conf, CancellationToken cancellationToken)
         {
             if (conf?.AppRef is null)
                 return "appRef is required to create an app instance";
@@ -98,7 +98,7 @@ namespace Alethic.Seq.Operator.AppInstances
         }
 
         /// <inheritdoc />
-        protected override async Task<string> CreateAsync(V1Instance instance, V1AppInstance entity, SeqConnection api, AppInstanceConf? conf, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task<string> CreateAsync(V1Instance instance, V1AppInstance entity, SeqConnection api, V1AppInstanceConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
             if (conf is null || await ResolveAppIdAsync(instance, entity, conf, cancellationToken) is not { } appId)
                 throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: appRef or appId is required to create an app instance.");
@@ -119,7 +119,7 @@ namespace Alethic.Seq.Operator.AppInstances
         }
 
         /// <inheritdoc />
-        protected override async Task UpdateAsync(V1Instance instance, V1AppInstance entity, SeqConnection api, string id, AppInstanceInfo? info, AppInstanceConf? conf, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task UpdateAsync(V1Instance instance, V1AppInstance entity, SeqConnection api, string id, V1AppInstanceInfo? info, V1AppInstanceConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
             if (conf is null)
                 return;
@@ -176,7 +176,7 @@ namespace Alethic.Seq.Operator.AppInstances
         /// <param name="conf"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<string?> ResolveAppIdAsync(V1Instance instance, V1AppInstance entity, AppInstanceConf conf, CancellationToken cancellationToken)
+        async Task<string?> ResolveAppIdAsync(V1Instance instance, V1AppInstance entity, V1AppInstanceConf conf, CancellationToken cancellationToken)
         {
             if (conf.AppRef is { } appRef)
                 return await ResolveReferenceIdAsync<V1App>(instance, entity, "App", appRef, i => i.Spec.InstanceRef, i => i.Status?.Id, cancellationToken);
@@ -185,12 +185,12 @@ namespace Alethic.Seq.Operator.AppInstances
         }
 
         /// <summary>
-        /// Translates an <see cref="AppInstanceEntity"/> to an <see cref="AppInstanceInfo"/>.
+        /// Translates an <see cref="AppInstanceEntity"/> to an <see cref="V1AppInstanceInfo"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <param name="plainValues">The plain values the spec gives each setting; status shows no other value.</param>
         /// <returns></returns>
-        internal static AppInstanceInfo ToInfo(AppInstanceEntity source, IReadOnlyDictionary<string, HashSet<string>> plainValues) => new AppInstanceInfo()
+        internal static V1AppInstanceInfo ToInfo(AppInstanceEntity source, IReadOnlyDictionary<string, HashSet<string>> plainValues) => new V1AppInstanceInfo()
         {
             AppId = source.AppId,
             AppName = source.AppName,
@@ -224,12 +224,12 @@ namespace Alethic.Seq.Operator.AppInstances
         /// </summary>
         /// <param name="target"></param>
         /// <param name="conf"></param>
-        /// <param name="settings">The resolved <see cref="AppInstanceConf.Settings"/>, used if the configuration sets them.</param>
+        /// <param name="settings">The resolved <see cref="V1AppInstanceConf.Settings"/>, used if the configuration sets them.</param>
         /// <param name="settingsChanged">Whether the settings have changed since they were last sent, in ways Seq cannot show.</param>
-        /// <param name="signal">The resolved <see cref="AppInstanceConf.StreamedSignalExpression"/>, used if the configuration sets it.</param>
+        /// <param name="signal">The resolved <see cref="V1AppInstanceConf.StreamedSignalExpression"/>, used if the configuration sets it.</param>
         /// <param name="checkboxes">The settings the app defines as checkboxes, if known.</param>
         /// <returns></returns>
-        internal static bool ApplyToApi(AppInstanceEntity target, AppInstanceConf conf, ResolvedAppSettings? settings, bool settingsChanged, SignalExpressionPart? signal, IReadOnlySet<string>? checkboxes = null)
+        internal static bool ApplyToApi(AppInstanceEntity target, V1AppInstanceConf conf, ResolvedAppSettings? settings, bool settingsChanged, SignalExpressionPart? signal, IReadOnlySet<string>? checkboxes = null)
         {
             var changed = false;
 

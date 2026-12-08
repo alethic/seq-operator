@@ -18,34 +18,34 @@ namespace Alethic.Seq.Operator.Shared
     {
 
         /// <summary>
-        /// Translates a <see cref="global::Seq.Api.Model.LogEvents.LogEventLevel"/> to a <see cref="LogEventLevel"/>.
+        /// Translates a <see cref="global::Seq.Api.Model.LogEvents.LogEventLevel"/> to a <see cref="V1LogEventLevel"/>.
         /// </summary>
         /// <param name="level"></param>
         /// <returns></returns>
-        public static LogEventLevel ToInfo(global::Seq.Api.Model.LogEvents.LogEventLevel level) => level switch
+        public static V1LogEventLevel ToInfo(global::Seq.Api.Model.LogEvents.LogEventLevel level) => level switch
         {
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Verbose => LogEventLevel.Verbose,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Debug => LogEventLevel.Debug,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Information => LogEventLevel.Information,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Warning => LogEventLevel.Warning,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Error => LogEventLevel.Error,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Fatal => LogEventLevel.Fatal,
+            global::Seq.Api.Model.LogEvents.LogEventLevel.Verbose => V1LogEventLevel.Verbose,
+            global::Seq.Api.Model.LogEvents.LogEventLevel.Debug => V1LogEventLevel.Debug,
+            global::Seq.Api.Model.LogEvents.LogEventLevel.Information => V1LogEventLevel.Information,
+            global::Seq.Api.Model.LogEvents.LogEventLevel.Warning => V1LogEventLevel.Warning,
+            global::Seq.Api.Model.LogEvents.LogEventLevel.Error => V1LogEventLevel.Error,
+            global::Seq.Api.Model.LogEvents.LogEventLevel.Fatal => V1LogEventLevel.Fatal,
             _ => throw new NotImplementedException(),
         };
 
         /// <summary>
-        /// Translates a <see cref="LogEventLevel"/> to a <see cref="global::Seq.Api.Model.LogEvents.LogEventLevel"/>.
+        /// Translates a <see cref="V1LogEventLevel"/> to a <see cref="global::Seq.Api.Model.LogEvents.LogEventLevel"/>.
         /// </summary>
         /// <param name="level"></param>
         /// <returns></returns>
-        public static global::Seq.Api.Model.LogEvents.LogEventLevel ToApi(LogEventLevel level) => level switch
+        public static global::Seq.Api.Model.LogEvents.LogEventLevel ToApi(V1LogEventLevel level) => level switch
         {
-            LogEventLevel.Verbose => global::Seq.Api.Model.LogEvents.LogEventLevel.Verbose,
-            LogEventLevel.Debug => global::Seq.Api.Model.LogEvents.LogEventLevel.Debug,
-            LogEventLevel.Information => global::Seq.Api.Model.LogEvents.LogEventLevel.Information,
-            LogEventLevel.Warning => global::Seq.Api.Model.LogEvents.LogEventLevel.Warning,
-            LogEventLevel.Error => global::Seq.Api.Model.LogEvents.LogEventLevel.Error,
-            LogEventLevel.Fatal => global::Seq.Api.Model.LogEvents.LogEventLevel.Fatal,
+            V1LogEventLevel.Verbose => global::Seq.Api.Model.LogEvents.LogEventLevel.Verbose,
+            V1LogEventLevel.Debug => global::Seq.Api.Model.LogEvents.LogEventLevel.Debug,
+            V1LogEventLevel.Information => global::Seq.Api.Model.LogEvents.LogEventLevel.Information,
+            V1LogEventLevel.Warning => global::Seq.Api.Model.LogEvents.LogEventLevel.Warning,
+            V1LogEventLevel.Error => global::Seq.Api.Model.LogEvents.LogEventLevel.Error,
+            V1LogEventLevel.Fatal => global::Seq.Api.Model.LogEvents.LogEventLevel.Fatal,
             _ => throw new NotImplementedException(),
         };
 
@@ -64,10 +64,10 @@ namespace Alethic.Seq.Operator.Shared
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        public static ApiKeyInputSettings ToInfo(InputSettingsPart source) => new ApiKeyInputSettings()
+        public static V1ApiKeyInputSettings ToInfo(InputSettingsPart source) => new V1ApiKeyInputSettings()
         {
             AppliedProperties = ToDictionary(source.AppliedProperties),
-            Filter = source.Filter is { } filter ? DescriptiveFilter.FromApi(filter) : null,
+            Filter = source.Filter is { } filter ? V1DescriptiveFilter.FromApi(filter) : null,
             UseServerTimestamps = source.UseServerTimestamps,
             MinimumLevel = source.MinimumLevel is { } level ? ToInfo(level) : null,
         };
@@ -79,7 +79,7 @@ namespace Alethic.Seq.Operator.Shared
         /// <param name="target"></param>
         /// <param name="source"></param>
         /// <returns></returns>
-        public static bool ApplyToApi(InputSettingsPart target, ApiKeyInputSettings source)
+        public static bool ApplyToApi(InputSettingsPart target, V1ApiKeyInputSettings source)
         {
             var changed = false;
 
@@ -108,7 +108,7 @@ namespace Alethic.Seq.Operator.Shared
                 changed = true;
             }
 
-            if (source.MinimumLevel is LogEventLevel minimumLevel && target.MinimumLevel != ToApi(minimumLevel))
+            if (source.MinimumLevel is V1LogEventLevel minimumLevel && target.MinimumLevel != ToApi(minimumLevel))
             {
                 target.MinimumLevel = ToApi(minimumLevel);
                 changed = true;
@@ -123,7 +123,7 @@ namespace Alethic.Seq.Operator.Shared
         /// <param name="target"></param>
         /// <param name="source"></param>
         /// <returns></returns>
-        public static bool ApplyToApi(DescriptiveFilterPart target, DescriptiveFilter source)
+        public static bool ApplyToApi(DescriptiveFilterPart target, V1DescriptiveFilter source)
         {
             var changed = false;
 

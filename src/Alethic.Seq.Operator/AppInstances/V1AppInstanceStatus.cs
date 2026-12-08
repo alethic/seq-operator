@@ -8,7 +8,7 @@ namespace Alethic.Seq.Operator.AppInstances
     /// The status of a <see cref="V1AppInstance"/>: the ID of the app instance in Seq, what Seq holds for it, and the
     /// conditions of the resource.
     /// </summary>
-    public class V1AppInstanceStatus : V1InstanceEntityStatus<AppInstanceInfo>
+    public class V1AppInstanceStatus : V1InstanceEntityStatus<V1AppInstanceInfo>
     {
 
         /// <inheritdoc />
@@ -17,7 +17,7 @@ namespace Alethic.Seq.Operator.AppInstances
 
         /// <inheritdoc />
         [JsonPropertyName("info")]
-        public AppInstanceInfo? Info { get; set; }
+        public V1AppInstanceInfo? Info { get; set; }
 
         /// <summary>
         /// A hash of the settings last sent to Seq, which does not return sensitive ones, so that a change to them is

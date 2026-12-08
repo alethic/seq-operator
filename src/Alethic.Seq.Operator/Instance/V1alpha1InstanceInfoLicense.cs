@@ -4,7 +4,7 @@ namespace Alethic.Seq.Operator.Instance
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="InstanceInfoLicense"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1InstanceInfoLicense"/>, frozen as released.
     /// The license of the Seq instance, as read from Seq.
     /// </summary>
     public class V1alpha1InstanceInfoLicense

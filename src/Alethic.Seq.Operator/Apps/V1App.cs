@@ -15,7 +15,7 @@ namespace Alethic.Seq.Operator.Apps
     [KubernetesEntityShortNames("seqapp")]
     public partial class V1App :
         CustomKubernetesEntity<V1AppSpec, V1AppStatus>,
-        V1InstanceEntity<V1AppSpec, V1AppStatus, AppConf, AppInfo>
+        V1InstanceEntity<V1AppSpec, V1AppStatus, V1AppConf, V1AppInfo>
     {
 
     }

@@ -6,7 +6,7 @@ namespace Alethic.Seq.Operator.ApiKey
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="ApiKeyInputSettingsInit"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1ApiKeyInputSettingsInit"/>, frozen as released.
     /// Input settings applied only when the operator creates the API key.
     /// </summary>
     public class V1alpha1ApiKeyInputSettingsInit

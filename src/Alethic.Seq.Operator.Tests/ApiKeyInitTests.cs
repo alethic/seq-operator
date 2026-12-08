@@ -16,7 +16,7 @@ namespace Alethic.Seq.Operator.Tests
         /// <summary>
         /// Builds an init that sets the minimum level of the input settings.
         /// </summary>
-        static ApiKeyInit InitWithLevel() => new() { InputSettings = new() { MinimumLevel = LogEventLevel.Information } };
+        static V1ApiKeyInit InitWithLevel() => new() { InputSettings = new() { MinimumLevel = V1LogEventLevel.Information } };
 
         /// <summary>
         /// An init setting the minimum level passes validation with no conf, and with a conf whose input settings leave
@@ -26,7 +26,7 @@ namespace Alethic.Seq.Operator.Tests
         public void InitAloneIsValid()
         {
             Assert.IsNull(InitWithLevel().Validate(null));
-            Assert.IsNull(InitWithLevel().Validate(new ApiKeyConf { Title = "a", InputSettings = new() { UseServerTimestamps = true } }));
+            Assert.IsNull(InitWithLevel().Validate(new V1ApiKeyConf { Title = "a", InputSettings = new() { UseServerTimestamps = true } }));
         }
 
         /// <summary>
@@ -35,7 +35,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void MinimumLevelInBothIsRejected()
         {
-            var conf = new ApiKeyConf { InputSettings = new() { MinimumLevel = LogEventLevel.Debug } };
+            var conf = new V1ApiKeyConf { InputSettings = new() { MinimumLevel = V1LogEventLevel.Debug } };
             Assert.IsNotNull(InitWithLevel().Validate(conf));
         }
 
@@ -46,9 +46,9 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void EmptyInitIsValidAlongsideConf()
         {
-            var conf = new ApiKeyConf { InputSettings = new() { MinimumLevel = LogEventLevel.Debug } };
-            Assert.IsNull(new ApiKeyInit().Validate(conf));
-            Assert.IsNull(new ApiKeyInit { InputSettings = new() }.Validate(conf));
+            var conf = new V1ApiKeyConf { InputSettings = new() { MinimumLevel = V1LogEventLevel.Debug } };
+            Assert.IsNull(new V1ApiKeyInit().Validate(conf));
+            Assert.IsNull(new V1ApiKeyInit { InputSettings = new() }.Validate(conf));
         }
 
     }

@@ -4,7 +4,7 @@ namespace Alethic.Seq.Operator.Instance
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="InstanceRemoteAuthenticationSpec"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1InstanceRemoteAuthenticationSpec"/>, frozen as released.
     /// One way of authenticating with a remote Seq instance. If both <see cref="Token"/> and <see cref="Login"/> are
     /// given, the token is tried first.
     /// </summary>

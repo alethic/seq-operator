@@ -8,7 +8,7 @@ namespace Alethic.Seq.Operator.Alerts
     /// <summary>
     /// The spec of an Alert resource.
     /// </summary>
-    public class V1AlertSpec : V1InstanceEntitySpec<AlertConf>
+    public class V1AlertSpec : V1InstanceEntitySpec<V1AlertConf>
     {
 
         /// <summary>
@@ -23,7 +23,7 @@ namespace Alethic.Seq.Operator.Alerts
         /// </summary>
         [JsonPropertyName("conf")]
         [Required]
-        public AlertConf? Conf { get; set; }
+        public V1AlertConf? Conf { get; set; }
 
     }
 

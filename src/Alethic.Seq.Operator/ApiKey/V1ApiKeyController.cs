@@ -42,7 +42,7 @@ namespace Alethic.Seq.Operator.ApiKey
     [EntityRbac(typeof(V1Secret), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(Eventsv1Event), Verbs = RbacVerb.All)]
     public partial class V1ApiKeyController :
-        V1InstanceEntityController<V1ApiKey, V1ApiKeySpec, V1ApiKeyStatus, ApiKeyConf, ApiKeyInfo>,
+        V1InstanceEntityController<V1ApiKey, V1ApiKeySpec, V1ApiKeyStatus, V1ApiKeyConf, V1ApiKeyInfo>,
         IEntityController<V1ApiKey>
     {
 
@@ -95,24 +95,24 @@ namespace Alethic.Seq.Operator.ApiKey
         }
 
         /// <summary>
-        /// Returns whether the given <see cref="InstanceApiKeyPermissions"/> allow an ApiKey to be assigned the specified
+        /// Returns whether the given <see cref="V1InstanceApiKeyPermissions"/> allow an ApiKey to be assigned the specified
         /// Seq permission, or <c>null</c> if they do not say.
         /// </summary>
         /// <param name="permissions"></param>
         /// <param name="permission"></param>
         /// <returns></returns>
-        internal static bool? IsPermissionGranted(InstanceApiKeyPermissions? permissions, ApiKeyPermission permission) => permission switch
+        internal static bool? IsPermissionGranted(V1InstanceApiKeyPermissions? permissions, V1ApiKeyPermission permission) => permission switch
         {
-            ApiKeyPermission.Public => permissions?.SetPublic,
-            ApiKeyPermission.Ingest => permissions?.SetIngest,
-            ApiKeyPermission.Read => permissions?.SetRead,
-            ApiKeyPermission.Write => permissions?.SetWrite,
-            ApiKeyPermission.Project => permissions?.SetProject,
-            ApiKeyPermission.System => permissions?.SetSystem,
-            ApiKeyPermission.Organization => permissions?.SetOrganization,
+            V1ApiKeyPermission.Public => permissions?.SetPublic,
+            V1ApiKeyPermission.Ingest => permissions?.SetIngest,
+            V1ApiKeyPermission.Read => permissions?.SetRead,
+            V1ApiKeyPermission.Write => permissions?.SetWrite,
+            V1ApiKeyPermission.Project => permissions?.SetProject,
+            V1ApiKeyPermission.System => permissions?.SetSystem,
+            V1ApiKeyPermission.Organization => permissions?.SetOrganization,
 #pragma warning disable CS0618
             // Setup was split into Project and System, so it requires both
-            ApiKeyPermission.Setup => permissions?.SetProject is true && permissions?.SetSystem is true,
+            V1ApiKeyPermission.Setup => permissions?.SetProject is true && permissions?.SetSystem is true,
 #pragma warning restore CS0618
             _ => false,
         };
@@ -123,7 +123,7 @@ namespace Alethic.Seq.Operator.ApiKey
         /// </summary>
         /// <param name="permission"></param>
         /// <returns></returns>
-        internal static bool IsPermissionGrantedByDefault(ApiKeyPermission permission) => permission is ApiKeyPermission.Public or ApiKeyPermission.Ingest;
+        internal static bool IsPermissionGrantedByDefault(V1ApiKeyPermission permission) => permission is V1ApiKeyPermission.Public or V1ApiKeyPermission.Ingest;
 
         /// <summary>
         /// Returns the Seq permissions in <paramref name="permissions"/> that the Instance does not permit an ApiKey in the
@@ -133,7 +133,7 @@ namespace Alethic.Seq.Operator.ApiKey
         /// <param name="ns"></param>
         /// <param name="permissions"></param>
         /// <returns></returns>
-        internal static List<ApiKeyPermission> GetDeniedPermissions(V1Instance instance, V1Namespace ns, IEnumerable<ApiKeyPermission> permissions)
+        internal static List<V1ApiKeyPermission> GetDeniedPermissions(V1Instance instance, V1Namespace ns, IEnumerable<V1ApiKeyPermission> permissions)
         {
             return permissions
                 .Distinct()
@@ -208,7 +208,7 @@ namespace Alethic.Seq.Operator.ApiKey
         }
 
         /// <inheritdoc />
-        protected override async Task<ApiKeyInfo?> GetAsync(V1ApiKey entity, SeqConnection api, string id, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task<V1ApiKeyInfo?> GetAsync(V1ApiKey entity, SeqConnection api, string id, string defaultNamespace, CancellationToken cancellationToken)
         {
             try
             {
@@ -221,7 +221,7 @@ namespace Alethic.Seq.Operator.ApiKey
         }
 
         /// <inheritdoc />
-        protected override async Task<string?> ValidateUpdateAsync(V1Instance instance, V1ApiKey entity, ApiKeyConf? conf, CancellationToken cancellationToken)
+        protected override async Task<string?> ValidateUpdateAsync(V1Instance instance, V1ApiKey entity, V1ApiKeyConf? conf, CancellationToken cancellationToken)
         {
             var ns = await Lookup.ResolveNamespaceAsync(entity.Namespace(), cancellationToken);
             if (ns is null)
@@ -240,7 +240,7 @@ namespace Alethic.Seq.Operator.ApiKey
         }
 
         /// <inheritdoc />
-        protected override async Task<string?> ValidateCreateAsync(V1Instance instance, V1ApiKey entity, ApiKeyConf? conf, CancellationToken cancellationToken)
+        protected override async Task<string?> ValidateCreateAsync(V1Instance instance, V1ApiKey entity, V1ApiKeyConf? conf, CancellationToken cancellationToken)
         {
             if (entity.Spec.Init?.Validate(conf) is string msg)
                 return msg;
@@ -249,14 +249,14 @@ namespace Alethic.Seq.Operator.ApiKey
         }
 
         /// <inheritdoc />
-        protected override async Task<string> CreateAsync(V1Instance instance, V1ApiKey entity, SeqConnection api, ApiKeyConf? conf, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task<string> CreateAsync(V1Instance instance, V1ApiKey entity, SeqConnection api, V1ApiKeyConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
             // create a new entity
             var create = new ApiKeyEntity();
             ApplyToApi(entity, create, conf);
 
             // starting values, which later reconciles leave alone
-            if (entity.Spec.Init?.InputSettings?.MinimumLevel is Shared.LogEventLevel minimumLevel)
+            if (entity.Spec.Init?.InputSettings?.MinimumLevel is Shared.V1LogEventLevel minimumLevel)
                 create.InputSettings.MinimumLevel = ToApi(minimumLevel);
 
             // entity specifies an existing secret, this may be a token source
@@ -288,7 +288,7 @@ namespace Alethic.Seq.Operator.ApiKey
         }
 
         /// <inheritdoc />
-        protected override async Task UpdateAsync(V1Instance instance, V1ApiKey entity, SeqConnection api, string id, ApiKeyInfo? info, ApiKeyConf? conf, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task UpdateAsync(V1Instance instance, V1ApiKey entity, SeqConnection api, string id, V1ApiKeyInfo? info, V1ApiKeyConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
             await ApplySecretAsync(entity, api.Client.ServerUrl, null, defaultNamespace, cancellationToken);
             await api.ApiKeys.UpdateAsync(ApplyToApi(entity, await api.ApiKeys.FindAsync(id, cancellationToken), conf), cancellationToken);
@@ -395,13 +395,13 @@ namespace Alethic.Seq.Operator.ApiKey
         }
 
         /// <summary>
-        /// Translates a <see cref="ApiKeyEntity"/> to a <see cref="ApiKeyInfo"/>.
+        /// Translates a <see cref="ApiKeyEntity"/> to a <see cref="V1ApiKeyInfo"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        ApiKeyInfo ToInfo(ApiKeyEntity source)
+        V1ApiKeyInfo ToInfo(ApiKeyEntity source)
         {
-            return new ApiKeyInfo()
+            return new V1ApiKeyInfo()
             {
                 TokenPrefix = source.TokenPrefix,
                 Title = source.Title,
@@ -413,33 +413,33 @@ namespace Alethic.Seq.Operator.ApiKey
         }
 
         /// <summary>
-        /// Translates a <see cref="Permission"/> to a <see cref="ApiKeyPermission"/>.
+        /// Translates a <see cref="Permission"/> to a <see cref="V1ApiKeyPermission"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
         /// <exception cref="NotImplementedException"></exception>
-        ApiKeyPermission ToInfo(Permission source) => source switch
+        V1ApiKeyPermission ToInfo(Permission source) => source switch
         {
-            Permission.Undefined => ApiKeyPermission.Undefined,
-            Permission.Public => ApiKeyPermission.Public,
-            Permission.Ingest => ApiKeyPermission.Ingest,
-            Permission.Read => ApiKeyPermission.Read,
-            Permission.Write => ApiKeyPermission.Write,
-            Permission.Setup => ApiKeyPermission.Setup,
-            Permission.Project => ApiKeyPermission.Project,
-            Permission.System => ApiKeyPermission.System,
-            Permission.Organization => ApiKeyPermission.Organization,
+            Permission.Undefined => V1ApiKeyPermission.Undefined,
+            Permission.Public => V1ApiKeyPermission.Public,
+            Permission.Ingest => V1ApiKeyPermission.Ingest,
+            Permission.Read => V1ApiKeyPermission.Read,
+            Permission.Write => V1ApiKeyPermission.Write,
+            Permission.Setup => V1ApiKeyPermission.Setup,
+            Permission.Project => V1ApiKeyPermission.Project,
+            Permission.System => V1ApiKeyPermission.System,
+            Permission.Organization => V1ApiKeyPermission.Organization,
             _ => throw new NotImplementedException(),
         };
 
         /// <summary>
-        /// Translates a <see cref="InputSettingsPart"/> to a <see cref="ApiKeyInputSettings"/>.
+        /// Translates a <see cref="InputSettingsPart"/> to a <see cref="V1ApiKeyInputSettings"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        ApiKeyInputSettings ToInfo(InputSettingsPart source)
+        V1ApiKeyInputSettings ToInfo(InputSettingsPart source)
         {
-            return new ApiKeyInputSettings()
+            return new V1ApiKeyInputSettings()
             {
                 AppliedProperties = source.AppliedProperties.GroupBy(i => i.Name).ToDictionary(i => i.Key, i => (string?)i.First().Value),
                 Filter = ToInfo(source.Filter),
@@ -449,11 +449,11 @@ namespace Alethic.Seq.Operator.ApiKey
         }
 
         /// <summary>
-        /// Transforms a <see cref="DescriptiveFilterPart"/> to a <see cref="DescriptiveFilter"/>.
+        /// Transforms a <see cref="DescriptiveFilterPart"/> to a <see cref="V1DescriptiveFilter"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        DescriptiveFilter ToInfo(DescriptiveFilterPart source) => new DescriptiveFilter()
+        V1DescriptiveFilter ToInfo(DescriptiveFilterPart source) => new V1DescriptiveFilter()
         {
             DescriptionIsExcluded = source.DescriptionIsExcluded,
             Description = source.Description,
@@ -462,19 +462,19 @@ namespace Alethic.Seq.Operator.ApiKey
         };
 
         /// <summary>
-        /// Translates a <see cref="LogEventLevel"/> to a <see cref="LogEventLevel"/>
+        /// Translates a <see cref="V1LogEventLevel"/> to a <see cref="V1LogEventLevel"/>
         /// </summary>
         /// <param name="level"></param>
         /// <returns></returns>
         /// <exception cref="NotImplementedException"></exception>
-        Shared.LogEventLevel ToInfo(global::Seq.Api.Model.LogEvents.LogEventLevel level) => level switch
+        Shared.V1LogEventLevel ToInfo(global::Seq.Api.Model.LogEvents.LogEventLevel level) => level switch
         {
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Verbose => Shared.LogEventLevel.Verbose,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Debug => Shared.LogEventLevel.Debug,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Information => Shared.LogEventLevel.Information,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Warning => Shared.LogEventLevel.Warning,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Error => Shared.LogEventLevel.Error,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Fatal => Shared.LogEventLevel.Fatal,
+            global::Seq.Api.Model.LogEvents.LogEventLevel.Verbose => Shared.V1LogEventLevel.Verbose,
+            global::Seq.Api.Model.LogEvents.LogEventLevel.Debug => Shared.V1LogEventLevel.Debug,
+            global::Seq.Api.Model.LogEvents.LogEventLevel.Information => Shared.V1LogEventLevel.Information,
+            global::Seq.Api.Model.LogEvents.LogEventLevel.Warning => Shared.V1LogEventLevel.Warning,
+            global::Seq.Api.Model.LogEvents.LogEventLevel.Error => Shared.V1LogEventLevel.Error,
+            global::Seq.Api.Model.LogEvents.LogEventLevel.Fatal => Shared.V1LogEventLevel.Fatal,
             _ => throw new NotImplementedException(),
         };
 
@@ -485,7 +485,7 @@ namespace Alethic.Seq.Operator.ApiKey
         /// <param name="target"></param>
         /// <param name="conf"></param>
         /// <returns></returns>
-        ApiKeyEntity ApplyToApi(V1ApiKey entity, ApiKeyEntity target, ApiKeyConf? conf)
+        ApiKeyEntity ApplyToApi(V1ApiKey entity, ApiKeyEntity target, V1ApiKeyConf? conf)
         {
             var title = conf?.Title ?? "SeqOperatorApiKey_" + entity.Uid();
             if (title is not null)
@@ -501,12 +501,12 @@ namespace Alethic.Seq.Operator.ApiKey
         }
 
         /// <summary>
-        /// Transforms the entity version of <see cref="ApiKeyPermission"/> into the API version.
+        /// Transforms the entity version of <see cref="V1ApiKeyPermission"/> into the API version.
         /// </summary>
         /// <param name="target"></param>
         /// <param name="permissions"></param>
         /// <returns></returns>
-        void ApplyToApi(ApiKeyEntity target, ApiKeyPermission[] permissions)
+        void ApplyToApi(ApiKeyEntity target, V1ApiKeyPermission[] permissions)
         {
             target.AssignedPermissions.Clear();
             foreach (var i in permissions)
@@ -514,33 +514,33 @@ namespace Alethic.Seq.Operator.ApiKey
         }
 
         /// <summary>
-        /// Transforms the entity version of <see cref="ApiKeyPermission"/> into the API version.
+        /// Transforms the entity version of <see cref="V1ApiKeyPermission"/> into the API version.
         /// </summary>
         /// <param name="permission"></param>
         /// <returns></returns>
         /// <exception cref="NotImplementedException"></exception>
-        Permission ToApi(ApiKeyPermission permission) => permission switch
+        Permission ToApi(V1ApiKeyPermission permission) => permission switch
         {
-            ApiKeyPermission.Undefined => Permission.Undefined,
-            ApiKeyPermission.Public => Permission.Public,
-            ApiKeyPermission.Ingest => Permission.Ingest,
-            ApiKeyPermission.Read => Permission.Read,
-            ApiKeyPermission.Write => Permission.Write,
-            ApiKeyPermission.Setup => Permission.Setup,
-            ApiKeyPermission.Project => Permission.Project,
-            ApiKeyPermission.System => Permission.System,
-            ApiKeyPermission.Organization => Permission.Organization,
+            V1ApiKeyPermission.Undefined => Permission.Undefined,
+            V1ApiKeyPermission.Public => Permission.Public,
+            V1ApiKeyPermission.Ingest => Permission.Ingest,
+            V1ApiKeyPermission.Read => Permission.Read,
+            V1ApiKeyPermission.Write => Permission.Write,
+            V1ApiKeyPermission.Setup => Permission.Setup,
+            V1ApiKeyPermission.Project => Permission.Project,
+            V1ApiKeyPermission.System => Permission.System,
+            V1ApiKeyPermission.Organization => Permission.Organization,
             _ => throw new NotImplementedException(),
         };
 
 
         /// <summary>
-        /// Applies the <see cref="ApiKeyInputSettings"/> to the API version.
+        /// Applies the <see cref="V1ApiKeyInputSettings"/> to the API version.
         /// </summary>
         /// <param name="target"></param>
         /// <param name="source"></param>
         /// <returns></returns>
-        void ApplyToApi(InputSettingsPart target, ApiKeyInputSettings source)
+        void ApplyToApi(InputSettingsPart target, V1ApiKeyInputSettings source)
         {
             target.AppliedProperties.Clear();
             foreach (var kvp in source.AppliedProperties ?? [])
@@ -552,16 +552,16 @@ namespace Alethic.Seq.Operator.ApiKey
             if (source.UseServerTimestamps is bool b)
                 target.UseServerTimestamps = b;
 
-            if (source.MinimumLevel is Shared.LogEventLevel l)
+            if (source.MinimumLevel is Shared.V1LogEventLevel l)
                 target.MinimumLevel = ToApi(l);
         }
 
         /// <summary>
-        /// Applies the <see cref="DescriptiveFilter"/> to the API version.
+        /// Applies the <see cref="V1DescriptiveFilter"/> to the API version.
         /// </summary>
         /// <param name="target"></param>
         /// <param name="source"></param>
-        void ApplyToApi(DescriptiveFilterPart target, DescriptiveFilter source)
+        void ApplyToApi(DescriptiveFilterPart target, V1DescriptiveFilter source)
         {
             if (source.DescriptionIsExcluded is bool descriptionIsExcluded)
                 target.DescriptionIsExcluded = descriptionIsExcluded;
@@ -574,19 +574,19 @@ namespace Alethic.Seq.Operator.ApiKey
         }
 
         /// <summary>
-        /// Transforms a <see cref="LogEventLevel"/> to a <see cref="LogEventLevel"/>
+        /// Transforms a <see cref="V1LogEventLevel"/> to a <see cref="V1LogEventLevel"/>
         /// </summary>
         /// <param name="level"></param>
         /// <returns></returns>
         /// <exception cref="NotImplementedException"></exception>
-        global::Seq.Api.Model.LogEvents.LogEventLevel ToApi(Shared.LogEventLevel level) => level switch
+        global::Seq.Api.Model.LogEvents.LogEventLevel ToApi(Shared.V1LogEventLevel level) => level switch
         {
-            Shared.LogEventLevel.Verbose => global::Seq.Api.Model.LogEvents.LogEventLevel.Verbose,
-            Shared.LogEventLevel.Debug => global::Seq.Api.Model.LogEvents.LogEventLevel.Debug,
-            Shared.LogEventLevel.Information => global::Seq.Api.Model.LogEvents.LogEventLevel.Information,
-            Shared.LogEventLevel.Warning => global::Seq.Api.Model.LogEvents.LogEventLevel.Warning,
-            Shared.LogEventLevel.Error => global::Seq.Api.Model.LogEvents.LogEventLevel.Error,
-            Shared.LogEventLevel.Fatal => global::Seq.Api.Model.LogEvents.LogEventLevel.Fatal,
+            Shared.V1LogEventLevel.Verbose => global::Seq.Api.Model.LogEvents.LogEventLevel.Verbose,
+            Shared.V1LogEventLevel.Debug => global::Seq.Api.Model.LogEvents.LogEventLevel.Debug,
+            Shared.V1LogEventLevel.Information => global::Seq.Api.Model.LogEvents.LogEventLevel.Information,
+            Shared.V1LogEventLevel.Warning => global::Seq.Api.Model.LogEvents.LogEventLevel.Warning,
+            Shared.V1LogEventLevel.Error => global::Seq.Api.Model.LogEvents.LogEventLevel.Error,
+            Shared.V1LogEventLevel.Fatal => global::Seq.Api.Model.LogEvents.LogEventLevel.Fatal,
             _ => throw new NotImplementedException(),
         };
 

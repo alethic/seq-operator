@@ -5,7 +5,7 @@ namespace Alethic.Seq.Operator.ApiKey
 {
 
     /// <summary>
-    /// The v1alpha1 form of <see cref="ApiKeyInfo"/>, frozen as released.
+    /// The v1alpha1 form of <see cref="V1ApiKeyInfo"/>, frozen as released.
     /// The API key as Seq holds it, mirrored in the status of an ApiKey resource. Seq never returns the token.
     /// </summary>
     public class V1alpha1ApiKeyInfo

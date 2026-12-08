@@ -16,7 +16,7 @@ namespace Alethic.Seq.Operator.ApiKey
     [KubernetesEntityShortNames("seqapikey")]
     public partial class V1ApiKey :
         CustomKubernetesEntity<V1ApiKeySpec, V1ApiKeyStatus>,
-        V1InstanceEntity<V1ApiKeySpec, V1ApiKeyStatus, ApiKeyConf, ApiKeyInfo>
+        V1InstanceEntity<V1ApiKeySpec, V1ApiKeyStatus, V1ApiKeyConf, V1ApiKeyInfo>
     {
         
     }

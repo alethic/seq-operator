@@ -40,7 +40,7 @@ namespace Alethic.Seq.Operator.NuGetFeeds
     [EntityRbac(typeof(V1Secret), Verbs = RbacVerb.List | RbacVerb.Get)]
     [EntityRbac(typeof(Eventsv1Event), Verbs = RbacVerb.All)]
     public partial class V1NuGetFeedController :
-        V1InstanceEntityController<V1NuGetFeed, V1NuGetFeedSpec, V1NuGetFeedStatus, NuGetFeedConf, NuGetFeedInfo>,
+        V1InstanceEntityController<V1NuGetFeed, V1NuGetFeedSpec, V1NuGetFeedStatus, V1NuGetFeedConf, V1NuGetFeedInfo>,
         IEntityController<V1NuGetFeed>
     {
 
@@ -76,7 +76,7 @@ namespace Alethic.Seq.Operator.NuGetFeeds
         }
 
         /// <inheritdoc />
-        protected override async Task<NuGetFeedInfo?> GetAsync(V1NuGetFeed entity, SeqConnection api, string id, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task<V1NuGetFeedInfo?> GetAsync(V1NuGetFeed entity, SeqConnection api, string id, string defaultNamespace, CancellationToken cancellationToken)
         {
             try
             {
@@ -89,13 +89,13 @@ namespace Alethic.Seq.Operator.NuGetFeeds
         }
 
         /// <inheritdoc />
-        protected override Task<string?> ValidateUpdateAsync(V1Instance instance, V1NuGetFeed entity, NuGetFeedConf? conf, CancellationToken cancellationToken)
+        protected override Task<string?> ValidateUpdateAsync(V1Instance instance, V1NuGetFeed entity, V1NuGetFeedConf? conf, CancellationToken cancellationToken)
         {
             return Task.FromResult(conf?.Validate());
         }
 
         /// <inheritdoc />
-        protected override async Task<string?> ValidateCreateAsync(V1Instance instance, V1NuGetFeed entity, NuGetFeedConf? conf, CancellationToken cancellationToken)
+        protected override async Task<string?> ValidateCreateAsync(V1Instance instance, V1NuGetFeed entity, V1NuGetFeedConf? conf, CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(conf?.Name))
                 return "name is required to create a feed";
@@ -107,7 +107,7 @@ namespace Alethic.Seq.Operator.NuGetFeeds
         }
 
         /// <inheritdoc />
-        protected override async Task<string> CreateAsync(V1Instance instance, V1NuGetFeed entity, SeqConnection api, NuGetFeedConf? conf, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task<string> CreateAsync(V1Instance instance, V1NuGetFeed entity, SeqConnection api, V1NuGetFeedConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
             var data = await api.Feeds.TemplateAsync(cancellationToken);
 
@@ -124,7 +124,7 @@ namespace Alethic.Seq.Operator.NuGetFeeds
         }
 
         /// <inheritdoc />
-        protected override async Task UpdateAsync(V1Instance instance, V1NuGetFeed entity, SeqConnection api, string id, NuGetFeedInfo? info, NuGetFeedConf? conf, string defaultNamespace, CancellationToken cancellationToken)
+        protected override async Task UpdateAsync(V1Instance instance, V1NuGetFeed entity, SeqConnection api, string id, V1NuGetFeedInfo? info, V1NuGetFeedConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
             if (conf is null)
                 return;
@@ -158,7 +158,7 @@ namespace Alethic.Seq.Operator.NuGetFeeds
         /// <param name="conf"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<(string? Password, string? Hash)> ResolvePasswordAsync(V1NuGetFeed entity, NuGetFeedConf? conf, CancellationToken cancellationToken)
+        async Task<(string? Password, string? Hash)> ResolvePasswordAsync(V1NuGetFeed entity, V1NuGetFeedConf? conf, CancellationToken cancellationToken)
         {
             if (conf?.PasswordRef is not { } passwordRef)
                 return (null, null);
@@ -168,11 +168,11 @@ namespace Alethic.Seq.Operator.NuGetFeeds
         }
 
         /// <summary>
-        /// Translates a <see cref="NuGetFeedEntity"/> to a <see cref="NuGetFeedInfo"/>.
+        /// Translates a <see cref="NuGetFeedEntity"/> to a <see cref="V1NuGetFeedInfo"/>.
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        internal static NuGetFeedInfo ToInfo(NuGetFeedEntity source) => new NuGetFeedInfo()
+        internal static V1NuGetFeedInfo ToInfo(NuGetFeedEntity source) => new V1NuGetFeedInfo()
         {
             Name = source.Name,
             Location = source.Location,
@@ -189,7 +189,7 @@ namespace Alethic.Seq.Operator.NuGetFeeds
         /// <param name="password"></param>
         /// <param name="sendPassword"></param>
         /// <returns></returns>
-        internal static bool ApplyToApi(NuGetFeedEntity target, NuGetFeedConf conf, string? password, bool sendPassword)
+        internal static bool ApplyToApi(NuGetFeedEntity target, V1NuGetFeedConf conf, string? password, bool sendPassword)
         {
             var changed = false;
 
