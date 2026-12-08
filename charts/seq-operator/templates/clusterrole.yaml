@@ -20,6 +20,7 @@ rules:
   - nugetfeeds
   - apps
   - appinstances
+  - dashboards
   verbs:
   - '*'
 - apiGroups:
@@ -164,6 +165,14 @@ rules:
   - seq.k8s.datalust.co
   resources:
   - appinstances/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - seq.k8s.datalust.co
+  resources:
+  - dashboards/status
   verbs:
   - get
   - update

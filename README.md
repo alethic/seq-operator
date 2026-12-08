@@ -60,6 +60,7 @@ All resources are in the `seq.k8s.datalust.co/v1` API group.
 | `NuGetFeed` | `seqnugetfeed` | A NuGet feed Seq installs apps from. |
 | `App` | `seqapp` | A Seq app: a package installed from a feed. |
 | `AppInstance` | `seqappinstance` | A configured instance of a Seq app, such as one that sends email. |
+| `Dashboard` | `seqdashboard` | A shared Seq dashboard and its charts. |
 
 Everything other than `Instance` points at an Instance with `spec.instanceRef`, and puts the settings it
 manages under `spec.conf`.
@@ -521,6 +522,93 @@ as days. Status writes them the same way, such as `5m0s`. `select`, `groupBy`,
 The alert's status shows it as Seq has it, with its signals written in Seq's own notation (`,` for "and", `~` for
 "or").
 
+### Dashboards
+
+A Dashboard creates a shared Seq dashboard. As on the other resources, anything left out of `conf` is not changed
+in Seq, and the dashboard starts from Seq's own defaults, with no charts. Only `title` is required.
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: Dashboard
+metadata:
+  name: orders
+  namespace: logging
+spec:
+  instanceRef:
+    name: seq
+  conf:
+    title: Orders
+    protected: true
+    signalExpression:
+      signalRef:
+        name: orders
+    charts:
+    - title: Requests
+      displayStyle:
+        widthColumns: 8
+      queries:
+      - measurements:
+        - label: count
+          value: count(*)
+        displayStyle:
+          type: Line
+          lineFillToZeroY: true
+    - title: Errors by service
+      description: Errors and exceptions, by the service that raised them
+      signalExpression:
+        signalRef:
+          id: signal-m33301
+      displayStyle:
+        widthColumns: 4
+        heightRows: 2
+      queries:
+      - measurements:
+        - label: errors
+          value: count(*)
+        where: Environment = 'production'
+        groupBy:
+        - Service
+        having: errors > 0
+        orderBy:
+        - errors desc
+        limit: 10
+        displayStyle:
+          type: Bar
+          barOverlaySum: true
+          palette: Reds
+    - title: Metric series by service
+      queries:
+      - dataSource: Series
+        joins:
+        - setFunctionCall: unnest(@Resource)
+          alias: r
+        measurements:
+        - label: series
+          value: count(*)
+        groupBy:
+        - r.service.name
+        displayStyle:
+          type: Table
+```
+
+`signalExpression` works as it does on an Alert, and can be set on the dashboard, on a chart and on a query: each
+limits the events further. `charts` lists the charts in the order Seq shows them. Each chart is matched to the one
+Seq has with the same `title`, so it keeps its id in Seq, and any field the spec leaves out, when charts are added,
+removed, reordered or edited in Seq. A chart whose title Seq doesn't have is new and takes Seq's defaults: six
+columns wide and one row high, with a `Line` display. A chart's queries are matched to that chart's queries by
+position, in the same way. A chart therefore needs a `title`, and every measurement a `label` as well as a `value`.
+
+A query reads the log events and trace spans unless its `dataSource` is `Series`, Seq's metrics. `joins` adds
+lateral joins to its `from` clause, each a `setFunctionCall` such as `unnest(@Resource)` and the `alias` the rest of
+the query refers to its rows by; `kind` can be left out, since `Lateral` is the only kind Seq has.
+
+`widthColumns` is in twelfths of the dashboard's width, from 1 to 12, and `heightRows` is at least 1. A query's
+`displayStyle.type` is one of `Line`, `Bar`, `Point`, `Value`, `Pie`, `Table` or `Heatmap`, and its `palette` one of
+`Default`, `Reds`, `Greens`, `Blues` or `OrangePurple`. `charts`, `queries`, `joins`, `measurements`, `groupBy` and
+`orderBy` replace what Seq has when they're set; an empty list clears it. An empty `where`, `having` or
+`description` clears it, and `limit: 0` leaves the row limit to Seq. The dashboard's status shows it as Seq has it,
+with each chart's and query's id.
+
 ### Which namespaces may use an Instance
 
 By default an Instance accepts every kind of resource from its own namespace only. To change this, set
@@ -531,9 +619,9 @@ resource's namespace decides what it may do. `from` is one of `Same` (the defaul
 Setting `spec.permissions` replaces the defaults entirely.
 
 Each entry takes `apiKeys`, `alerts`, `signals` and `retentionPolicies`, each with `create` (create new objects in
-Seq) and `attach` (adopt existing ones), and `nuGetFeeds`, `apps` and `appInstances`, each with `create` only: those
-resources never adopt an object Seq already has, so there is nothing to attach to. A kind an entry leaves out may do
-nothing.
+Seq) and `attach` (adopt existing ones), and `nuGetFeeds`, `apps`, `appInstances` and `dashboards`, each with
+`create` only: those resources never adopt an object Seq already has, so there is nothing to attach to. A kind an
+entry leaves out may do nothing.
 `apiKeys` also controls what a key may be:
 
 | flag | controls | when not set |
@@ -598,6 +686,13 @@ object in Seq. Without the Instance it has no way to reach Seq, and holding on w
 namespace being deleted with it, stuck in `Terminating`. A deployed Instance takes its Seq server with it anyway.
 
 ## Upgrading
+
+### Dashboards
+
+This release adds the `Dashboard` kind. If you manage the CRDs yourself (`crds.enabled: false`), apply the new CRD
+before upgrading the operator. An Instance that sets `spec.permissions` must add `dashboards` to the entries that
+should use them; the defaults only apply when `spec.permissions` is not set. Like the other permissions only `v1`
+has, `dashboards` is lost if an Instance is written through `v1alpha1`.
 
 ### Apps, app instances and feeds
 

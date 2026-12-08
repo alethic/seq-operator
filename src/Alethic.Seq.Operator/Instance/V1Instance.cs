@@ -62,6 +62,10 @@ namespace Alethic.Seq.Operator.Instance
             {
                 Create = true,
             },
+            Dashboards = new V1InstanceDashboardPermissions()
+            {
+                Create = true,
+            },
             NuGetFeeds = new V1InstanceNuGetFeedPermissions()
             {
                 Create = true,

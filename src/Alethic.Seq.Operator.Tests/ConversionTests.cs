@@ -140,7 +140,7 @@ namespace Alethic.Seq.Operator.Tests
                 Remote = new V1InstanceRemoteSpec { Endpoint = "http://seq" },
                 Permissions =
                 [
-                    new V1InstancePermission { Namespaces = new() { From = V1InstancePermissionNamespaceFrom.Same }, Alerts = new() { Create = true }, Apps = new() { Create = true } },
+                    new V1InstancePermission { Namespaces = new() { From = V1InstancePermissionNamespaceFrom.Same }, Alerts = new() { Create = true }, Apps = new() { Create = true }, Dashboards = new() { Create = true } },
                     new V1InstancePermission { Namespaces = new() { From = V1InstancePermissionNamespaceFrom.All }, Signals = new() { Attach = true }, AppInstances = new() { Create = true } },
                 ],
             },
@@ -164,8 +164,8 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// v1alpha1 permissions have no place for nuGetFeeds, apps and appInstances, so an Instance written back through
-        /// v1alpha1 loses them.
+        /// v1alpha1 permissions have no place for nuGetFeeds, apps, appInstances and dashboards, so an Instance written
+        /// back through v1alpha1 loses them.
         /// </summary>
         [TestMethod]
         public void InstanceWrittenThroughV1alpha1LosesTheNewPermissions()
@@ -174,6 +174,7 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsTrue(instance.Spec.Permissions![0].Alerts!.Create);
             Assert.IsNull(instance.Spec.Permissions[0].Apps);
             Assert.IsNull(instance.Spec.Permissions[1].AppInstances);
+            Assert.IsNull(instance.Spec.Permissions[0].Dashboards);
         }
 
         /// <summary>

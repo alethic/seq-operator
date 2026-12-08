@@ -40,6 +40,12 @@ namespace Alethic.Seq.Operator.Instance
         public V1InstanceApiKeyPermissions? ApiKeys { get; set; }
 
         /// <summary>
+        /// Permissions to apply to dashboards.
+        /// </summary>
+        [JsonPropertyName("dashboards")]
+        public V1InstanceDashboardPermissions? Dashboards { get; set; }
+
+        /// <summary>
         /// Permissions to apply to NuGet feeds.
         /// </summary>
         [JsonPropertyName("nuGetFeeds")]

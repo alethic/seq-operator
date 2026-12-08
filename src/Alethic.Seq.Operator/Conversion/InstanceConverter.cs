@@ -11,7 +11,8 @@ namespace Alethic.Seq.Operator.Conversion
 
     /// <summary>
     /// Converts Instances between v1, which is stored, and the frozen v1alpha1. v1alpha1 permissions have no place for
-    /// <c>nuGetFeeds</c>, <c>apps</c> and <c>appInstances</c>, so an Instance written through v1alpha1 loses them.
+    /// <c>nuGetFeeds</c>, <c>apps</c>, <c>appInstances</c> and <c>dashboards</c>, so an Instance written through v1alpha1
+    /// loses them.
     /// </summary>
     [RequiresPreviewFeatures]
     [ConversionWebhook(typeof(V1Instance))]

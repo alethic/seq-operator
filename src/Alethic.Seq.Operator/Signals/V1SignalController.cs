@@ -75,7 +75,7 @@ namespace Alethic.Seq.Operator.Signals
         {
             try
             {
-                return ToInfo(await api.Signals.FindAsync(id, cancellationToken));
+                return ToInfo(await api.Signals.FindAsync(id, cancellationToken: cancellationToken));
             }
             catch (SeqApiException e) when (e.StatusCode == HttpStatusCode.NotFound)
             {
@@ -108,7 +108,7 @@ namespace Alethic.Seq.Operator.Signals
         {
             Logger.LogInformation("{EntityTypeName} updating Signal in Seq with id: {Id}", EntityTypeName, id);
 
-            var data = await api.Signals.FindAsync(id, cancellationToken);
+            var data = await api.Signals.FindAsync(id, cancellationToken: cancellationToken);
             if (ApplyToApi(data, conf))
                 await api.Signals.UpdateAsync(data, cancellationToken);
 
@@ -119,7 +119,7 @@ namespace Alethic.Seq.Operator.Signals
         protected override async Task DeleteAsync(V1Instance instance, SeqConnection api, string id, CancellationToken cancellationToken)
         {
             Logger.LogInformation("{EntityTypeName} deleting Signal from Seq with ID: {Id} (reason: Kubernetes entity deleted)", EntityTypeName, id);
-            await api.Signals.RemoveAsync(await api.Signals.FindAsync(id, cancellationToken), cancellationToken);
+            await api.Signals.RemoveAsync(await api.Signals.FindAsync(id, cancellationToken: cancellationToken), cancellationToken);
             Logger.LogInformation("{EntityTypeName} successfully deleted Signal from Seq with ID: {Id}", EntityTypeName, id);
         }
 
