@@ -376,6 +376,9 @@ namespace Alethic.Seq.Operator
                         throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: {msg}");
 
                     await UpdateAsync(instance, entity, api, entity.Status.Id, info, conf, entity.Namespace(), cancellationToken);
+
+                    // read it again, so the status shows what the update left in Seq rather than what was there before
+                    info = await GetAsync(entity, api, entity.Status.Id, entity.Namespace(), cancellationToken) ?? info;
                 }
 
                 // save entity
