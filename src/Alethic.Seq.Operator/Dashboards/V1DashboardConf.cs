@@ -49,6 +49,9 @@ namespace Alethic.Seq.Operator.Dashboards
         /// <returns></returns>
         public string? Validate()
         {
+            if (Title is not null && string.IsNullOrWhiteSpace(Title))
+                return "title cannot be empty";
+
             if (SignalExpression?.Validate("signalExpression") is string signalMessage)
                 return signalMessage;
 

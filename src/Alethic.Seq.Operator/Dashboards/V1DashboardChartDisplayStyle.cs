@@ -4,7 +4,7 @@ namespace Alethic.Seq.Operator.Dashboards
 {
 
     /// <summary>
-    /// The size of a chart on a dashboard. A field left out keeps its value in Seq.
+    /// The size of a chart on a dashboard. In a spec, a field left out keeps its value in Seq.
     /// </summary>
     public class V1DashboardChartDisplayStyle
     {

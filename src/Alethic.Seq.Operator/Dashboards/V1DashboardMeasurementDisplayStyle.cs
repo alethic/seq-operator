@@ -4,7 +4,7 @@ namespace Alethic.Seq.Operator.Dashboards
 {
 
     /// <summary>
-    /// How the measurements of a chart query are drawn. A field left out keeps its value in Seq.
+    /// How the measurements of a chart query are drawn. In a spec, a field left out keeps its value in Seq.
     /// </summary>
     public class V1DashboardMeasurementDisplayStyle
     {
