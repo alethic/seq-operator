@@ -18,8 +18,8 @@ namespace Alethic.Seq.Operator.ApiKey
         public string? Id { get; set; }
 
         /// <inheritdoc />
-        [JsonPropertyName("instanceUid")]
-        public string? InstanceUid { get; set; }
+        [JsonPropertyName("server")]
+        public string? Server { get; set; }
 
         /// <summary>
         /// The secret holding the Seq endpoint and the token of the API key, which the operator writes to only if it

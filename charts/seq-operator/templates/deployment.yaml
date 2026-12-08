@@ -115,8 +115,13 @@ spec:
             - name: Seq__Operator__Reconciliation__RetryInterval
               value: {{ .Values.options.reconciliation.retryInterval | quote }}
 {{ end }}
-{{- with .Values.operator.env }}
-            {{- toYaml . | nindent 12 }}
+{{- range .Values.operator.env }}
+            - name: {{ .name | quote }}
+              {{- if hasKey . "valueFrom" }}
+              valueFrom: {{- toYaml .valueFrom | nindent 16 }}
+              {{- else }}
+              value: {{ .value | toString | quote }}
+              {{- end }}
 {{- end }}
           ports:
             - name: https

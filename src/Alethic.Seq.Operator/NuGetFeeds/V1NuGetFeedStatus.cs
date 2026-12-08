@@ -16,8 +16,8 @@ namespace Alethic.Seq.Operator.NuGetFeeds
         public string? Id { get; set; }
 
         /// <inheritdoc />
-        [JsonPropertyName("instanceUid")]
-        public string? InstanceUid { get; set; }
+        [JsonPropertyName("server")]
+        public string? Server { get; set; }
 
         /// <inheritdoc />
         [JsonPropertyName("info")]

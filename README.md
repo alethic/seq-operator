@@ -65,8 +65,9 @@ helm uninstall seq-operator --namespace seq-operator
 ```
 
 This removes the operator but, with the default `crds.keep: true`, leaves the CRDs and so every Seq resource in the
-cluster where it is. Nothing is reconciled while the operator is gone; install it again and it picks them up. To
-remove everything, delete the Seq resources first, while the operator is still running so that their finalizers
+cluster where it is. Nothing is reconciled while the operator is gone; install it again and it picks them up. Use
+the same release name and namespace: the kept CRDs still record the release that installed them, and Helm refuses to
+take them over from another. To remove everything, delete the Seq resources first, while the operator is still running so that their finalizers
 can clean up Seq, then uninstall and delete the CRDs (`kubectl delete crd -l app.kubernetes.io/instance=<release>`).
 
 With `crds.keep: false`, `helm uninstall` deletes the CRDs, and Kubernetes deletes every resource of their kinds in
@@ -91,9 +92,13 @@ All resources are in the `seq.k8s.datalust.co/v1` API group.
 | `Dashboard` | `seqdashboard` | A shared Seq dashboard and its charts. |
 
 Everything other than `Instance` points at an Instance with `spec.instanceRef`, and puts the settings it
-manages under `spec.conf`. A resource stays with the Instance it was created in: once its object exists in Seq,
-pointing `instanceRef` at another Instance is refused, with the reason in its status. Delete the resource and create
-it again instead; to remove its object from the first Instance too, set `instanceRef` back before deleting it.
+manages under `spec.conf`. A resource records in `status.server` which Seq server its object is on: the endpoint of a
+remote Instance, or the namespace and name of a deployed one, so an Instance deleted and created again under the same
+name, which keeps its data volume, is still the same server. If the resource's Instance comes to reach a different
+server, because `instanceRef` names another Instance, or the Instance moves between deployed and `remote` or to
+another endpoint, the resource creates or adopts its object on the new server, and leaves the one on the old server
+where it is; delete that by hand if it is no longer wanted. Moving a remote Instance to another address for the same
+server counts as a different server too, so kinds that cannot adopt an existing object create a second one.
 
 ### Deploying Seq
 
@@ -174,8 +179,8 @@ keeps the values it was created with, since Kubernetes allows no change to it.
 A probe given in `deployment` replaces the operator's own. Point it at the port named `ui`, or at 8080; Seq no longer
 listens on 80 inside the pod.
 
-Seq needs no privilege to listen on its ports, but by default it still runs as root, so that a data volume created by
-an earlier version, whose files root owns, stays writable. To run under the `restricted` Pod Security Standard, set
+Seq listens on unprivileged ports, but by default it still runs as root, so that a data volume created by an earlier
+version, whose files root owns, stays writable. To run under the `restricted` Pod Security Standard, set
 `deployment.securityContext` (the container's) and `deployment.podSecurityContext` (the pod's). Each replaces the
 operator's default outright when set:
 
@@ -193,7 +198,11 @@ spec:
       allowPrivilegeEscalation: false
       capabilities:
         drop: [ALL]
+        add: [NET_BIND_SERVICE]
 ```
+
+Keep `NET_BIND_SERVICE`: the Seq executable in the image carries that file capability, and the kernel refuses to start
+it without it, whatever port it listens on. The `restricted` standard allows adding it.
 
 `fsGroup` makes the data volume writable by that group. On a new volume that is all Seq needs. On an existing one,
 check that the storage driver applies `fsGroup` to the files already there before switching away from root.

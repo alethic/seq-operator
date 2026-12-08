@@ -96,7 +96,7 @@ namespace Alethic.Seq.Operator.Tests
         /// v1, so a kind served without conversion needs no webhook for them: the API server prunes them from what it
         /// serves as v1alpha1, as a webhook would, and an object written through v1alpha1 loses them either way.
         /// </summary>
-        static readonly string[] OperatorStatusFields = ["instanceUid"];
+        static readonly string[] OperatorStatusFields = ["server"];
 
         /// <summary>
         /// A kind served without conversion has the same schema in v1 as in v1alpha1, apart from

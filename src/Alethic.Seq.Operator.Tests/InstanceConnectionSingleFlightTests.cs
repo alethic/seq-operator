@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -57,6 +57,35 @@ namespace Alethic.Seq.Operator.Tests
 
             Assert.AreEqual(1, created);
             Assert.IsTrue(connections.All(i => ReferenceEquals(i, connections[0])));
+        }
+
+        /// <summary>
+        /// Concurrent callers share a failing attempt rather than each making their own in turn, so a Seq that does not
+        /// answer holds them up once, not once per caller.
+        /// </summary>
+        [TestMethod]
+        public async Task ConcurrentCallersShareAFailure()
+        {
+            using var cache = new MemoryCache(new MemoryCacheOptions());
+            var instance = Instance();
+            var created = 0;
+            var release = new TaskCompletionSource();
+
+            async Task<SeqConnection> Create()
+            {
+                Interlocked.Increment(ref created);
+                await release.Task;
+                throw new RetryException("unreachable");
+            }
+
+            var calls = Enumerable.Range(0, 8).Select(_ => InstanceConnectionCache.GetOrCreateAsync(cache, instance, Create, CancellationToken.None)).ToArray();
+            await Task.Delay(100);
+            release.SetResult();
+
+            foreach (var call in calls)
+                await Assert.ThrowsExactlyAsync<RetryException>(() => call);
+
+            Assert.AreEqual(1, created);
         }
 
         /// <summary>

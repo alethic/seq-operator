@@ -1,4 +1,7 @@
+﻿using Alethic.Seq.Operator.Instance;
 using Alethic.Seq.Operator.Signals;
+
+using k8s.Models;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -7,43 +10,41 @@ namespace Alethic.Seq.Operator.Tests
 
     /// <summary>
     /// Covers the decisions the base controllers make around a reconcile: whether a resource's object in Seq may be
-    /// used with the Instance it now references, and when a reconcile is worth an event.
+    /// used through the Instance it now references, and when a reconcile is worth an event.
     /// </summary>
     [TestClass]
     public class EntityReconcileTests
     {
 
+        static V1Instance Remote(string endpoint) => new V1Instance() { Metadata = new V1ObjectMeta() { Name = "seq", NamespaceProperty = "ops" }, Spec = new V1InstanceSpec() { Remote = new V1InstanceRemoteSpec() { Endpoint = endpoint } } };
+
+        static V1Instance Deployed(string ns, string name) => new V1Instance() { Metadata = new V1ObjectMeta() { Name = name, NamespaceProperty = ns }, Spec = new V1InstanceSpec() };
+
         /// <summary>
-        /// An object recorded in the Instance the resource references may be used.
+        /// A deployed Instance is identified by its namespace and name, so one deleted and created again, which keeps its
+        /// data volume, still reaches the same server; a remote one by its endpoint, whatever Instance points there.
         /// </summary>
         [TestMethod]
-        public void SameInstanceIsAccepted()
+        public void ServerIdentifiesWhatTheInstanceReaches()
         {
-            Assert.IsNull(V1SignalController.CheckInstanceUid("uid-a", "uid-a"));
+            Assert.AreEqual("deployed ops/seq", V1SignalController.ServerOf(Deployed("ops", "seq")));
+            Assert.AreEqual("remote https://seq.example.com", V1SignalController.ServerOf(Remote("https://seq.example.com/")));
+            Assert.AreEqual(V1SignalController.ServerOf(Remote("https://Seq.Example.com")), V1SignalController.ServerOf(Remote(" https://seq.example.com/ ")));
+            Assert.AreNotEqual(V1SignalController.ServerOf(Deployed("ops", "seq")), V1SignalController.ServerOf(Remote("http://seq.ops.svc.cluster.local/")));
+            Assert.AreNotEqual(V1SignalController.ServerOf(Deployed("ops", "seq")), V1SignalController.ServerOf(Deployed("ops", "seq2")));
         }
 
         /// <summary>
-        /// A resource from before the Instance was recorded is taken to be in the Instance it references.
+        /// An object recorded on the server the Instance reaches may be used, as may one from before the server was
+        /// recorded; once the Instance reaches another server, it may not.
         /// </summary>
         [TestMethod]
-        public void UnrecordedInstanceIsAccepted()
+        public void OnlyTheRecordedServerIsAccepted()
         {
-            Assert.IsNull(V1SignalController.CheckInstanceUid(null, "uid-a"));
-            Assert.IsNull(V1SignalController.CheckInstanceUid("", "uid-a"));
-        }
-
-        /// <summary>
-        /// Once <c>spec.instanceRef</c> names another Instance, the ID is refused, and the user is told to recreate the
-        /// resource.
-        /// </summary>
-        [TestMethod]
-        public void OtherInstanceIsRefused()
-        {
-            var message = V1SignalController.CheckInstanceUid("uid-a", "uid-b");
-            Assert.IsNotNull(message);
-            StringAssert.Contains(message, "uid-a");
-            StringAssert.Contains(message, "uid-b");
-            StringAssert.Contains(message, "delete the resource and create it again");
+            Assert.IsTrue(V1SignalController.IsSameServer("deployed ops/seq", "deployed ops/seq"));
+            Assert.IsTrue(V1SignalController.IsSameServer(null, "deployed ops/seq"));
+            Assert.IsTrue(V1SignalController.IsSameServer("", "deployed ops/seq"));
+            Assert.IsFalse(V1SignalController.IsSameServer("deployed ops/seq", "remote https://seq.example.com"));
         }
 
         /// <summary>

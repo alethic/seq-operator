@@ -15,10 +15,12 @@
         string? Id { get; set; }
 
         /// <summary>
-        /// The UID of the Instance whose Seq holds the object <see cref="Id"/> names. An ID means nothing to any other
-        /// Seq server, so the operator refuses to use it once <c>spec.instanceRef</c> names a different Instance.
+        /// The Seq server that holds the object <see cref="Id"/> names: the endpoint of a remote Instance, or the
+        /// namespace and name of a deployed one. An ID means nothing to any other Seq server, so once the Instance the
+        /// resource references reaches a different one, the operator stops using the ID and creates or adopts the
+        /// object there instead.
         /// </summary>
-        string? InstanceUid { get; set; }
+        string? Server { get; set; }
 
     }
 

@@ -265,6 +265,11 @@ namespace Alethic.Seq.Operator.ApiKey
             var secret = await Kube.GetAsync<V1Secret>(secretName, secretNamespace, cancellationToken);
             if (secret is not null)
             {
+                // left by an earlier ApiKey of the same name, deleted and created again before the garbage collector
+                // removed the Secret: its token is that key's, and the Secret goes once the collector reaches it
+                if (IsOwnedByOtherApiKey(secret, entity))
+                    throw new RetryException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is waiting for Secret {secretName}, which belonged to an earlier ApiKey, to be deleted.");
+
                 if (secret.IsOwnedByEntity(entity) == false)
                 {
                     // a Secret of the user's own is never written to, so the token Seq would generate could not be kept
@@ -294,6 +299,18 @@ namespace Alethic.Seq.Operator.ApiKey
 
             // newly created ID
             return self.Id;
+        }
+
+        /// <summary>
+        /// Returns whether <paramref name="secret"/> is owned by an ApiKey other than <paramref name="entity"/>, such as an
+        /// earlier one of the same name that has since been deleted.
+        /// </summary>
+        /// <param name="secret"></param>
+        /// <param name="entity"></param>
+        /// <returns></returns>
+        internal static bool IsOwnedByOtherApiKey(V1Secret secret, V1ApiKey entity)
+        {
+            return secret.Metadata?.OwnerReferences?.Any(i => i.Kind == "ApiKey" && i.ApiVersion?.StartsWith("seq.k8s.datalust.co/") == true && i.Uid != entity.Uid()) == true;
         }
 
         /// <inheritdoc />

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Text;
 
 using Alethic.Seq.Operator.ApiKey;
@@ -161,6 +161,23 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual("http://seq", V1ApiKeyController.ReadSecretValue(secret, "endpoint"));
             Assert.AreEqual("abc", V1ApiKeyController.ReadSecretValue(secret, "token"));
             Assert.IsNull(V1ApiKeyController.ReadSecretValue(new V1Secret(), "token"));
+        }
+
+
+        /// <summary>
+        /// A Secret owned by an earlier ApiKey of the same name is not taken for the user's own: its token belongs to
+        /// that key, and the garbage collector is about to delete it.
+        /// </summary>
+        [TestMethod]
+        public void SecretOfAnEarlierApiKeyIsNotTheUsers()
+        {
+            var entity = new V1ApiKey() { Metadata = new V1ObjectMeta() { Name = "key", NamespaceProperty = "apps", Uid = "uid-new" } };
+            V1Secret Owned(string kind, string uid) => new V1Secret() { Metadata = new V1ObjectMeta() { Name = "key-seq-apikey", OwnerReferences = [new V1OwnerReference() { ApiVersion = "seq.k8s.datalust.co/v1", Kind = kind, Name = "key", Uid = uid }] } };
+
+            Assert.IsTrue(V1ApiKeyController.IsOwnedByOtherApiKey(Owned("ApiKey", "uid-old"), entity));
+            Assert.IsFalse(V1ApiKeyController.IsOwnedByOtherApiKey(Owned("ApiKey", "uid-new"), entity));
+            Assert.IsFalse(V1ApiKeyController.IsOwnedByOtherApiKey(Owned("Instance", "uid-old"), entity));
+            Assert.IsFalse(V1ApiKeyController.IsOwnedByOtherApiKey(new V1Secret() { Metadata = new V1ObjectMeta() { Name = "mine" } }, entity));
         }
 
     }

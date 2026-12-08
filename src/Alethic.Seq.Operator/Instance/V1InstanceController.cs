@@ -739,9 +739,10 @@ namespace Alethic.Seq.Operator.Instance
             container.Ports.Add(new V1ContainerPort() { ContainerPort = ContainerIngestionPort, Name = "ingestion", Protocol = "TCP" });
             container.Ports.Add(new V1ContainerPort() { ContainerPort = ContainerUiPort, Name = "ui", Protocol = "TCP" });
 
-            // Seq listens on unprivileged ports, so it needs no capability to bind them. It still runs as root by
-            // default: data volumes created by earlier versions are owned by root, and a pod running as another user
-            // could not write them. A security context given on the deployment replaces this one outright.
+            // Seq listens on unprivileged ports. It still runs as root by default: data volumes created by earlier
+            // versions are owned by root, and a pod running as another user could not write them. A security context
+            // given on the deployment replaces this one outright; one that drops every capability must add back
+            // NET_BIND_SERVICE, which the Seq executable carries as a file capability and cannot start without.
             container.SecurityContext = deployment.SecurityContext ?? new V1SecurityContext() { RunAsUser = 0 };
 
             container.VolumeMounts ??= new List<V1VolumeMount>(0);
