@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.Versioning;
 using System.Linq;
 using System.Reflection;
 
 using Alethic.Seq.Operator.Alerts;
 using Alethic.Seq.Operator.ApiKey;
+using Alethic.Seq.Operator.Conversion;
 using Alethic.Seq.Operator.Instance;
 using Alethic.Seq.Operator.RetentionPolicy;
 using Alethic.Seq.Operator.Signals;
@@ -12,6 +14,7 @@ using Alethic.Seq.Operator.Signals;
 using k8s.Models;
 
 using KubeOps.Abstractions.Entities.Attributes;
+using KubeOps.Operator.Web.Webhooks.Conversion;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -19,13 +22,18 @@ namespace Alethic.Seq.Operator.Tests
 {
 
     /// <summary>
-    /// Pins how each kind is versioned. Both versions are served from one CustomResourceDefinition with
-    /// <c>conversion: None</c>, which is only safe while their schemas are identical.
+    /// Pins how each kind is versioned. Both versions are served from one CustomResourceDefinition. Kinds whose schemas
+    /// are identical use <c>conversion: None</c>, which <see cref="V1alpha1SchemaTests"/> checks; Alert and Instance,
+    /// whose v1 has grown past the frozen v1alpha1, convert through the operator's webhook.
     /// </summary>
     [TestClass]
+    [RequiresPreviewFeatures]
     public class ApiVersionTests
     {
 
+        /// <summary>
+        /// Lists each kind's v1 type with its v1alpha1 type.
+        /// </summary>
         static IEnumerable<(Type V1, Type V1alpha1)> Kinds()
         {
             yield return (typeof(V1Alert), typeof(V1alpha1Alert));
@@ -35,8 +43,23 @@ namespace Alethic.Seq.Operator.Tests
             yield return (typeof(V1Signal), typeof(V1alpha1Signal));
         }
 
+        /// <summary>
+        /// The kinds whose v1alpha1 is frozen with a schema of its own, and the webhook that converts each.
+        /// </summary>
+        static IEnumerable<(Type V1, Type V1alpha1, Type Converter)> ConvertedKinds()
+        {
+            yield return (typeof(V1Alert), typeof(V1alpha1Alert), typeof(AlertConverter));
+            yield return (typeof(V1Instance), typeof(V1alpha1Instance), typeof(InstanceConverter));
+        }
+
+        /// <summary>
+        /// Gets the attribute declaring the group, version, kind and plural name of an entity type.
+        /// </summary>
         static KubernetesEntityAttribute Entity(Type type) => type.GetCustomAttribute<KubernetesEntityAttribute>()!;
 
+        /// <summary>
+        /// Every kind's v1 type has version v1 and is marked as the storage version, and its v1alpha1 type is not.
+        /// </summary>
         [TestMethod]
         public void V1IsTheStorageVersion()
         {
@@ -48,6 +71,10 @@ namespace Alethic.Seq.Operator.Tests
             }
         }
 
+        /// <summary>
+        /// Every kind's v1alpha1 type has version v1alpha1, with the same group, kind, plural name and short names as
+        /// its v1 type.
+        /// </summary>
         [TestMethod]
         public void V1alpha1IsStillServedUnderTheSameKind()
         {
@@ -62,16 +89,15 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// The v1alpha1 types must share v1's spec and status types and add nothing of their own, so that the generated
-        /// schemas match and objects round-trip between versions without losing fields.
+        /// A kind whose v1alpha1 has a schema of its own needs a conversion webhook for v1, with a converter from v1alpha1.
         /// </summary>
         [TestMethod]
-        public void V1alpha1SharesTheV1Schema()
+        public void V1alpha1WithItsOwnSchemaHasAConversionWebhook()
         {
-            foreach (var (v1, v1alpha1) in Kinds())
+            foreach (var (v1, v1alpha1, converter) in ConvertedKinds())
             {
-                CollectionAssert.AreEqual(v1.BaseType!.GetGenericArguments(), v1alpha1.BaseType!.GetGenericArguments(), $"{v1alpha1.Name} has different spec or status types from {v1.Name}");
-                Assert.AreEqual(0, v1alpha1.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Length, $"{v1alpha1.Name} declares properties of its own");
+                Assert.AreEqual(v1, converter.GetCustomAttributesData().Single(i => i.AttributeType == typeof(ConversionWebhookAttribute)).ConstructorArguments[0].Value, $"{converter.Name} does not convert {v1.Name}");
+                Assert.IsTrue(converter.GetNestedTypes(BindingFlags.NonPublic | BindingFlags.Public).Any(i => i.GetInterfaces().Contains(typeof(IEntityConverter<,>).MakeGenericType(v1alpha1, v1))), $"{converter.Name} has no converter from {v1alpha1.Name}");
             }
         }
 

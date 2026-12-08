@@ -4,19 +4,28 @@ using Alethic.Seq.Operator.Options;
 
 using KubeOps.Operator;
 
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 
 namespace Alethic.Seq.Operator
 {
 
+    /// <summary>
+    /// Entry point of the operator.
+    /// </summary>
     public static class Program
     {
 
+        /// <summary>
+        /// Runs the operator: registers the Kubernetes operator and its controllers, the conversion webhooks and the
+        /// services they use, and serves until shut down.
+        /// </summary>
+        /// <param name="args">Command-line arguments, passed to the web application builder.</param>
+        /// <returns></returns>
         public static Task Main(string[] args)
         {
-            var builder = Host.CreateApplicationBuilder(args);
+            var builder = WebApplication.CreateBuilder(args);
 
             var operatorOptions = builder.Configuration.GetSection("Seq:Operator").Get<OperatorOptions>() ?? new OperatorOptions();
             builder.Services.AddKubernetesOperator(s =>
@@ -33,7 +42,11 @@ namespace Alethic.Seq.Operator
             builder.Services.Configure<OperatorOptions>(builder.Configuration.GetSection("Seq:Operator"));
             builder.Services.AddScoped<LookupService>();
 
+            // the conversion webhooks for the kinds whose v1alpha1 schema differs from v1 are MVC controllers
+            builder.Services.AddControllers();
+
             var app = builder.Build();
+            app.MapControllers();
             return app.RunAsync();
         }
 

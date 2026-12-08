@@ -4,8 +4,11 @@ using System.Linq;
 
 using Alethic.Seq.Operator.Alerts;
 using Alethic.Seq.Operator.ApiKey;
+using Alethic.Seq.Operator.AppInstances;
+using Alethic.Seq.Operator.Apps;
 using Alethic.Seq.Operator.Finalizers;
 using Alethic.Seq.Operator.Instance;
+using Alethic.Seq.Operator.NuGetFeeds;
 using Alethic.Seq.Operator.RetentionPolicy;
 using Alethic.Seq.Operator.Signals;
 
@@ -30,6 +33,9 @@ namespace Alethic.Seq.Operator.Tests
     public class EntityFinalizersTests
     {
 
+        /// <summary>
+        /// The API group KubeOps prefixes each finalizer identifier with.
+        /// </summary>
         const string Group = "seq.k8s.datalust.co";
 
         /// <summary>
@@ -45,7 +51,10 @@ namespace Alethic.Seq.Operator.Tests
         {
             yield return (typeof(V1Alert), "seq.k8s.datalust.co/alertfinalizer");
             yield return (typeof(V1ApiKey), "seq.k8s.datalust.co/apikeyfinalizer");
+            yield return (typeof(V1App), "seq.k8s.datalust.co/appfinalizer");
+            yield return (typeof(V1AppInstance), "seq.k8s.datalust.co/appinstancefinalizer");
             yield return (typeof(V1Instance), "seq.k8s.datalust.co/instancefinalizer");
+            yield return (typeof(V1NuGetFeed), "seq.k8s.datalust.co/nugetfeedfinalizer");
             yield return (typeof(V1RetentionPolicy), "seq.k8s.datalust.co/retentionpolicyfinalizer");
             yield return (typeof(V1Signal), "seq.k8s.datalust.co/signalfinalizer");
         }
@@ -117,6 +126,9 @@ namespace Alethic.Seq.Operator.Tests
             }
         }
 
+        /// <summary>
+        /// Each kind's current finalizer identifier is exactly the one released.
+        /// </summary>
         [TestMethod]
         public void CurrentIdentifiersAreExactlyAsReleased()
         {
@@ -124,6 +136,9 @@ namespace Alethic.Seq.Operator.Tests
                 Assert.AreEqual(identifier, Current(entity), $"current finalizer identifier for {entity.Name} changed");
         }
 
+        /// <summary>
+        /// Each identifier written by a previous release is still registered as retired for its kind.
+        /// </summary>
         [TestMethod]
         public void RetiredIdentifiersAreStillRegistered()
         {
@@ -131,6 +146,9 @@ namespace Alethic.Seq.Operator.Tests
                 Assert.IsTrue(Retired(entity).Contains(identifier), $"retired finalizer identifier {identifier} is no longer registered; entities carrying it could never finish deleting");
         }
 
+        /// <summary>
+        /// No kind lists its current identifier among its retired ones.
+        /// </summary>
         [TestMethod]
         public void CurrentIdentifierIsNeverAlsoRetired()
         {
@@ -138,6 +156,9 @@ namespace Alethic.Seq.Operator.Tests
                 Assert.IsFalse(Retired(entity).Contains(identifier), $"{identifier} is both attached and stripped, so reconciliation would never settle");
         }
 
+        /// <summary>
+        /// Every current and retired identifier fits within the length KubeOps allows.
+        /// </summary>
         [TestMethod]
         public void IdentifiersFitTheKubernetesLimit()
         {
@@ -145,6 +166,10 @@ namespace Alethic.Seq.Operator.Tests
                 Assert.IsTrue(identifier.Length <= MaxIdentifierLength, $"{identifier} is {identifier.Length} characters, over the {MaxIdentifierLength} KubeOps allows");
         }
 
+        /// <summary>
+        /// The identifier of every finalizer class in the operator is listed as current or retired for the entity it
+        /// finalizes.
+        /// </summary>
         [TestMethod]
         public void EveryFinalizerClassIsAccountedForInTheTable()
         {
@@ -156,6 +181,9 @@ namespace Alethic.Seq.Operator.Tests
             }
         }
 
+        /// <summary>
+        /// Every current and retired identifier listed is produced by a finalizer class for the same entity.
+        /// </summary>
         [TestMethod]
         public void EveryTableEntryHasAFinalizerClass()
         {

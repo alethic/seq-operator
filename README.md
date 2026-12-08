@@ -8,12 +8,12 @@ It can:
 - **Deploy Seq** into the cluster as a StatefulSet with persistent storage, bootstrap its admin account and
   issue itself a management API key.
 - **Manage an existing Seq server**, inside or outside the cluster, given a login or an API key.
-- **Configure Seq declaratively**: server settings, authentication providers, licensing, API keys, signals and
-  retention policies.
+- **Configure Seq declaratively**: server settings, authentication providers, licensing, API keys, signals,
+  retention policies, alerts, and the Seq apps and feeds that alerts notify through.
 - **Hand API keys to workloads** as Kubernetes Secrets containing the Seq endpoint and token.
 
 > [!NOTE]
-> The resources are at `v1`, and their shape is now stable. `v1alpha1` is still served, with the same schema, for
+> The resources are at `v1`, and their shape is now stable. `v1alpha1` is still served, as it was released, for
 > existing manifests; see [Moving to v1](#moving-to-v1).
 
 ## Installation
@@ -42,6 +42,7 @@ Without `--version`, Helm installs the latest stable release. Builds from `main`
 | `options.reconciliation.retryInterval` | `00:00:30` | Time before retrying a failed reconciliation. |
 | `crds.enabled` | `true` | Install and upgrade the CRDs with the chart. Set `false` to manage them yourself. |
 | `crds.keep` | `false` | Annotate the CRDs with `helm.sh/resource-policy: keep` so they survive `helm uninstall`. |
+| `clusterDomain` | `cluster.local` | The cluster's DNS domain, named in the conversion webhook's certificate. |
 
 See [`values.yaml`](charts/seq-operator/values.yaml) for scheduling, security context and other pod settings.
 
@@ -55,7 +56,10 @@ All resources are in the `seq.k8s.datalust.co/v1` API group.
 | `ApiKey` | `seqapikey` | A Seq API key, published to a Kubernetes Secret. |
 | `Signal` | `seqsignal` | A shared Seq signal. |
 | `RetentionPolicy` | `seqretentionpolicy` | A Seq retention policy. |
-| `Alert` | `seqalert` | A Seq alert (title only; see [Limitations](#limitations)). |
+| `Alert` | `seqalert` | A Seq alert. |
+| `NuGetFeed` | `seqnugetfeed` | A NuGet feed Seq installs apps from. |
+| `App` | `seqapp` | A Seq app: a package installed from a feed. |
+| `AppInstance` | `seqappinstance` | A configured instance of a Seq app, such as one that sends email. |
 
 Everything other than `Instance` points at an Instance with `spec.instanceRef`, and puts the settings it
 manages under `spec.conf`.
@@ -330,17 +334,207 @@ spec:
 
 `retentionTime` is a .NET `TimeSpan`, written `d.hh:mm:ss`.
 
+### Apps and app instances
+
+Seq sends alert notifications through apps: an App installs an app's NuGet package, and an AppInstance runs it with
+its settings filled in, such as the addresses an email app sends to. Alerts then name AppInstances as their
+notification channels.
+
+One resource points at another with a reference: `feedRef`, `appRef`, `appInstanceRef` and `signalRef`. A reference
+gives either the `name` of the resource, with a `namespace` if it is not in the referencing resource's own, or the
+`id` of an object already in Seq that no resource manages, such as `id: signal-m33301`. A resource it names must
+belong to the same Instance, and the referencing resource waits until it has been created in Seq.
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: App
+metadata:
+  name: email
+  namespace: logging
+spec:
+  instanceRef:
+    name: seq
+  conf:
+    packageId: Seq.App.EmailPlus
+    version: 5.0.0
+---
+apiVersion: seq.k8s.datalust.co/v1
+kind: AppInstance
+metadata:
+  name: ops-email
+  namespace: logging
+spec:
+  instanceRef:
+    name: seq
+  conf:
+    appRef:
+      name: email
+    title: Ops email
+    settings:
+    - name: From
+      value: seq@example.com
+    - name: To
+      value: ops@example.com
+    - name: Host
+      value: smtp.example.com
+    - name: Password
+      valueFrom:
+        secretKeyRef:
+          name: smtp
+          key: password
+    invocationOverridableSettings:
+    - To
+```
+
+**App.** `packageId` and `version` are required. Raising `version` updates the app, and with it every instance of
+it. The package comes from Seq's nuget.org feed unless `feedRef` gives a NuGetFeed resource, or a feed already in
+Seq by `id`. The package and feed can't change once the app is installed: delete the App and create it again.
+The App's status lists the settings the package defines, with their types, which is where to look up what its
+instances can set.
+
+**AppInstance.** `appRef` gives the App, by resource `name` or by the `id` of an app already in Seq, such as
+`hostedapp-20`; it can't change once the instance exists. `title` is required. `settings` works like a container's `env`: each entry has a
+`name` and either a `value` or a `valueFrom.secretKeyRef` to a Secret in the AppInstance's namespace. When set, the
+list is every setting the instance has, and anything left out is cleared. The status shows the settings Seq has.
+It shows a value only where `settings` gives that same plain `value`. Every other value shows as `<set>`: one from a
+Secret, a sensitive one Seq never returns, or one Seq holds that the spec doesn't give. A value Seq still holds from
+a Secret the spec no longer names therefore never reaches the status.
+
+Seq doesn't return sensitive values such as passwords, so the operator can't tell by looking whether one has
+changed. Instead it records a hash of what it last sent in `status.lastAppliedHash`, made from the spec and the
+versions of the Secrets it read, and sends the settings again when that changes. So an edit to a Secret an
+AppInstance reads from reaches the app instance at the next reconcile.
+
+The rest of the conf follows Seq's own names:
+
+- `invocationOverridableSettings`: the settings an alert's notification channel may override
+- `acceptDirectInvocation`: whether regular users may send events to the instance by hand, and use it as the target
+  of alert notifications
+- `acceptStreamedEvents`, with `streamedSignalExpression`: whether events arriving in Seq are sent to it, and
+  which ones
+- `suppressionTime`, a duration such as `1m`, and `eventsPerSuppressionWindow`
+- `inputSettings`, for apps that bring events into Seq: `filter`, `minimumLevel` and `useServerTimestamps` as an
+  ApiKey has them, and `appliedProperties`, whose values may be any JSON value rather than only text
+
+A **NuGetFeed** adds a feed to install private packages from:
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: NuGetFeed
+metadata:
+  name: private
+  namespace: logging
+spec:
+  instanceRef:
+    name: seq
+  conf:
+    name: Private packages
+    location: https://nuget.example.com/v3/index.json
+    username: seq
+    passwordRef:
+      name: nuget-feed
+      key: password
+```
+
+A NuGetFeed always creates its own feed in Seq, even when Seq already has one at the same `location`, and deleting
+the NuGetFeed deletes only that feed. Seq's own nuget.org feed needs no NuGetFeed: an App given no feed installs from
+it. Seq won't delete a feed an installed app still uses, so a NuGetFeed being deleted waits until no App uses its
+feed. Its password works like an AppInstance's sensitive settings.
+
+### Alerts
+
+An Alert creates a shared Seq alert. As on the other resources, anything left out of `conf` is not changed in Seq,
+and the alert starts from Seq's own defaults: one `count(*)` measurement, labelled `count`, checked every minute
+against `count > 0`. Only `title` is required.
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: Alert
+metadata:
+  name: orders-errors
+  namespace: logging
+spec:
+  instanceRef:
+    name: seq
+  conf:
+    title: Orders errors
+    description: More than ten errors in five minutes from the orders or payments service
+    signalExpression:
+      intersection:
+      - signalRef:
+          id: signal-m33301
+      - union:
+        - signalRef:
+            name: orders
+        - signalRef:
+            name: payments
+    where: Environment = 'production'
+    groupBy:
+    - value: Environment
+    timeGrouping: 5m
+    select:
+    - label: count
+      value: count(*)
+    having: count > 10
+    notificationLevel: Error
+    notificationProperties:
+      Team: payments
+    notificationChannels:
+    - appInstanceRef:
+        name: ops-email
+      message: Orders are failing
+      includeContributingEvents: true
+      includedContributingEventLimit: 5
+      appSettingOverrides:
+      - name: To
+        value: payments@example.com
+    suppressionTime: 1h
+```
+
+`signalExpression` limits the events the alert looks at. Each level sets exactly one of:
+
+- `signalRef`: a Signal resource, or a signal already in Seq by `id`, such as `signal-m33301`, the built-in Errors
+  signal
+- `union`: events matching any of a list
+- `intersection`: events matching all of a list
+
+The operands of a `union` or `intersection` can themselves be a `union` or `intersection` of single signals, so an
+expression can be an "and" of "or"s, as above, or an "or" of "and"s. `signalExpression: {}` means no signals.
+AppInstance's `streamedSignalExpression` works the same way.
+
+`notificationProperties` are attached to every notification the alert sends, for apps to route or label on. A value
+can be any JSON value, not just a string: `Count: 3`, `Paging: true` or a nested object all reach Seq with their
+types.
+
+`notificationChannels` lists the app instances that receive the alert's notifications. Each gives one in
+`appInstanceRef`, by AppInstance resource `name` or by the `id` of an app instance already in Seq.
+`appSettingOverrides` takes the same entries as an AppInstance's `settings`, Secrets included, and only works for
+settings the app instance lists in `invocationOverridableSettings`. Channels are matched to the ones Seq has by app
+instance, so a channel keeps its id in Seq, and any field the spec leaves out, when other channels are added,
+removed or reordered. The status shows an override's value only where some channel in the spec gives that same plain
+`value`; the rest show as `<set>`.
+
+`timeGrouping` and `suppressionTime` are durations, written the way Kubernetes writes them (Go's `time.Duration`):
+`30s`, `5m`, `1h30m` or `24h`. There is no unit for days, and a bare number such as `60` is rejected rather than read
+as days. Status writes them the same way, such as `5m0s`. `select`, `groupBy`,
+`notificationProperties` and `notificationChannels` replace what Seq has when they're set; an empty list clears it.
+The alert's status shows it as Seq has it, with its signals written in Seq's own notation (`,` for "and", `~` for
+"or").
+
 ### Which namespaces may use an Instance
 
-By default an Instance accepts ApiKeys, Signals, RetentionPolicies and Alerts from its own namespace only. To change
-this, set `spec.permissions`.
+By default an Instance accepts every kind of resource from its own namespace only. To change this, set
+`spec.permissions`.
 
 `spec.permissions` is a list of entries. For each resource, the first entry whose `namespaces` matches the
 resource's namespace decides what it may do. `from` is one of `Same` (the default), `All`, `Selector` or `None`.
 Setting `spec.permissions` replaces the defaults entirely.
 
 Each entry takes `apiKeys`, `alerts`, `signals` and `retentionPolicies`, each with `create` (create new objects in
-Seq) and `attach` (adopt existing ones). `apiKeys` also controls what a key may be:
+Seq) and `attach` (adopt existing ones), and `nuGetFeeds`, `apps` and `appInstances`, each with `create` only: those
+resources never adopt an object Seq already has, so there is nothing to attach to. A kind an entry leaves out may do
+nothing.
+`apiKeys` also controls what a key may be:
 
 | flag | controls | when not set |
 | --- | --- | --- |
@@ -395,8 +589,8 @@ take that away.
 
 ### Deletion
 
-Each resource carries a finalizer. Deleting an ApiKey, Signal, RetentionPolicy or Alert deletes the matching
-object in Seq. If Seq can't be reached, the operator keeps retrying, so a brief outage doesn't leave objects
+Each resource carries a finalizer. Deleting any resource other than an Instance deletes the matching object in
+Seq: an App is uninstalled. If Seq can't be reached, the operator keeps retrying, so a brief outage doesn't leave objects
 behind in Seq.
 
 If the Instance itself is gone or being deleted, the operator tries once and then lets the resource go, leaving the
@@ -405,6 +599,52 @@ namespace being deleted with it, stuck in `Terminating`. A deployed Instance tak
 
 ## Upgrading
 
+### Apps, app instances and feeds
+
+This release adds the `NuGetFeed`, `App` and `AppInstance` kinds. If you manage the CRDs yourself
+(`crds.enabled: false`), apply the new CRDs before upgrading the operator. An Instance that sets
+`spec.permissions` must add `nuGetFeeds`, `apps` and `appInstances` to the entries that should use them; the
+defaults only apply when `spec.permissions` is not set.
+
+### v1alpha1 Alerts and Instances convert through a webhook
+
+`v1alpha1` keeps the schema it was released with. `v1` Alerts gain the whole alert definition, and `v1` Instances
+gain the `nuGetFeeds`, `apps` and `appInstances` permissions, none of which `v1alpha1` has a place for. The API server
+therefore converts these two kinds between versions through a conversion webhook the operator serves. The other kinds
+still have identical schemas and need none.
+
+- Nothing changes for clients of `v1`, the operator included.
+- An Alert's status shows `timeGrouping` and `suppressionTime` as durations such as `5m0s` through `v1`, and as
+  before, such as `00:05:00`, through `v1alpha1`.
+- A `v1alpha1` client sees only the fields `v1alpha1` has. Writing an Alert or Instance through `v1alpha1` replaces
+  it with what `v1alpha1` can hold, so the fields only `v1` has are lost: the new Alert settings, and the `nuGetFeeds`,
+  `apps` and `appInstances` permissions. Move a manifest to `v1` before you use any of them, and from then on write
+  it only through `v1`.
+- Requests for Alerts and Instances through `v1alpha1`, and reads of any of their objects still stored as `v1alpha1`,
+  need the operator to be running; while it's down they fail. Objects are stored as `v1` once they're written, which
+  the operator does when it updates their status.
+- The chart adds a Service named after the release's full name (`seq-operator` with the install command above) and a
+  `<full name>-tls` Secret holding a self-signed certificate, and the operator now listens for HTTPS on port 8443.
+  The certificate is generated on install and reused on upgrade, and its CA is written into the two CRDs. Tools that
+  render the chart without a cluster, as `helm template` does, generate a new certificate on every render, which
+  restarts the operator but works.
+- If you manage the CRDs yourself (`crds.enabled: false`), point the `alerts` and `instances` CRDs at that Service:
+
+  ```yaml
+  spec:
+    conversion:
+      strategy: Webhook
+      webhook:
+        conversionReviewVersions: [v1]
+        clientConfig:
+          service:
+            name: <full name>
+            namespace: <release namespace>
+            path: /convert/seq.k8s.datalust.co/alerts   # /convert/seq.k8s.datalust.co/instances for Instances
+            port: 443
+          caBundle: <ca.crt from the <full name>-tls Secret>
+  ```
+
 ### Moving to v1
 
 The resources are now at `seq.k8s.datalust.co/v1`. `v1` has exactly the same schema as `v1alpha1`, so nothing about
@@ -412,6 +652,8 @@ a resource changes except its `apiVersion`:
 
 - Both versions are served. Existing `v1alpha1` manifests keep working, and every object can be read and written
   through either version. The Kubernetes API server converts between them itself; there is no conversion webhook.
+  (Alerts and Instances have since gained one; see
+  [v1alpha1 Alerts and Instances convert through a webhook](#v1alpha1-alerts-and-instances-convert-through-a-webhook).)
 - `v1` is the storage version. Objects are stored as `v1` the next time they are written. Objects stored before
   stay as `v1alpha1` until then, which is harmless.
 - `v1alpha1` is deprecated. `kubectl` prints a warning whenever it's used. Change `apiVersion` in your manifests to
@@ -472,11 +714,11 @@ for c in alerts apikeys instances retentionpolicys signals; do
 done
 ```
 
-Fresh installs don't need this.
+Helm 4 applies resources server side, so the first upgrade after this also needs `--force-conflicts`, to take over
+the fields `kubectl apply` set on the CRDs. Fresh installs don't need this.
 
 ## Limitations
 
-- **Alerts** only manage the alert's title. Conditions, notifications and the rest have to be set in Seq.
 - **Signals**: filters and columns removed from the spec are not removed from Seq.
 - **Persistence** (`deployment.persistence`) can't be changed once an Instance is deployed, since Kubernetes
   doesn't allow a StatefulSet's volume claims to change.

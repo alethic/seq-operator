@@ -1,3 +1,4 @@
+{{- template "selfsignedcerts" . -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -12,6 +13,9 @@ spec:
     metadata:
       labels:
         {{- include "labels" . | nindent 8 }}
+      annotations:
+        # restart the operator when its webhook certificate changes
+        checksum/tls-cert: {{ .Values._.selfsignedcerts.tlscrt | sha256sum }}
     spec:
       {{- with .Values.operator.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
@@ -46,8 +50,20 @@ spec:
           image: {{ .Values.operator.image.repository }}:{{ .Values.operator.image.digest | default .Values.operator.image.tag | default $.Chart.AppVersion }}
           imagePullPolicy: {{ .Values.operator.image.pullPolicy }}
           env:
+            # Serve the conversion webhook over HTTPS with the certificate from the -tls Secret.
+            - name: ASPNETCORE_HTTPS_PORTS
+              value: "8443"
+            - name: Kestrel__Certificates__Default__Path
+              value: /certs/tls.crt
+            - name: Kestrel__Certificates__Default__KeyPath
+              value: /certs/tls.key
+
             - name: Logging__LogLevel__Default
               value: {{ .Values.options.logLevel | default "Information" | quote }}
+
+            # every conversion request would otherwise log several lines at Information
+            - name: Logging__LogLevel__Microsoft.AspNetCore
+              value: "Warning"
 
             # By default we want to use a formatter more suited to Kubernetes.
             - name: Logging__Console__FormatterName
@@ -77,13 +93,29 @@ spec:
             - name: {{ .name | quote }}
               value: {{ .value | quote }}
 {{ end }}
+          ports:
+            - name: https
+              containerPort: 8443
+          # the API server converts v1alpha1 Alerts and Instances through this port, so only route to it once it listens
+          readinessProbe:
+            tcpSocket:
+              port: https
+            periodSeconds: 5
           resources: {{- toYaml .Values.operator.resources | nindent 12 }}
           {{- with .Values.operator.containerSecurityContext }}
           securityContext: {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- with .Values.operator.volumeMounts }}
-          volumeMounts: {{- toYaml . | nindent 12 }}
-          {{- end }}
-      {{- with .Values.operator.volumes }}
-      volumes: {{- toYaml . | nindent 8 }}
-      {{- end }}
+          volumeMounts:
+            - name: certs
+              mountPath: /certs
+              readOnly: true
+            {{- with .Values.operator.volumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: certs
+          secret:
+            secretName: {{ include "fullname" . }}-tls
+        {{- with .Values.operator.volumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}

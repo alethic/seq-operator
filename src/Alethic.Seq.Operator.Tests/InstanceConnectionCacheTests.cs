@@ -22,13 +22,22 @@ namespace Alethic.Seq.Operator.Tests
     public class InstanceConnectionCacheTests
     {
 
+        /// <summary>
+        /// Builds an Instance with the given namespace and name.
+        /// </summary>
         static V1Instance Instance(string ns = "logging", string name = "seq") => new V1Instance()
         {
             Metadata = new V1ObjectMeta() { NamespaceProperty = ns, Name = name },
         }.Initialize();
 
+        /// <summary>
+        /// Builds an empty memory cache.
+        /// </summary>
         static MemoryCache Cache() => new(new MemoryCacheOptions());
 
+        /// <summary>
+        /// Evicting the connection cached for an Instance removes it, and reports that it did.
+        /// </summary>
         [TestMethod]
         public void EvictsTheRejectedConnection()
         {
@@ -40,6 +49,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(cache.TryGetValue(InstanceConnectionCache.Key(Instance()), out _));
         }
 
+        /// <summary>
+        /// Evicting a rejected connection that is no longer the one cached keeps the newer connection, and reports
+        /// nothing evicted.
+        /// </summary>
         [TestMethod]
         public void KeepsAConnectionCachedSince()
         {
@@ -52,6 +65,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreSame(current, cache.Get<SeqConnection>(InstanceConnectionCache.Key(Instance())));
         }
 
+        /// <summary>
+        /// Evicting one Instance's connection keeps those of Instances with another name or namespace.
+        /// </summary>
         [TestMethod]
         public void KeepsOtherInstancesConnections()
         {
@@ -68,12 +84,19 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreSame(other, cache.Get<SeqConnection>(InstanceConnectionCache.Key(Instance(ns: "other"))));
         }
 
+        /// <summary>
+        /// Two Instances with the same namespace and name share a cache key.
+        /// </summary>
         [TestMethod]
         public void TheKeyIsTheSameForEqualInstances()
         {
             Assert.AreEqual(InstanceConnectionCache.Key(Instance()), InstanceConnectionCache.Key(Instance()));
         }
 
+        /// <summary>
+        /// Only an Unauthorized response counts as Seq rejecting the connection; Forbidden, Not Found and no status at
+        /// all do not.
+        /// </summary>
         [TestMethod]
         public void OnlyUnauthorizedIsARejection()
         {

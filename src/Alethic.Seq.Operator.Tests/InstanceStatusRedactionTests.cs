@@ -13,14 +13,17 @@ namespace Alethic.Seq.Operator.Tests
     public class InstanceStatusRedactionTests
     {
 
+        /// <summary>
+        /// An Entra client key is replaced by the redacted value, and the client ID is kept.
+        /// </summary>
         [TestMethod]
         public void RedactsEntraClientKey()
         {
-            var info = new InstanceInfo()
+            var info = new V1InstanceInfo()
             {
-                Auth = new InstanceConfAuthenticationSpec()
+                Auth = new V1InstanceConfAuthenticationSpec()
                 {
-                    Entra = new InstanceConfAuthenticationSpec.EntraAuth() { ClientId = "client", ClientKey = "hunter2" },
+                    Entra = new V1InstanceConfAuthenticationSpec.EntraAuth() { ClientId = "client", ClientKey = "hunter2" },
                 },
             };
 
@@ -30,14 +33,17 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual("client", info.Auth.Entra.ClientId);
         }
 
+        /// <summary>
+        /// An OIDC client secret is replaced by the redacted value, and the client ID and authority are kept.
+        /// </summary>
         [TestMethod]
         public void RedactsOidcClientSecret()
         {
-            var info = new InstanceInfo()
+            var info = new V1InstanceInfo()
             {
-                Auth = new InstanceConfAuthenticationSpec()
+                Auth = new V1InstanceConfAuthenticationSpec()
                 {
-                    Oidc = new InstanceConfAuthenticationSpec.OidcAuth() { ClientId = "client", ClientSecret = "hunter2", Authority = "https://login.example.com" },
+                    Oidc = new V1InstanceConfAuthenticationSpec.OidcAuth() { ClientId = "client", ClientSecret = "hunter2", Authority = "https://login.example.com" },
                 },
             };
 
@@ -54,11 +60,11 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void LeavesUnsetSecretsUnset()
         {
-            var info = new InstanceInfo()
+            var info = new V1InstanceInfo()
             {
-                Auth = new InstanceConfAuthenticationSpec()
+                Auth = new V1InstanceConfAuthenticationSpec()
                 {
-                    Oidc = new InstanceConfAuthenticationSpec.OidcAuth() { ClientId = "client", ClientSecret = "" },
+                    Oidc = new V1InstanceConfAuthenticationSpec.OidcAuth() { ClientId = "client", ClientSecret = "" },
                 },
             };
 
@@ -67,10 +73,13 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual("", info.Auth.Oidc.ClientSecret);
         }
 
+        /// <summary>
+        /// Info without authentication settings is returned as it is.
+        /// </summary>
         [TestMethod]
         public void ToleratesNoAuth()
         {
-            var info = new InstanceInfo();
+            var info = new V1InstanceInfo();
             Assert.AreSame(info, V1InstanceController.RedactSecrets(info));
             Assert.IsNull(info.Auth);
         }

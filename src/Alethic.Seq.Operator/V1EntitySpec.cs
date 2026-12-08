@@ -1,6 +1,10 @@
 ﻿namespace Alethic.Seq.Operator
 {
 
+    /// <summary>
+    /// The spec of a resource the operator writes to Seq.
+    /// </summary>
+    /// <typeparam name="TConf">The settings the operator writes to Seq.</typeparam>
     public interface V1EntitySpec<TConf>
         where TConf : class
     {

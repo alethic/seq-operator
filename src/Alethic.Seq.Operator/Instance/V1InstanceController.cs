@@ -31,6 +31,10 @@ using Seq.Api.Model.Settings;
 namespace Alethic.Seq.Operator.Instance
 {
 
+    /// <summary>
+    /// Reconciles Instances: deploys Seq in the cluster for an Instance that does not name a remote Seq, and applies
+    /// the Instance's configuration to Seq through its API.
+    /// </summary>
     // Namespaces are read, never written: an Instance's permissions can admit entities from every namespace or from
     // those matching a selector, and both are evaluated against the namespace object itself. Nothing infers this from
     // the controller's entity types, so without it the generated role omits namespaces and has to be patched by hand
@@ -47,14 +51,35 @@ namespace Alethic.Seq.Operator.Instance
     [EntityRbac(typeof(V1PersistentVolumeClaim), Verbs = RbacVerb.Get | RbacVerb.List | RbacVerb.Watch | RbacVerb.Update)]
     [EntityRbac(typeof(V1ApiKey), Verbs = RbacVerb.All)]
     public partial class V1InstanceController :
-        V1Controller<V1Instance, V1InstanceSpec, V1InstanceStatus, InstanceConf, InstanceInfo>,
+        V1Controller<V1Instance, V1InstanceSpec, V1InstanceStatus, V1InstanceConf, V1InstanceInfo>,
         IEntityController<V1Instance>
     {
 
+        /// <summary>
+        /// Lowercase letters a generated password draws from: all but <c>l</c>, which is easily mistaken for
+        /// <c>1</c> or <c>I</c>.
+        /// </summary>
         const string PasswordLowerChars = "abcdefghijkmnopqrstuvwxyz";
+
+        /// <summary>
+        /// Uppercase letters a generated password draws from: all but <c>I</c>, which is easily mistaken for
+        /// <c>1</c> or <c>l</c>.
+        /// </summary>
         const string PasswordUpperChars = "ABCDEFGHJKLMNOPQRSTUVWXYZ";
+
+        /// <summary>
+        /// Digits a generated password draws from.
+        /// </summary>
         const string PasswordDigitChars = "0123456789";
+
+        /// <summary>
+        /// Special characters a generated password draws from.
+        /// </summary>
         const string PasswordSpecialChars = @"!#$%&'()*+,-./:;<=>?@[\]_";
+
+        /// <summary>
+        /// Every character a generated password draws from.
+        /// </summary>
         const string PasswordChars = PasswordLowerChars + PasswordUpperChars + PasswordDigitChars + PasswordSpecialChars;
 
         /// <summary>
@@ -164,9 +189,9 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="deployment"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<V1Instance> ReconcileDeploymentAsync(V1Instance instance, InstanceDeploymentSpec? deployment, CancellationToken cancellationToken)
+        async Task<V1Instance> ReconcileDeploymentAsync(V1Instance instance, V1InstanceDeploymentSpec? deployment, CancellationToken cancellationToken)
         {
-            deployment ??= new InstanceDeploymentSpec();
+            deployment ??= new V1InstanceDeploymentSpec();
 
             var loginSecret = await ReconcileDeploymentLoginSecretAsync(instance, deployment, cancellationToken);
             var adminApiKey = await ReconcileDeploymentAdminApiKeyAsync(instance, deployment, cancellationToken);
@@ -177,7 +202,7 @@ namespace Alethic.Seq.Operator.Instance
 
             if (service != null)
             {
-                instance.Status.Deployment = new InstanceDeploymentStatus();
+                instance.Status.Deployment = new V1InstanceDeploymentStatus();
                 instance.Status.Deployment.Endpoint = $"http://{service.Name()}.{service.Namespace()}.svc.cluster.local:80/";
                 instance.Status.Deployment.LoginSecretRef = new V1SecretReference() { Name = loginSecret.Name(), NamespaceProperty = loginSecret.Namespace() };
                 instance.Status.Deployment.TokenSecretRef = adminApiKey?.Status.SecretRef;
@@ -200,6 +225,7 @@ namespace Alethic.Seq.Operator.Instance
         /// </summary>
         /// <typeparam name="T"></typeparam>
         /// <param name="instance"></param>
+        /// <param name="resource"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
         async Task<T?> GetRelatedObject<T>(V1Instance instance, string resource, CancellationToken cancellationToken)
@@ -217,7 +243,7 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
         /// <exception cref="RetryException"></exception>
-        async Task<V1Secret?> ReconcileDeploymentLoginSecretAsync(V1Instance instance, InstanceDeploymentSpec? deployment, CancellationToken cancellationToken)
+        async Task<V1Secret?> ReconcileDeploymentLoginSecretAsync(V1Instance instance, V1InstanceDeploymentSpec? deployment, CancellationToken cancellationToken)
         {
             // no deployment, we have an existing admin secret owned by us, delete
             if (deployment is null)
@@ -300,7 +326,7 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="instance"></param>
         /// <param name="deployment"></param>
         /// <param name="adminSecret"></param>
-        V1Secret ApplyDeploymentLoginSecret(V1Instance instance, InstanceDeploymentSpec deployment, V1Secret adminSecret)
+        V1Secret ApplyDeploymentLoginSecret(V1Instance instance, V1InstanceDeploymentSpec deployment, V1Secret adminSecret)
         {
             adminSecret.Data ??= new Dictionary<string, byte[]>();
             adminSecret.StringData ??= new Dictionary<string, string>();
@@ -327,7 +353,7 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="deployment"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<V1ApiKey?> ReconcileDeploymentAdminApiKeyAsync(V1Instance instance, InstanceDeploymentSpec deployment, CancellationToken cancellationToken)
+        async Task<V1ApiKey?> ReconcileDeploymentAdminApiKeyAsync(V1Instance instance, V1InstanceDeploymentSpec deployment, CancellationToken cancellationToken)
         {
             var operatorTokenApiKey = await GetRelatedObject<V1ApiKey>(instance, "operator-token", cancellationToken);
 
@@ -393,13 +419,13 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="deployment"></param>
         /// <param name="apikey"></param>
         /// <returns></returns>
-        V1ApiKey ApplyDeploymentAdminApiKey(V1Instance instance, InstanceDeploymentSpec deployment, V1ApiKey apikey)
+        V1ApiKey ApplyDeploymentAdminApiKey(V1Instance instance, V1InstanceDeploymentSpec deployment, V1ApiKey apikey)
         {
             apikey.Spec ??= new V1ApiKeySpec();
             apikey.Spec.InstanceRef = new V1InstanceReference() { Name = instance.Name(), Namespace = instance.Namespace() };
             apikey.Spec.SecretRef = deployment.TokenSecretRef;
-            apikey.Spec.Conf = new ApiKeyConf();
-            apikey.Spec.Conf.Permissions = [ApiKeyPermission.Public, ApiKeyPermission.Ingest, ApiKeyPermission.Read, ApiKeyPermission.Write, ApiKeyPermission.Project, ApiKeyPermission.System, ApiKeyPermission.Organization];
+            apikey.Spec.Conf = new V1ApiKeyConf();
+            apikey.Spec.Conf.Permissions = [V1ApiKeyPermission.Public, V1ApiKeyPermission.Ingest, V1ApiKeyPermission.Read, V1ApiKeyPermission.Write, V1ApiKeyPermission.Project, V1ApiKeyPermission.System, V1ApiKeyPermission.Organization];
             return apikey;
         }
 
@@ -410,7 +436,7 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="deployment"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<V1ServiceAccount?> ReconcileDeploymentServiceAccountAsync(V1Instance instance, InstanceDeploymentSpec? deployment, CancellationToken cancellationToken)
+        async Task<V1ServiceAccount?> ReconcileDeploymentServiceAccountAsync(V1Instance instance, V1InstanceDeploymentSpec? deployment, CancellationToken cancellationToken)
         {
             var serviceAccount = await GetRelatedObject<V1ServiceAccount>(instance, "service-account", cancellationToken);
 
@@ -470,9 +496,11 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="instance"></param>
         /// <param name="deployment"></param>
         /// <param name="adminSecret"></param>
+        /// <param name="serviceAccount"></param>
+        /// <param name="service"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<V1StatefulSet?> ReconcileDeploymentStatefulSetAsync(V1Instance instance, InstanceDeploymentSpec? deployment, V1Secret? adminSecret, V1ServiceAccount? serviceAccount, V1Service? service, CancellationToken cancellationToken)
+        async Task<V1StatefulSet?> ReconcileDeploymentStatefulSetAsync(V1Instance instance, V1InstanceDeploymentSpec? deployment, V1Secret? adminSecret, V1ServiceAccount? serviceAccount, V1Service? service, CancellationToken cancellationToken)
         {
             var statefulSet = await GetRelatedObject<V1StatefulSet>(instance, "stateful-set", cancellationToken);
 
@@ -550,7 +578,7 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="deployment"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task ReconcileDeploymentDataVolumeAsync(V1Instance instance, InstanceDeploymentSpec deployment, CancellationToken cancellationToken)
+        async Task ReconcileDeploymentDataVolumeAsync(V1Instance instance, V1InstanceDeploymentSpec deployment, CancellationToken cancellationToken)
         {
             // the StatefulSet creates the claim some time after it is itself created
             var claim = await Kube.GetAsync<V1PersistentVolumeClaim>(LoginSecretOwnership.DataVolumeClaimName(instance), instance.Namespace(), cancellationToken);
@@ -588,12 +616,13 @@ namespace Alethic.Seq.Operator.Instance
         /// <summary>
         /// Applies the given deployment information to the specified StatefulSet.
         /// </summary>
-        /// <param name="statefulSet"></param>
-        /// <param name="deployment"></param>
-        /// <param name="adminSecret"></param>
         /// <param name="instance"></param>
+        /// <param name="deployment"></param>
+        /// <param name="statefulSet"></param>
+        /// <param name="adminSecret"></param>
+        /// <param name="serviceAccount"></param>
         /// <param name="service"></param>
-        V1StatefulSet ApplyDeploymentStatefulSet(V1Instance instance, InstanceDeploymentSpec deployment, V1StatefulSet statefulSet, V1Secret adminSecret, V1ServiceAccount serviceAccount, V1Service service)
+        V1StatefulSet ApplyDeploymentStatefulSet(V1Instance instance, V1InstanceDeploymentSpec deployment, V1StatefulSet statefulSet, V1Secret adminSecret, V1ServiceAccount serviceAccount, V1Service service)
         {
             statefulSet.Spec ??= new();
             // spec.serviceName cannot be changed once the StatefulSet exists, so it is only set on creation. Sets created
@@ -728,13 +757,13 @@ namespace Alethic.Seq.Operator.Instance
         }
 
         /// <summary>
-        /// Reconciles the stateful set with the deployment state.
+        /// Reconciles the service with the deployment state.
         /// </summary>
         /// <param name="instance"></param>
         /// <param name="deployment"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<V1Service?> ReconcileDeploymentServiceAsync(V1Instance instance, InstanceDeploymentSpec? deployment, CancellationToken cancellationToken)
+        async Task<V1Service?> ReconcileDeploymentServiceAsync(V1Instance instance, V1InstanceDeploymentSpec? deployment, CancellationToken cancellationToken)
         {
             var service = await GetRelatedObject<V1Service>(instance, "service", cancellationToken);
 
@@ -794,11 +823,12 @@ namespace Alethic.Seq.Operator.Instance
         }
 
         /// <summary>
-        /// Applies the given deployment information to the specified StatefulSet.
+        /// Applies the given deployment information to the specified Service.
         /// </summary>
-        /// <param name="service"></param>
+        /// <param name="instance"></param>
         /// <param name="deployment"></param>
-        V1Service ApplyDeploymentService(V1Instance instance, InstanceDeploymentSpec deployment, V1Service service)
+        /// <param name="service"></param>
+        V1Service ApplyDeploymentService(V1Instance instance, V1InstanceDeploymentSpec deployment, V1Service service)
         {
             var m = service.EnsureMetadata();
             var l = m.EnsureLabels();
@@ -854,10 +884,11 @@ namespace Alethic.Seq.Operator.Instance
         /// </summary>
         /// <typeparam name="T"></typeparam>
         /// <param name="instance"></param>
+        /// <param name="deployment"></param>
         /// <param name="resource"></param>
         /// <param name="entity"></param>
         /// <returns></returns>
-        T ApplyDeploymentResource<T>(V1Instance instance, InstanceDeploymentSpec deployment, string resource, T entity)
+        T ApplyDeploymentResource<T>(V1Instance instance, V1InstanceDeploymentSpec deployment, string resource, T entity)
             where T : IMetadata<V1ObjectMeta>
         {
             var m = entity.EnsureMetadata();
@@ -915,10 +946,10 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
         /// <exception cref="NotImplementedException"></exception>
-        async Task<InstanceInfo> GetInfoAsync(SeqConnection api, CancellationToken cancellationToken)
+        async Task<V1InstanceInfo> GetInfoAsync(SeqConnection api, CancellationToken cancellationToken)
         {
-            var info = new InstanceInfo();
-            await GetAuthSettingsAsync(api, info.Auth = new InstanceConfAuthenticationSpec(), cancellationToken);
+            var info = new V1InstanceInfo();
+            await GetAuthSettingsAsync(api, info.Auth = new V1InstanceConfAuthenticationSpec(), cancellationToken);
             info.DataAgeWarningThresholdMilliseconds = await GetSettingValueAsync<long>(api, SettingName.DataAgeWarningThresholdMilliseconds, cancellationToken);
             info.BackupLocation = await GetSettingValueAsync<string>(api, SettingName.BackupLocation, cancellationToken);
             info.BackupsToKeep = await GetSettingValueAsync<long>(api, SettingName.BackupsToKeep, cancellationToken);
@@ -947,12 +978,12 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="api"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<InstanceInfoLicense?> GetLicenseInfoAsync(SeqConnection api, CancellationToken cancellationToken)
+        async Task<V1InstanceInfoLicense?> GetLicenseInfoAsync(SeqConnection api, CancellationToken cancellationToken)
         {
             var license = await api.Licenses.FindCurrentAsync(cancellationToken);
             if (license is not null)
             {
-                return new InstanceInfoLicense()
+                return new V1InstanceInfoLicense()
                 {
                     AutomaticallyRefresh = license.AutomaticallyRefresh,
                     Clustered = license.Clustered,
@@ -970,28 +1001,28 @@ namespace Alethic.Seq.Operator.Instance
         }
 
         /// <summary>
-        /// Gets the authentication settings from the API and outputs them to the <see cref="InstanceConfSettings.AuthConf"/> object.
+        /// Gets the authentication settings from the API and writes them to <paramref name="info"/>.
         /// </summary>
         /// <param name="api"></param>
         /// <param name="info"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task GetAuthSettingsAsync(SeqConnection api, InstanceConfAuthenticationSpec info, CancellationToken cancellationToken)
+        async Task GetAuthSettingsAsync(SeqConnection api, V1InstanceConfAuthenticationSpec info, CancellationToken cancellationToken)
         {
             if (await GetSettingValueAsync<bool?>(api, SettingName.IsAuthenticationEnabled, cancellationToken) == true)
             {
                 switch (await GetSettingValueAsync<string>(api, SettingName.AuthenticationProvider, cancellationToken))
                 {
                     case null:
-                        info.Local = new InstanceConfAuthenticationSpec.LocalAuth();
+                        info.Local = new V1InstanceConfAuthenticationSpec.LocalAuth();
                         break;
                     case "Active Directory":
-                        info.ActiveDirectory = new InstanceConfAuthenticationSpec.ActiveDirectoryAuth();
+                        info.ActiveDirectory = new V1InstanceConfAuthenticationSpec.ActiveDirectoryAuth();
                         info.ActiveDirectory.AutomaticAccessADGroup = await GetSettingValueAsync<string>(api, SettingName.AutomaticAccessADGroup, cancellationToken);
                         info.AutomaticallyProvisionAuthenticatedUsers = await GetSettingValueAsync<bool>(api, SettingName.AutomaticallyProvisionAuthenticatedUsers, cancellationToken);
                         break;
                     case "Microsoft Entra ID":
-                        info.Entra = new InstanceConfAuthenticationSpec.EntraAuth();
+                        info.Entra = new V1InstanceConfAuthenticationSpec.EntraAuth();
                         info.Entra.Authority = await GetSettingValueAsync<string>(api, SettingName.EntraIDAuthority, cancellationToken);
                         info.Entra.TenantId = await GetSettingValueAsync<string>(api, SettingName.EntraIDTenantId, cancellationToken);
                         info.Entra.ClientId = await GetSettingValueAsync<string>(api, SettingName.EntraIDClientId, cancellationToken);
@@ -999,7 +1030,7 @@ namespace Alethic.Seq.Operator.Instance
                         info.AutomaticallyProvisionAuthenticatedUsers = await GetSettingValueAsync<bool>(api, SettingName.AutomaticallyProvisionAuthenticatedUsers, cancellationToken);
                         return;
                     case "OpenID Connect":
-                        info.Oidc = new InstanceConfAuthenticationSpec.OidcAuth();
+                        info.Oidc = new V1InstanceConfAuthenticationSpec.OidcAuth();
                         info.Oidc.Authority = await GetSettingValueAsync<string>(api, SettingName.OpenIdConnectAuthority, cancellationToken);
                         info.Oidc.ClientId = await GetSettingValueAsync<string>(api, SettingName.OpenIdConnectClientId, cancellationToken);
                         info.Oidc.ClientSecret = await GetSettingValueAsync<string>(api, SettingName.OpenIdConnectClientSecret, cancellationToken);
@@ -1011,16 +1042,6 @@ namespace Alethic.Seq.Operator.Instance
             }
         }
 
-        /// <summary>
-        /// Queries for the specified setting.
-        /// </summary>
-        /// <typeparam name="T"></typeparam>
-        /// <param name="instance"></param>
-        /// <param name="api"></param>
-        /// <param name="name"></param>
-        /// <param name="value"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
         /// <summary>
         /// Resolves a secret setting given either in plain text or as a reference to a Secret in the Instance's namespace.
         /// Returns <c>null</c> when neither is given, or the referenced Secret is optional and missing.
@@ -1053,7 +1074,7 @@ namespace Alethic.Seq.Operator.Instance
         /// </summary>
         /// <param name="info"></param>
         /// <returns></returns>
-        internal static InstanceInfo RedactSecrets(InstanceInfo info)
+        internal static V1InstanceInfo RedactSecrets(V1InstanceInfo info)
         {
             if (info.Auth?.Entra is { ClientKey: { Length: > 0 } } entra)
                 entra.ClientKey = RedactedValue;
@@ -1064,6 +1085,16 @@ namespace Alethic.Seq.Operator.Instance
             return info;
         }
 
+        /// <summary>
+        /// Writes the value of the specified setting to Seq.
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        /// <param name="instance"></param>
+        /// <param name="api"></param>
+        /// <param name="name"></param>
+        /// <param name="value"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
         async Task PutSettingValueAsync<T>(V1Instance instance, SeqConnection api, SettingName name, T? value, CancellationToken cancellationToken)
         {
             Logger.LogDebug("{EntityTypeName} {EntityNamespace}/{EntityName} putting Seq setting {SettingName}.", EntityTypeName, instance.Namespace(), instance.Name(), name);
@@ -1081,7 +1112,7 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="conf"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task PutConfAsync(V1Instance instance, SeqConnection api, InstanceInfo? info, InstanceConf conf, CancellationToken cancellationToken)
+        async Task PutConfAsync(V1Instance instance, SeqConnection api, V1InstanceInfo? info, V1InstanceConf conf, CancellationToken cancellationToken)
         {
             if (conf is not null)
             {
@@ -1198,12 +1229,13 @@ namespace Alethic.Seq.Operator.Instance
         /// <summary>
         /// Puts the given authentication configuration to the API.
         /// </summary>
+        /// <param name="instance"></param>
         /// <param name="api"></param>
         /// <param name="info"></param>
         /// <param name="conf"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task PutAuthSettingsAsync(V1Instance instance, SeqConnection api, InstanceConfAuthenticationSpec? info, InstanceConfAuthenticationSpec conf, CancellationToken cancellationToken)
+        async Task PutAuthSettingsAsync(V1Instance instance, SeqConnection api, V1InstanceConfAuthenticationSpec? info, V1InstanceConfAuthenticationSpec conf, CancellationToken cancellationToken)
         {
             if (conf.Local is { } local)
             {

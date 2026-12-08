@@ -1,0 +1,21 @@
+﻿using System;
+using System.Text.Json.Serialization;
+
+namespace Alethic.Seq.Operator.RetentionPolicy
+{
+
+    /// <summary>
+    /// The retention policy as Seq holds it, mirrored in the status of a RetentionPolicy resource.
+    /// </summary>
+    public class V1RetentionPolicyInfo
+    {
+
+        /// <summary>
+        /// The age at which the policy deletes events, as a .NET <see cref="TimeSpan"/> (<c>d.hh:mm:ss</c>).
+        /// </summary>
+        [JsonPropertyName("retentionTime")]
+        public string? RetentionTime { get; set; }
+
+    }
+
+}

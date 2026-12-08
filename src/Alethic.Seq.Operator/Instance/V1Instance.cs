@@ -13,30 +13,35 @@ using Microsoft.Extensions.Logging;
 namespace Alethic.Seq.Operator.Instance
 {
 
+    /// <summary>
+    /// A Seq instance: one the operator deploys in the cluster, or, when <see cref="V1InstanceSpec.Remote"/> is set,
+    /// a remote one it connects to. Other resources reference it to create or attach to objects in that Seq, as its
+    /// permissions allow.
+    /// </summary>
     [EntityScope(EntityScope.Namespaced)]
     [KubernetesEntity(Group = "seq.k8s.datalust.co", ApiVersion = "v1", Kind = "Instance")]
     [StorageVersion]
     [KubernetesEntityShortNames("seqinstance")]
     public partial class V1Instance :
         CustomKubernetesEntity<V1InstanceSpec, V1InstanceStatus>,
-        V1Entity<V1InstanceSpec, V1InstanceStatus, InstanceConf, InstanceInfo>
+        V1Entity<V1InstanceSpec, V1InstanceStatus, V1InstanceConf, V1InstanceInfo>
     {
 
         /// <summary>
         /// Default permission set if none specified.
         /// </summary>
-        readonly static InstancePermission DefaultPermissions = new InstancePermission()
+        readonly static V1InstancePermission DefaultPermissions = new V1InstancePermission()
         {
-            Namespaces = new InstancePermissionNamespaces
+            Namespaces = new V1InstancePermissionNamespaces
             {
-                From = InstancePermissionNamespaceFrom.Same,
+                From = V1InstancePermissionNamespaceFrom.Same,
             },
-            Alerts = new InstanceAlertPermissions()
+            Alerts = new V1InstanceAlertPermissions()
             {
                 Attach = true,
                 Create = true,
             },
-            ApiKeys = new InstanceApiKeyPermissions()
+            ApiKeys = new V1InstanceApiKeyPermissions()
             {
                 Attach = true,
                 Create = true,
@@ -49,12 +54,24 @@ namespace Alethic.Seq.Operator.Instance
                 SetSystem = true,
                 SetWrite = true,
             },
-            RetentionPolicies = new InstanceRetentionPolicyPermissions()
+            AppInstances = new V1InstanceAppInstancePermissions()
+            {
+                Create = true,
+            },
+            Apps = new V1InstanceAppPermissions()
+            {
+                Create = true,
+            },
+            NuGetFeeds = new V1InstanceNuGetFeedPermissions()
+            {
+                Create = true,
+            },
+            RetentionPolicies = new V1InstanceRetentionPolicyPermissions()
             {
                 Attach = true,
                 Create = true,
             },
-            Signals = new InstanceSignalPermissions()
+            Signals = new V1InstanceSignalPermissions()
             {
                 Attach = true,
                 Create = true,
@@ -84,20 +101,20 @@ namespace Alethic.Seq.Operator.Instance
         }
 
         /// <summary>
-        /// Evaluates the given <see cref="InstancePermission"/> against the specified namespace name.
+        /// Evaluates the given <see cref="V1InstancePermission"/> against the specified namespace name.
         /// </summary>
         /// <param name="ns"></param>
         /// <param name="permission"></param>
         /// <returns></returns>
-        bool MatchPermission(V1Namespace ns, InstancePermission permission)
+        bool MatchPermission(V1Namespace ns, V1InstancePermission permission)
         {
-            switch (permission.Namespaces?.From ?? InstancePermissionNamespaceFrom.Same)
+            switch (permission.Namespaces?.From ?? V1InstancePermissionNamespaceFrom.Same)
             {
-                case InstancePermissionNamespaceFrom.All:
+                case V1InstancePermissionNamespaceFrom.All:
                     return true;
-                case InstancePermissionNamespaceFrom.Same:
+                case V1InstancePermissionNamespaceFrom.Same:
                     return ns.Name() == Metadata.Namespace();
-                case InstancePermissionNamespaceFrom.Selector:
+                case V1InstancePermissionNamespaceFrom.Selector:
                     return permission.Namespaces?.Selector is { } selector && EvalLabelSelector(ns, selector);
                 default:
                     return false;
@@ -105,11 +122,11 @@ namespace Alethic.Seq.Operator.Instance
         }
 
         /// <summary>
-        /// Gets the first <see cref="InstancePermission"/> that apply to the specified namespace.
+        /// Gets the first <see cref="V1InstancePermission"/> that apply to the specified namespace.
         /// </summary>
         /// <param name="ns"></param>
         /// <returns></returns>
-        InstancePermission? MatchPermissions(V1Namespace ns)
+        V1InstancePermission? MatchPermissions(V1Namespace ns)
         {
             foreach (var p in Spec.Permissions ?? [DefaultPermissions])
                 if (MatchPermission(ns, p))
@@ -125,7 +142,7 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="defaultValue"></param>
         /// <param name="func"></param>
         /// <returns></returns>
-        public bool CheckPermission(V1Namespace ns, bool defaultValue, Func<InstancePermission, bool?> func)
+        public bool CheckPermission(V1Namespace ns, bool defaultValue, Func<V1InstancePermission, bool?> func)
         {
             return MatchPermissions(ns) is { } p ? func(p) ?? defaultValue : defaultValue;
         }
@@ -140,7 +157,7 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
         /// <exception cref="InvalidOperationException"></exception>
-        public async Task<bool> CheckPermissionAsync(LookupService lookup, IKubernetesObject<V1ObjectMeta> entity, bool defaultValue, Func<InstancePermission, bool?> func, CancellationToken cancellationToken)
+        public async Task<bool> CheckPermissionAsync(LookupService lookup, IKubernetesObject<V1ObjectMeta> entity, bool defaultValue, Func<V1InstancePermission, bool?> func, CancellationToken cancellationToken)
         {
             var ns = await lookup.ResolveNamespaceAsync(entity.Namespace(), cancellationToken);
             if (ns is null)

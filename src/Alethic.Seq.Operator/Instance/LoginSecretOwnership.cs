@@ -22,9 +22,24 @@ namespace Alethic.Seq.Operator.Instance
     static class LoginSecretOwnership
     {
 
+        /// <summary>
+        /// API group of an Instance, as an owner reference's API version names it, whatever the version.
+        /// </summary>
         const string InstanceApiGroup = "seq.k8s.datalust.co";
+
+        /// <summary>
+        /// Kind of an Instance, as an owner reference names it.
+        /// </summary>
         const string InstanceKind = "Instance";
+
+        /// <summary>
+        /// API version of a PersistentVolumeClaim, as an owner reference names it.
+        /// </summary>
         const string ClaimApiVersion = "v1";
+
+        /// <summary>
+        /// Kind of a PersistentVolumeClaim, as an owner reference names it.
+        /// </summary>
         const string ClaimKind = "PersistentVolumeClaim";
 
         /// <summary>
@@ -47,9 +62,20 @@ namespace Alethic.Seq.Operator.Instance
         /// <returns></returns>
         public static string DataVolumeClaimName(V1Instance instance) => $"{DataVolumeClaimTemplateName}-{StatefulSetName(instance)}-0";
 
+        /// <summary>
+        /// Returns whether <paramref name="reference"/> refers to an Instance, of any version, such as the
+        /// <c>v1alpha1</c> references of objects created before v1.
+        /// </summary>
+        /// <param name="reference"></param>
+        /// <returns></returns>
         static bool IsInstanceReference(V1OwnerReference reference) =>
             reference.Kind == InstanceKind && reference.ApiVersion?.StartsWith(InstanceApiGroup + "/", StringComparison.Ordinal) == true;
 
+        /// <summary>
+        /// Returns whether <paramref name="reference"/> refers to a PersistentVolumeClaim.
+        /// </summary>
+        /// <param name="reference"></param>
+        /// <returns></returns>
         static bool IsClaimReference(V1OwnerReference reference) =>
             reference.Kind == ClaimKind && reference.ApiVersion == ClaimApiVersion;
 

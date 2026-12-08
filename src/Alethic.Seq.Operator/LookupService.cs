@@ -20,7 +20,14 @@ namespace Alethic.Seq.Operator
     public class LookupService
     {
 
+        /// <summary>
+        /// The Kubernetes client the lookups read through.
+        /// </summary>
         readonly IKubernetesClient _kube;
+
+        /// <summary>
+        /// The cache holding the results of the lookups, each for 30 seconds.
+        /// </summary>
         readonly IMemoryCache _cache;
 
         /// <summary>
@@ -28,7 +35,6 @@ namespace Alethic.Seq.Operator
         /// </summary>
         /// <param name="kube"></param>
         /// <param name="cache"></param>
-        /// <param name="logger"></param>
         public LookupService(IKubernetesClient kube, IMemoryCache cache)
         {
             _cache = cache ?? throw new ArgumentNullException(nameof(cache));
@@ -146,7 +152,31 @@ namespace Alethic.Seq.Operator
         }
 
         /// <summary>
-        /// Attempts to resolve the secret document referenced by the secret reference.
+        /// Reads the value of a key of a Secret in the namespace of the resource, with the version of the Secret it was
+        /// read from. A missing Secret or key is an error, unless the selector is optional, when the value is <c>null</c>.
+        /// </summary>
+        /// <param name="secretKeySelector"></param>
+        /// <param name="ownerNamespace"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        public async Task<(string? Value, string? ResourceVersion)> ResolveSecretKeyAsync(V1SecretKeySelector secretKeySelector, string ownerNamespace, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(secretKeySelector.Name) || string.IsNullOrWhiteSpace(secretKeySelector.Key))
+                throw new InvalidOperationException($"Secret key reference {secretKeySelector.Name}/{secretKeySelector.Key} must name a Secret and a key.");
+
+            var secret = await ResolveSecretAsync(secretKeySelector.Name, ownerNamespace, cancellationToken);
+            if (secret is null)
+                return secretKeySelector.Optional == true ? (null, null) : throw new RetryException($"Secret {ownerNamespace}/{secretKeySelector.Name} does not exist.");
+
+            if (secret.Data is null || secret.Data.TryGetValue(secretKeySelector.Key, out var buf) == false)
+                return secretKeySelector.Optional == true ? (null, secret.ResourceVersion()) : throw new RetryException($"Secret {ownerNamespace}/{secretKeySelector.Name} has no key {secretKeySelector.Key}.");
+
+            return (System.Text.Encoding.UTF8.GetString(buf), secret.ResourceVersion());
+        }
+
+        /// <summary>
+        /// Attempts to resolve the Instance with the given name in the given namespace, or returns <c>null</c> if there
+        /// is none. The result is cached for 30 seconds.
         /// </summary>
         /// <param name="name"></param>
         /// <param name="namespaceName"></param>

@@ -1,0 +1,2034 @@
+{
+  "name": "v1alpha1",
+  "schema": {
+    "openAPIV3Schema": {
+      "properties": {
+        "spec": {
+          "properties": {
+            "conf": {
+              "nullable": true,
+              "properties": {
+                "auth": {
+                  "nullable": true,
+                  "properties": {
+                    "activeDirectory": {
+                      "nullable": true,
+                      "properties": {
+                        "automaticAccessADGroup": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "automaticallyProvisionAuthenticatedUsers": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "entra": {
+                      "nullable": true,
+                      "properties": {
+                        "authority": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "clientId": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "clientKey": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "clientKeyRef": {
+                          "nullable": true,
+                          "properties": {
+                            "key": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "optional": {
+                              "nullable": true,
+                              "type": "boolean"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "tenantId": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "local": {
+                      "nullable": true,
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "oidc": {
+                      "nullable": true,
+                      "properties": {
+                        "authority": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "clientId": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "clientSecret": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "clientSecretRef": {
+                          "nullable": true,
+                          "properties": {
+                            "key": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "optional": {
+                              "nullable": true,
+                              "type": "boolean"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "metadataAddress": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "scopes": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "nullable": true,
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                "backupLocation": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "backupUtcTimeOfDay": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "backupsToKeep": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "checkForPackageUpdates": {
+                  "nullable": true,
+                  "type": "boolean"
+                },
+                "checkForUpdates": {
+                  "nullable": true,
+                  "type": "boolean"
+                },
+                "dataAgeWarningThresholdMilliseconds": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "instanceTitle": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "license": {
+                  "nullable": true,
+                  "properties": {
+                    "automaticallyRefresh": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "secretKeyRef": {
+                      "nullable": true,
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "optional": {
+                          "nullable": true,
+                          "type": "boolean"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                "minimumFreeStorageSpace": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "rawEventMaximumContentLength": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "rawPayloadMaximumContentLength": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "requireApiKeyForWritingEvents": {
+                  "nullable": true,
+                  "type": "boolean"
+                },
+                "targetReplicaCount": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "themeStyles": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "deployment": {
+              "nullable": true,
+              "properties": {
+                "affinity": {
+                  "nullable": true,
+                  "properties": {
+                    "nodeAffinity": {
+                      "properties": {
+                        "preferredDuringSchedulingIgnoredDuringExecution": {
+                          "items": {
+                            "properties": {
+                              "preference": {
+                                "properties": {
+                                  "matchExpressions": {
+                                    "items": {
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "operator": {
+                                          "type": "string"
+                                        },
+                                        "values": {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "matchFields": {
+                                    "items": {
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "operator": {
+                                          "type": "string"
+                                        },
+                                        "values": {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "weight": {
+                                "format": "int32",
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "requiredDuringSchedulingIgnoredDuringExecution": {
+                          "properties": {
+                            "nodeSelectorTerms": {
+                              "items": {
+                                "properties": {
+                                  "matchExpressions": {
+                                    "items": {
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "operator": {
+                                          "type": "string"
+                                        },
+                                        "values": {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "matchFields": {
+                                    "items": {
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "operator": {
+                                          "type": "string"
+                                        },
+                                        "values": {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "podAffinity": {
+                      "properties": {
+                        "preferredDuringSchedulingIgnoredDuringExecution": {
+                          "items": {
+                            "properties": {
+                              "podAffinityTerm": {
+                                "properties": {
+                                  "labelSelector": {
+                                    "properties": {
+                                      "matchExpressions": {
+                                        "items": {
+                                          "properties": {
+                                            "key": {
+                                              "type": "string"
+                                            },
+                                            "operator": {
+                                              "type": "string"
+                                            },
+                                            "values": {
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "type": "array"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "type": "array"
+                                      },
+                                      "matchLabels": {
+                                        "additionalProperties": {
+                                          "type": "string"
+                                        },
+                                        "type": "object"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "matchLabelKeys": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "mismatchLabelKeys": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "namespaceSelector": {
+                                    "properties": {
+                                      "matchExpressions": {
+                                        "items": {
+                                          "properties": {
+                                            "key": {
+                                              "type": "string"
+                                            },
+                                            "operator": {
+                                              "type": "string"
+                                            },
+                                            "values": {
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "type": "array"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "type": "array"
+                                      },
+                                      "matchLabels": {
+                                        "additionalProperties": {
+                                          "type": "string"
+                                        },
+                                        "type": "object"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "namespaces": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "topologyKey": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "weight": {
+                                "format": "int32",
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "requiredDuringSchedulingIgnoredDuringExecution": {
+                          "items": {
+                            "properties": {
+                              "labelSelector": {
+                                "properties": {
+                                  "matchExpressions": {
+                                    "items": {
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "operator": {
+                                          "type": "string"
+                                        },
+                                        "values": {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "matchLabels": {
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "matchLabelKeys": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "mismatchLabelKeys": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "namespaceSelector": {
+                                "properties": {
+                                  "matchExpressions": {
+                                    "items": {
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "operator": {
+                                          "type": "string"
+                                        },
+                                        "values": {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "matchLabels": {
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "namespaces": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "topologyKey": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "podAntiAffinity": {
+                      "properties": {
+                        "preferredDuringSchedulingIgnoredDuringExecution": {
+                          "items": {
+                            "properties": {
+                              "podAffinityTerm": {
+                                "properties": {
+                                  "labelSelector": {
+                                    "properties": {
+                                      "matchExpressions": {
+                                        "items": {
+                                          "properties": {
+                                            "key": {
+                                              "type": "string"
+                                            },
+                                            "operator": {
+                                              "type": "string"
+                                            },
+                                            "values": {
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "type": "array"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "type": "array"
+                                      },
+                                      "matchLabels": {
+                                        "additionalProperties": {
+                                          "type": "string"
+                                        },
+                                        "type": "object"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "matchLabelKeys": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "mismatchLabelKeys": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "namespaceSelector": {
+                                    "properties": {
+                                      "matchExpressions": {
+                                        "items": {
+                                          "properties": {
+                                            "key": {
+                                              "type": "string"
+                                            },
+                                            "operator": {
+                                              "type": "string"
+                                            },
+                                            "values": {
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "type": "array"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "type": "array"
+                                      },
+                                      "matchLabels": {
+                                        "additionalProperties": {
+                                          "type": "string"
+                                        },
+                                        "type": "object"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "namespaces": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "topologyKey": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "weight": {
+                                "format": "int32",
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "requiredDuringSchedulingIgnoredDuringExecution": {
+                          "items": {
+                            "properties": {
+                              "labelSelector": {
+                                "properties": {
+                                  "matchExpressions": {
+                                    "items": {
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "operator": {
+                                          "type": "string"
+                                        },
+                                        "values": {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "matchLabels": {
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "matchLabelKeys": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "mismatchLabelKeys": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "namespaceSelector": {
+                                "properties": {
+                                  "matchExpressions": {
+                                    "items": {
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "operator": {
+                                          "type": "string"
+                                        },
+                                        "values": {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "matchLabels": {
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "namespaces": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "topologyKey": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                "annotations": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "nullable": true,
+                  "type": "object"
+                },
+                "endpoint": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "env": {
+                  "items": {
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "string"
+                      },
+                      "valueFrom": {
+                        "properties": {
+                          "configMapKeyRef": {
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "optional": {
+                                "nullable": true,
+                                "type": "boolean"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "fieldRef": {
+                            "properties": {
+                              "apiVersion": {
+                                "type": "string"
+                              },
+                              "fieldPath": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "fileKeyRef": {
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "optional": {
+                                "nullable": true,
+                                "type": "boolean"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "volumeName": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "resourceFieldRef": {
+                            "properties": {
+                              "containerName": {
+                                "type": "string"
+                              },
+                              "divisor": {
+                                "type": "string"
+                              },
+                              "resource": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "secretKeyRef": {
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "optional": {
+                                "nullable": true,
+                                "type": "boolean"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "nullable": true,
+                  "type": "array"
+                },
+                "envFrom": {
+                  "items": {
+                    "properties": {
+                      "configMapRef": {
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "optional": {
+                            "nullable": true,
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "prefix": {
+                        "type": "string"
+                      },
+                      "secretRef": {
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "optional": {
+                            "nullable": true,
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "nullable": true,
+                  "type": "array"
+                },
+                "image": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "imagePullPolicy": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "imagePullSecrets": {
+                  "items": {
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "nullable": true,
+                  "type": "array"
+                },
+                "labels": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "nullable": true,
+                  "type": "object"
+                },
+                "livenessProbe": {
+                  "nullable": true,
+                  "properties": {
+                    "exec": {
+                      "properties": {
+                        "command": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "failureThreshold": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "grpc": {
+                      "properties": {
+                        "port": {
+                          "format": "int32",
+                          "type": "integer"
+                        },
+                        "service": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "httpGet": {
+                      "properties": {
+                        "host": {
+                          "type": "string"
+                        },
+                        "httpHeaders": {
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "x-kubernetes-int-or-string": true
+                        },
+                        "scheme": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "initialDelaySeconds": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "periodSeconds": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "successThreshold": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tcpSocket": {
+                      "properties": {
+                        "host": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "x-kubernetes-int-or-string": true
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "terminationGracePeriodSeconds": {
+                      "format": "int64",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "timeoutSeconds": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "loginSecretRef": {
+                  "nullable": true,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "namespace": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "nodeSelector": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "nullable": true,
+                  "type": "object"
+                },
+                "persistence": {
+                  "nullable": true,
+                  "properties": {
+                    "capacity": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "storageClassName": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "readinessProbe": {
+                  "nullable": true,
+                  "properties": {
+                    "exec": {
+                      "properties": {
+                        "command": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "failureThreshold": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "grpc": {
+                      "properties": {
+                        "port": {
+                          "format": "int32",
+                          "type": "integer"
+                        },
+                        "service": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "httpGet": {
+                      "properties": {
+                        "host": {
+                          "type": "string"
+                        },
+                        "httpHeaders": {
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "x-kubernetes-int-or-string": true
+                        },
+                        "scheme": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "initialDelaySeconds": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "periodSeconds": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "successThreshold": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tcpSocket": {
+                      "properties": {
+                        "host": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "x-kubernetes-int-or-string": true
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "terminationGracePeriodSeconds": {
+                      "format": "int64",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "timeoutSeconds": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "resources": {
+                  "nullable": true,
+                  "properties": {
+                    "claims": {
+                      "items": {
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "request": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "limits": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
+                    "requests": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                "restartPolicy": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "service": {
+                  "nullable": true,
+                  "properties": {
+                    "annotations": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "nullable": true,
+                      "type": "object"
+                    },
+                    "clusterIP": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "clusterIPs": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "nullable": true,
+                      "type": "array"
+                    },
+                    "externalIPs": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "nullable": true,
+                      "type": "array"
+                    },
+                    "externalName": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "externalTrafficPolicy": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "internalTrafficPolicy": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "ipFamilies": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "nullable": true,
+                      "type": "array"
+                    },
+                    "ipFamilyPolicy": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "labels": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "nullable": true,
+                      "type": "object"
+                    },
+                    "loadBalancerClass": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "loadBalancerIP": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "loadBalancerSourceRanges": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "nullable": true,
+                      "type": "array"
+                    },
+                    "name": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "nodePort": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "port": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "publishNotReadyAddresses": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "sessionAffinity": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "sessionAffinityConfig": {
+                      "nullable": true,
+                      "properties": {
+                        "clientIP": {
+                          "properties": {
+                            "timeoutSeconds": {
+                              "format": "int32",
+                              "nullable": true,
+                              "type": "integer"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "trafficDistribution": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "serviceAccountName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "startupProbe": {
+                  "nullable": true,
+                  "properties": {
+                    "exec": {
+                      "properties": {
+                        "command": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "failureThreshold": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "grpc": {
+                      "properties": {
+                        "port": {
+                          "format": "int32",
+                          "type": "integer"
+                        },
+                        "service": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "httpGet": {
+                      "properties": {
+                        "host": {
+                          "type": "string"
+                        },
+                        "httpHeaders": {
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "x-kubernetes-int-or-string": true
+                        },
+                        "scheme": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "initialDelaySeconds": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "periodSeconds": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "successThreshold": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tcpSocket": {
+                      "properties": {
+                        "host": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "x-kubernetes-int-or-string": true
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "terminationGracePeriodSeconds": {
+                      "format": "int64",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "timeoutSeconds": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "terminationGracePeriodSeconds": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "tokenSecretRef": {
+                  "nullable": true,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "namespace": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "tolerations": {
+                  "items": {
+                    "properties": {
+                      "effect": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "type": "string"
+                      },
+                      "operator": {
+                        "type": "string"
+                      },
+                      "tolerationSeconds": {
+                        "format": "int64",
+                        "nullable": true,
+                        "type": "integer"
+                      },
+                      "value": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "nullable": true,
+                  "type": "array"
+                },
+                "topologySpreadConstraints": {
+                  "items": {
+                    "properties": {
+                      "labelSelector": {
+                        "properties": {
+                          "matchExpressions": {
+                            "items": {
+                              "properties": {
+                                "key": {
+                                  "type": "string"
+                                },
+                                "operator": {
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "matchLabels": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "matchLabelKeys": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "maxSkew": {
+                        "format": "int32",
+                        "type": "integer"
+                      },
+                      "minDomains": {
+                        "format": "int32",
+                        "nullable": true,
+                        "type": "integer"
+                      },
+                      "nodeAffinityPolicy": {
+                        "type": "string"
+                      },
+                      "nodeTaintsPolicy": {
+                        "type": "string"
+                      },
+                      "topologyKey": {
+                        "type": "string"
+                      },
+                      "whenUnsatisfiable": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "nullable": true,
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "permissions": {
+              "items": {
+                "properties": {
+                  "alerts": {
+                    "nullable": true,
+                    "properties": {
+                      "attach": {
+                        "nullable": true,
+                        "type": "boolean"
+                      },
+                      "create": {
+                        "nullable": true,
+                        "type": "boolean"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "apiKeys": {
+                    "nullable": true,
+                    "properties": {
+                      "attach": {
+                        "nullable": true,
+                        "type": "boolean"
+                      },
+                      "create": {
+                        "nullable": true,
+                        "type": "boolean"
+                      },
+                      "setIngest": {
+                        "nullable": true,
+                        "type": "boolean"
+                      },
+                      "setOrganization": {
+                        "nullable": true,
+                        "type": "boolean"
+                      },
+                      "setProject": {
+                        "nullable": true,
+                        "type": "boolean"
+                      },
+                      "setPublic": {
+                        "nullable": true,
+                        "type": "boolean"
+                      },
+                      "setRead": {
+                        "nullable": true,
+                        "type": "boolean"
+                      },
+                      "setSystem": {
+                        "nullable": true,
+                        "type": "boolean"
+                      },
+                      "setTitle": {
+                        "nullable": true,
+                        "type": "boolean"
+                      },
+                      "setWrite": {
+                        "nullable": true,
+                        "type": "boolean"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "namespaces": {
+                    "nullable": true,
+                    "properties": {
+                      "from": {
+                        "enum": [
+                          "All",
+                          "Selector",
+                          "Same",
+                          "None"
+                        ],
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "selector": {
+                        "nullable": true,
+                        "properties": {
+                          "matchExpressions": {
+                            "items": {
+                              "properties": {
+                                "key": {
+                                  "type": "string"
+                                },
+                                "operator": {
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "matchLabels": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "retentionPolicies": {
+                    "nullable": true,
+                    "properties": {
+                      "attach": {
+                        "nullable": true,
+                        "type": "boolean"
+                      },
+                      "create": {
+                        "nullable": true,
+                        "type": "boolean"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "signals": {
+                    "nullable": true,
+                    "properties": {
+                      "attach": {
+                        "nullable": true,
+                        "type": "boolean"
+                      },
+                      "create": {
+                        "nullable": true,
+                        "type": "boolean"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "nullable": true,
+              "type": "array"
+            },
+            "remote": {
+              "nullable": true,
+              "properties": {
+                "auth": {
+                  "items": {
+                    "properties": {
+                      "login": {
+                        "nullable": true,
+                        "properties": {
+                          "secretRef": {
+                            "nullable": true,
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "namespace": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "secretRef"
+                        ],
+                        "type": "object"
+                      },
+                      "token": {
+                        "nullable": true,
+                        "properties": {
+                          "secretRef": {
+                            "nullable": true,
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "namespace": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "secretRef"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "nullable": true,
+                  "type": "array"
+                },
+                "endpoint": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "auth",
+                "endpoint"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "status": {
+          "properties": {
+            "conditions": {
+              "items": {
+                "properties": {
+                  "error": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "message": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "status": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "type": {
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "deployment": {
+              "nullable": true,
+              "properties": {
+                "endpoint": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "loginSecretRef": {
+                  "nullable": true,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "namespace": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "tokenSecretRef": {
+                  "nullable": true,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "namespace": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "info": {
+              "nullable": true,
+              "properties": {
+                "auth": {
+                  "nullable": true,
+                  "properties": {
+                    "activeDirectory": {
+                      "nullable": true,
+                      "properties": {
+                        "automaticAccessADGroup": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "automaticallyProvisionAuthenticatedUsers": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "entra": {
+                      "nullable": true,
+                      "properties": {
+                        "authority": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "clientId": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "clientKey": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "clientKeyRef": {
+                          "nullable": true,
+                          "properties": {
+                            "key": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "optional": {
+                              "nullable": true,
+                              "type": "boolean"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "tenantId": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "local": {
+                      "nullable": true,
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "oidc": {
+                      "nullable": true,
+                      "properties": {
+                        "authority": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "clientId": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "clientSecret": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "clientSecretRef": {
+                          "nullable": true,
+                          "properties": {
+                            "key": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "optional": {
+                              "nullable": true,
+                              "type": "boolean"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "metadataAddress": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "scopes": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "nullable": true,
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                "backupLocation": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "backupUtcTimeOfDay": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "backupsToKeep": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "checkForPackageUpdates": {
+                  "nullable": true,
+                  "type": "boolean"
+                },
+                "checkForUpdates": {
+                  "nullable": true,
+                  "type": "boolean"
+                },
+                "dataAgeWarningThresholdMilliseconds": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "instanceTitle": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "license": {
+                  "nullable": true,
+                  "properties": {
+                    "automaticallyRefresh": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "canRenewOnlineNow": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "clustered": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "isSingleUser": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "isValid": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "isWarning": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "storageLimitGigabytes": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "subscriptionId": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "minimumFreeStorageSpace": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "newUserPreferences": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "nullable": true,
+                  "type": "object"
+                },
+                "newUserRoleIds": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "nullable": true,
+                  "type": "array"
+                },
+                "newUserShowDashboardIds": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "nullable": true,
+                  "type": "array"
+                },
+                "newUserShowQueryIds": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "nullable": true,
+                  "type": "array"
+                },
+                "newUserShowSignalIds": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "nullable": true,
+                  "type": "array"
+                },
+                "rawEventMaximumContentLength": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "rawPayloadMaximumContentLength": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "requireApiKeyForWritingEvents": {
+                  "nullable": true,
+                  "type": "boolean"
+                },
+                "targetReplicaCount": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "themeStyles": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "served": true,
+  "subresources": {
+    "status": {}
+  }
+}

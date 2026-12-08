@@ -19,7 +19,7 @@ namespace Alethic.Seq.Operator.RetentionPolicy
     [EntityScope(EntityScope.Namespaced)]
     [KubernetesEntity(Group = "seq.k8s.datalust.co", ApiVersion = "v1alpha1", Kind = "RetentionPolicy")]
     [KubernetesEntityShortNames("seqretentionpolicy")]
-    public class V1alpha1RetentionPolicy : CustomKubernetesEntity<V1RetentionPolicySpec, V1RetentionPolicyStatus>
+    public class V1alpha1RetentionPolicy : CustomKubernetesEntity<V1alpha1RetentionPolicySpec, V1alpha1RetentionPolicyStatus>
     {
 
     }

@@ -7,9 +7,14 @@ using KubeOps.Abstractions.Entities.Attributes;
 namespace Alethic.Seq.Operator.ApiKey
 {
 
-    public class V1ApiKeySpec : V1InstanceEntitySpec<ApiKeyConf>
+    /// <summary>
+    /// The spec of a <see cref="V1ApiKey"/>: the Seq instance the key is in, the secret its token is read from or
+    /// written to, the settings to write to it, and the values set only when it is created.
+    /// </summary>
+    public class V1ApiKeySpec : V1InstanceEntitySpec<V1ApiKeyConf>
     {
 
+        /// <inheritdoc />
         [JsonPropertyName("instanceRef")]
         [Required]
         public V1InstanceReference? InstanceRef { get; set; }
@@ -20,15 +25,16 @@ namespace Alethic.Seq.Operator.ApiKey
         [JsonPropertyName("secretRef")]
         public V1SecretReference? SecretRef { get; set; }
 
+        /// <inheritdoc />
         [JsonPropertyName("conf")]
         [Required]
-        public ApiKeyConf? Conf { get; set; }
+        public V1ApiKeyConf? Conf { get; set; }
 
         /// <summary>
         /// Values applied only when the operator creates the key, and never reapplied, so they may be changed in Seq afterwards.
         /// </summary>
         [JsonPropertyName("init")]
-        public ApiKeyInit? Init { get; set; }
+        public V1ApiKeyInit? Init { get; set; }
 
     }
 

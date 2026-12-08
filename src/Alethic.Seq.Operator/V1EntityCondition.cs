@@ -3,6 +3,9 @@
 namespace Alethic.Seq.Operator
 {
 
+    /// <summary>
+    /// A condition the operator reports in a resource's status, such as <c>Ready</c> or <c>Healthy</c>.
+    /// </summary>
     public class V1EntityCondition
     {
 

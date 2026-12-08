@@ -28,13 +28,35 @@ using Seq.Api.Client;
 namespace Alethic.Seq.Operator
 {
 
+    /// <summary>
+    /// Non-generic base of the operator's controllers: holds the services every controller uses.
+    /// </summary>
     public abstract class V1Controller
     {
 
+        /// <summary>
+        /// The Kubernetes API client, exposed as <see cref="Kube"/>.
+        /// </summary>
         readonly IKubernetesClient _kube;
+
+        /// <summary>
+        /// The memory cache, exposed as <see cref="Cache"/>.
+        /// </summary>
         readonly IMemoryCache _cache;
+
+        /// <summary>
+        /// The lookup service, exposed as <see cref="Lookup"/>.
+        /// </summary>
         readonly LookupService _lookup;
+
+        /// <summary>
+        /// The operator options, whose current value is exposed as <see cref="Options"/>.
+        /// </summary>
         readonly IOptions<OperatorOptions> _options;
+
+        /// <summary>
+        /// The logger, exposed as <see cref="Logger"/>.
+        /// </summary>
         readonly ILogger _logger;
 
         /// <summary>
@@ -42,6 +64,7 @@ namespace Alethic.Seq.Operator
         /// </summary>
         /// <param name="kube"></param>
         /// <param name="cache"></param>
+        /// <param name="lookup"></param>
         /// <param name="options"></param>
         /// <param name="logger"></param>
         public V1Controller(IKubernetesClient kube, IMemoryCache cache, LookupService lookup, IOptions<OperatorOptions> options, ILogger logger)
@@ -80,6 +103,17 @@ namespace Alethic.Seq.Operator
 
     }
 
+    /// <summary>
+    /// Base of the operator's controllers. Brings the entity's finalizers up to date, keeps its <c>Ready</c> and
+    /// <c>Healthy</c> conditions, records a Kubernetes event for each reconcile, and schedules the next reconcile after
+    /// <see cref="ReconciliationOptions.Interval"/> on success or <see cref="ReconciliationOptions.RetryInterval"/> on
+    /// failure. Also opens and caches connections to Seq instances, by API key token or by login.
+    /// </summary>
+    /// <typeparam name="TEntity">The resource type.</typeparam>
+    /// <typeparam name="TSpec">The type of the resource's spec.</typeparam>
+    /// <typeparam name="TStatus">The type of the resource's status.</typeparam>
+    /// <typeparam name="TConf">The type of the configuration in the spec that is applied to Seq.</typeparam>
+    /// <typeparam name="TInfo">The type of the information read back from Seq and shown in status.</typeparam>
     [EntityRbac(typeof(V1Namespace), Verbs = RbacVerb.List | RbacVerb.Get | RbacVerb.Watch)]
     [EntityRbac(typeof(V1Secret), Verbs = RbacVerb.List | RbacVerb.Get | RbacVerb.Watch)]
     [EntityRbac(typeof(Eventsv1Event), Verbs = RbacVerb.Create)]
@@ -137,6 +171,12 @@ namespace Alethic.Seq.Operator
         /// signing in failing for some other reason, such as Seq being unreachable or the Secret incomplete.</param>
         readonly record struct LoginResult(SeqConnection? Connection, bool CredentialsRejected);
 
+        /// <summary>
+        /// Returns whether <paramref name="e"/> is Seq refusing a sign-in because the credentials are invalid: a 400
+        /// response whose message contains "Invalid", as opposed to Seq failing for some other reason.
+        /// </summary>
+        /// <param name="e"></param>
+        /// <returns></returns>
         static bool IsInvalidCredentials(SeqApiException e) =>
             e.StatusCode == HttpStatusCode.BadRequest && e.Message.Contains("Invalid", StringComparison.InvariantCultureIgnoreCase);
 
@@ -272,7 +312,7 @@ namespace Alethic.Seq.Operator
         /// <returns></returns>
         /// <exception cref="InvalidOperationException"></exception>
         /// <exception cref="RetryException"></exception>
-        async Task<SeqConnection?> CreateSeqLoginConnectionAsync(V1Instance instance, string endpoint, InstanceLoginRemoteAuthenticationSpec loginDef, CancellationToken cancellationToken)
+        async Task<SeqConnection?> CreateSeqLoginConnectionAsync(V1Instance instance, string endpoint, V1InstanceLoginRemoteAuthenticationSpec loginDef, CancellationToken cancellationToken)
         {
             var secretRef = loginDef.SecretRef;
             if (secretRef == null)
@@ -336,7 +376,7 @@ namespace Alethic.Seq.Operator
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
         /// <exception cref="RetryException"></exception>
-        async Task<SeqConnection?> CreateSeqTokenConnectionAsync(V1Instance instance, string endpoint, InstanceTokenRemoteAuthenticationSpec tokenDef, CancellationToken cancellationToken)
+        async Task<SeqConnection?> CreateSeqTokenConnectionAsync(V1Instance instance, string endpoint, V1InstanceTokenRemoteAuthenticationSpec tokenDef, CancellationToken cancellationToken)
         {
             var secretRef = tokenDef.SecretRef;
             if (secretRef is null)
@@ -352,10 +392,11 @@ namespace Alethic.Seq.Operator
         /// Creates a new Seq connection for the specified instance.
         /// </summary>
         /// <param name="instance"></param>
+        /// <param name="remote"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
         /// <exception cref="InvalidOperationException"></exception>
-        async Task<SeqConnection?> CreateSeqConnectionAsync(V1Instance instance, InstanceRemoteSpec remote, CancellationToken cancellationToken)
+        async Task<SeqConnection?> CreateSeqConnectionAsync(V1Instance instance, V1InstanceRemoteSpec remote, CancellationToken cancellationToken)
         {
             var endpoint = remote.Endpoint;
             if (string.IsNullOrWhiteSpace(endpoint))
@@ -468,7 +509,7 @@ namespace Alethic.Seq.Operator
         }
 
         /// <summary>
-        /// Updates the Reconcile event to a warning.
+        /// Records a Normal Reconcile event with reason Success against the entity.
         /// </summary>
         /// <param name="entity"></param>
         /// <param name="cancellationToken"></param>
@@ -680,6 +721,7 @@ namespace Alethic.Seq.Operator
         /// <summary>
         /// Updates the specified status type.
         /// </summary>
+        /// <param name="entity"></param>
         /// <param name="type"></param>
         /// <param name="status"></param>
         /// <param name="error"></param>

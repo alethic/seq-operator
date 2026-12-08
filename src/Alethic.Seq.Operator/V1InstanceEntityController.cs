@@ -1,9 +1,13 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Alethic.Seq.Operator.Instance;
 using Alethic.Seq.Operator.Options;
+using Alethic.Seq.Operator.Shared;
+using Alethic.Seq.Operator.Signals;
 
 using k8s;
 using k8s.Models;
@@ -17,10 +21,21 @@ using Microsoft.Extensions.Options;
 
 using Seq.Api;
 using Seq.Api.Client;
+using Seq.Api.Model.Signals;
 
 namespace Alethic.Seq.Operator
 {
 
+    /// <summary>
+    /// Base of the controllers of resources that each stand for an object in a Seq instance, such as Signals and
+    /// Alerts. Finds or creates the object in the Instance the resource references, as the Instance's permissions
+    /// allow, applies the resource's configuration to it, and deletes it from Seq when the resource is deleted.
+    /// </summary>
+    /// <typeparam name="TEntity">The resource type.</typeparam>
+    /// <typeparam name="TSpec">The type of the resource's spec.</typeparam>
+    /// <typeparam name="TStatus">The type of the resource's status.</typeparam>
+    /// <typeparam name="TConf">The type of the configuration in the spec that is applied to Seq.</typeparam>
+    /// <typeparam name="TInfo">The type of the information read back from Seq and shown in status.</typeparam>
     public abstract class V1InstanceEntityController<TEntity, TSpec, TStatus, TConf, TInfo> :
         V1Controller<TEntity, TSpec, TStatus, TConf, TInfo>
         where TEntity : IKubernetesObject<V1ObjectMeta>, V1InstanceEntity<TSpec, TStatus, TConf, TInfo>
@@ -45,18 +60,25 @@ namespace Alethic.Seq.Operator
         }
 
         /// <summary>
-        /// Returns <c>true</c> if the given entity can attach to existing Seq objects in the given instance.
+        /// Returns <c>true</c> if the given entity can attach to existing Seq objects in the given instance. Only asked
+        /// when <see cref="FindAsync"/> finds one; a kind that never adopts an existing object keeps this default, which
+        /// permits nothing.
         /// </summary>
         /// <param name="instance"></param>
         /// <param name="entity"></param>
+        /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        protected abstract Task<bool> CanAttachFromAsync(V1Instance instance, TEntity entity, CancellationToken cancellationToken);
+        protected virtual Task<bool> CanAttachFromAsync(V1Instance instance, TEntity entity, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(false);
+        }
 
         /// <summary>
         /// Returns <c>true</c> if the given entity can create new Seq objects in the given instance.
         /// </summary>
         /// <param name="instance"></param>
         /// <param name="entity"></param>
+        /// <param name="cancellationToken"></param>
         /// <returns></returns>
         protected abstract Task<bool> CanCreateFromAsync(V1Instance instance, TEntity entity, CancellationToken cancellationToken);
 
@@ -91,6 +113,7 @@ namespace Alethic.Seq.Operator
         /// <param name="instance"></param>
         /// <param name="entity"></param>
         /// <param name="conf"></param>
+        /// <param name="cancellationToken"></param>
         /// <returns></returns>
         protected virtual async Task<string?> ValidateCreateAsync(V1Instance instance, TEntity entity, TConf? conf, CancellationToken cancellationToken)
         {
@@ -103,6 +126,7 @@ namespace Alethic.Seq.Operator
         /// <param name="instance"></param>
         /// <param name="entity"></param>
         /// <param name="conf"></param>
+        /// <param name="cancellationToken"></param>
         /// <returns></returns>
         protected abstract Task<string?> ValidateUpdateAsync(V1Instance instance, TEntity entity, TConf? conf, CancellationToken cancellationToken);
 
@@ -155,6 +179,108 @@ namespace Alethic.Seq.Operator
             {
                 Logger.LogError(e, "{EntityTypeName} {Namespace}/{Name} could not remove {Id} from Seq; it is now orphaned and must be removed by hand.", EntityTypeName, entity.Namespace(), entity.Name(), id);
             }
+        }
+
+        /// <summary>
+        /// Resolves a reference to the ID of the object in Seq: the ID it gives, or that of the object the resource it
+        /// names created in Seq. The resource must belong to the same Seq instance; one that does not exist, or has not
+        /// been created in Seq yet, is retried.
+        /// </summary>
+        /// <typeparam name="TTarget"></typeparam>
+        /// <param name="instance">The Seq instance of <paramref name="entity"/>.</param>
+        /// <param name="entity">The resource holding the reference.</param>
+        /// <param name="kind">The kind of the referenced resource, for messages.</param>
+        /// <param name="reference">The reference, valid by <see cref="V1EntityReference.Validate"/>.</param>
+        /// <param name="instanceRefOf">Gives the Seq instance of the referenced resource.</param>
+        /// <param name="idOf">Gives the Seq ID of the referenced resource.</param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        protected async Task<string> ResolveReferenceIdAsync<TTarget>(V1Instance instance, TEntity entity, string kind, V1EntityReference reference, Func<TTarget, V1InstanceReference?> instanceRefOf, Func<TTarget, string?> idOf, CancellationToken cancellationToken)
+            where TTarget : IKubernetesObject<V1ObjectMeta>
+        {
+            if (reference.Id is { Length: > 0 } referenceId)
+                return referenceId;
+
+            if (string.IsNullOrWhiteSpace(reference.Name))
+                throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: a {kind} reference has no name.");
+
+            var ns = reference.Namespace ?? entity.Namespace();
+
+            // read past the lookup cache: the ID appears in the status of the resource only once it has been created in Seq
+            var target = await Kube.GetAsync<TTarget>(reference.Name, ns, cancellationToken: cancellationToken);
+            if (target is null)
+                throw new RetryException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} references {kind} {ns}/{reference.Name}, which does not exist.");
+
+            // an ID means nothing to any other Seq server
+            var targetInstanceRef = instanceRefOf(target);
+            var targetInstanceName = targetInstanceRef?.Name;
+            var targetInstanceNamespace = targetInstanceRef?.Namespace ?? target.Namespace();
+            if (targetInstanceName != instance.Name() || targetInstanceNamespace != instance.Namespace())
+                throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: {kind} {ns}/{reference.Name} belongs to Seq instance {targetInstanceNamespace}/{targetInstanceName}, not {instance.Namespace()}/{instance.Name()}.");
+
+            if (idOf(target) is not { Length: > 0 } id)
+                throw new RetryException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} references {kind} {ns}/{reference.Name}, which has not been created in Seq yet.");
+
+            return id;
+        }
+
+        /// <summary>
+        /// Resolves the Signal resources a signal expression references, and builds the expression Seq uses, or
+        /// <c>null</c> for no signals.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="entity"></param>
+        /// <param name="expression"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        protected async Task<SignalExpressionPart?> ResolveSignalExpressionAsync(V1Instance instance, TEntity entity, V1SignalExpression expression, CancellationToken cancellationToken)
+        {
+            var ids = new Dictionary<(string Namespace, string Name), string>();
+
+            foreach (var reference in expression.References())
+            {
+                var key = (reference.Namespace ?? entity.Namespace(), reference.Name ?? "");
+                if (ids.ContainsKey(key) == false)
+                    ids[key] = await ResolveReferenceIdAsync<V1Signal>(instance, entity, "Signal", reference, i => i.Spec.InstanceRef, i => i.Status?.Id, cancellationToken);
+            }
+
+            return expression.ToApi(reference => ids[(reference.Namespace ?? entity.Namespace(), reference.Name ?? "")]);
+        }
+
+        /// <summary>
+        /// Resolves the values of app settings, reading those from Secrets in the namespace of the resource.
+        /// </summary>
+        /// <param name="entity"></param>
+        /// <param name="settings"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        protected async Task<ResolvedAppSettings> ResolveSettingsAsync(TEntity entity, IEnumerable<V1AppSetting> settings, CancellationToken cancellationToken)
+        {
+            var values = new Dictionary<string, string?>();
+            var fromSecrets = new HashSet<string>();
+            var lines = new List<string>();
+
+            foreach (var setting in settings)
+            {
+                if (setting.Name is not { } name)
+                    continue;
+
+                if (setting.ValueFrom?.SecretKeyRef is { } secretKeyRef)
+                {
+                    var (value, resourceVersion) = await Lookup.ResolveSecretKeyAsync(secretKeyRef, entity.Namespace(), cancellationToken);
+                    values[name] = value;
+                    fromSecrets.Add(name);
+                    lines.Add($"{name}<-{secretKeyRef.Name}/{secretKeyRef.Key}@{resourceVersion}");
+                }
+                else
+                {
+                    values[name] = setting.Value;
+                    lines.Add($"{name}={setting.Value}");
+                }
+            }
+
+            lines.Sort(StringComparer.Ordinal);
+            return new ResolvedAppSettings(values, fromSecrets, AppSettingValues.Hash(lines));
         }
 
         /// <inheritdoc />
@@ -250,6 +376,9 @@ namespace Alethic.Seq.Operator
                         throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: {msg}");
 
                     await UpdateAsync(instance, entity, api, entity.Status.Id, info, conf, entity.Namespace(), cancellationToken);
+
+                    // read it again, so the status shows what the update left in Seq rather than what was there before
+                    info = await GetAsync(entity, api, entity.Status.Id, entity.Namespace(), cancellationToken) ?? info;
                 }
 
                 // save entity

@@ -18,13 +18,23 @@ namespace Alethic.Seq.Operator.Tests
     public class OwnershipTests
     {
 
+        /// <summary>
+        /// The UID of the Instance.
+        /// </summary>
         const string Uid = "6a4c2f9e-0000-4000-8000-000000000001";
 
+        /// <summary>
+        /// Builds the Instance, as the operator now reads it under v1.
+        /// </summary>
         static V1Instance Instance() => new V1Instance()
         {
             Metadata = new V1ObjectMeta() { NamespaceProperty = "seq", Name = "seq", Uid = Uid },
         }.Initialize();
 
+        /// <summary>
+        /// Builds a Secret owned by an Instance named <c>seq</c>, with the given API version and UID in its owner
+        /// reference.
+        /// </summary>
         static V1Secret OwnedBy(string apiVersion, string uid) => new()
         {
             Metadata = new V1ObjectMeta()
@@ -47,18 +57,27 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(OwnedBy("seq.k8s.datalust.co/v1alpha1", Uid).IsOwnedBy(Instance()));
         }
 
+        /// <summary>
+        /// A reference written under v1alpha1 with the Instance's UID is recognised as the Instance's.
+        /// </summary>
         [TestMethod]
         public void RecognisesReferencesWrittenUnderV1alpha1()
         {
             Assert.IsTrue(OwnedBy("seq.k8s.datalust.co/v1alpha1", Uid).IsOwnedByEntity(Instance()));
         }
 
+        /// <summary>
+        /// A reference written under v1 with the Instance's UID is recognised as the Instance's.
+        /// </summary>
         [TestMethod]
         public void RecognisesReferencesWrittenUnderV1()
         {
             Assert.IsTrue(OwnedBy("seq.k8s.datalust.co/v1", Uid).IsOwnedByEntity(Instance()));
         }
 
+        /// <summary>
+        /// A Secret owned by another UID, or by nothing, is not recognised as the Instance's.
+        /// </summary>
         [TestMethod]
         public void RejectsAnotherOwner()
         {
@@ -66,6 +85,10 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(new V1Secret() { Metadata = new V1ObjectMeta() { Name = "unowned" } }.IsOwnedByEntity(Instance()));
         }
 
+        /// <summary>
+        /// Refreshing rewrites the Instance's v1alpha1 reference to v1, keeping its UID, so the client's own check
+        /// recognises it.
+        /// </summary>
         [TestMethod]
         public void RefreshRewritesTheOwnersReferenceToV1()
         {
@@ -77,6 +100,9 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsTrue(secret.IsOwnedBy(Instance()));
         }
 
+        /// <summary>
+        /// Refreshing leaves a reference to another owner at its own API version.
+        /// </summary>
         [TestMethod]
         public void RefreshLeavesOtherOwnersAlone()
         {

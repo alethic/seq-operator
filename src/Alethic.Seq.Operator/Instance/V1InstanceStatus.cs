@@ -4,18 +4,27 @@ using System.Text.Json.Serialization;
 namespace Alethic.Seq.Operator.Instance
 {
 
-    public class V1InstanceStatus : V1EntityStatus<InstanceInfo>
+    /// <summary>
+    /// The observed state of an Instance.
+    /// </summary>
+    public class V1InstanceStatus : V1EntityStatus<V1InstanceInfo>
     {
 
         /// <summary>
         /// Information about the associated deployment.
         /// </summary>
         [JsonPropertyName("deployment")]
-        public InstanceDeploymentStatus? Deployment { get; set; }
+        public V1InstanceDeploymentStatus? Deployment { get; set; }
 
+        /// <summary>
+        /// The settings of the Seq instance, as last read from Seq.
+        /// </summary>
         [JsonPropertyName("info")]
-        public InstanceInfo? Info { get; set; }
+        public V1InstanceInfo? Info { get; set; }
 
+        /// <summary>
+        /// The conditions of the Instance, such as <c>Ready</c> and <c>Healthy</c>.
+        /// </summary>
         [JsonPropertyName("conditions")]
         public IList<V1EntityCondition> Conditions { get; set; } = new List<V1EntityCondition>();
 
