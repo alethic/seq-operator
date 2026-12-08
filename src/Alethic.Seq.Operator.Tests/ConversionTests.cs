@@ -49,7 +49,7 @@ namespace Alethic.Seq.Operator.Tests
                 {
                     Title = "Errors",
                     Description = "Too many",
-                    IsProtected = true,
+                    Protected = true,
                     SignalExpression = new SignalExpression { SignalRef = new() { Id = "signal-1" } },
                 },
             },
@@ -111,7 +111,7 @@ namespace Alethic.Seq.Operator.Tests
         {
             var alert = Alerts.Convert(Alerts.Revert(Alert()));
             Assert.AreEqual("Errors", alert.Spec.Conf!.Title);
-            Assert.IsNull(alert.Spec.Conf.IsProtected);
+            Assert.IsNull(alert.Spec.Conf.Protected);
             Assert.IsNull(alert.Spec.Conf.SignalExpression);
             Assert.IsNull(alert.Status.LastAppliedHash);
             Assert.IsNull(alert.Status.Info!.SignalExpression);

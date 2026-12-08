@@ -274,13 +274,13 @@ namespace Alethic.Seq.Operator.Alerts
                 changed = true;
             }
 
-            if (conf.IsProtected is bool isProtected && target.IsProtected != isProtected)
+            if (conf.Protected is bool isProtected && target.IsProtected != isProtected)
             {
                 target.IsProtected = isProtected;
                 changed = true;
             }
 
-            if (conf.IsDisabled is bool isDisabled && target.IsDisabled != isDisabled)
+            if (conf.Disabled is bool isDisabled && target.IsDisabled != isDisabled)
             {
                 target.IsDisabled = isDisabled;
                 changed = true;

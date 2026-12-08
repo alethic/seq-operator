@@ -31,16 +31,16 @@ namespace Alethic.Seq.Operator.Alerts
         /// <summary>
         /// If <c>true</c>, the alert can only be modified by users with the Project permission.
         /// </summary>
-        [JsonPropertyName("isProtected")]
+        [JsonPropertyName("protected")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public bool? IsProtected { get; set; }
+        public bool? Protected { get; set; }
 
         /// <summary>
         /// If <c>true</c>, the alert is not checked and sends no notifications.
         /// </summary>
-        [JsonPropertyName("isDisabled")]
+        [JsonPropertyName("disabled")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public bool? IsDisabled { get; set; }
+        public bool? Disabled { get; set; }
 
         /// <summary>
         /// The signals limiting the events the alert considers. <c>{}</c> means no signals.

@@ -133,8 +133,8 @@ namespace Alethic.Seq.Operator.Tests
             var conf = new AlertConf
             {
                 Title = "Fatal errors",
-                IsProtected = true,
-                IsDisabled = true,
+                Protected = true,
+                Disabled = true,
                 Having = "count > 5",
                 TimeGrouping = "00:05:00",
                 SuppressionTime = "1.00:00:00",
