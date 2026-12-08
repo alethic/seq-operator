@@ -40,15 +40,14 @@ namespace Alethic.Seq.Operator.Alerts
         public string? OwnerId { get; set; }
 
         /// <summary>
-        /// If <c>true</c>, the alert can only be modified by users with the Project permission. <c>isProtected</c> in
-        /// v1.
+        /// If <c>true</c>, the alert can only be modified by users with the Project permission.
         /// </summary>
         [JsonPropertyName("protected")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? Protected { get; set; }
 
         /// <summary>
-        /// If <c>true</c>, the alert is not checked and sends no notifications. <c>isDisabled</c> in v1.
+        /// If <c>true</c>, the alert is not checked and sends no notifications.
         /// </summary>
         [JsonPropertyName("disabled")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

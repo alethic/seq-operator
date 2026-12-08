@@ -56,14 +56,16 @@ namespace Alethic.Seq.Operator.AppInstances
         public IList<string>? InvocationOverridableSettings { get; set; }
 
         /// <summary>
-        /// Whether users may send events to the instance by hand.
+        /// Whether regular users may send events to the instance by hand, and use it as the target of alert
+        /// notifications.
         /// </summary>
         [JsonPropertyName("acceptDirectInvocation")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? AcceptDirectInvocation { get; set; }
 
         /// <summary>
-        /// Whether alerts may send notifications to the instance.
+        /// Whether administrative users may invoke the instance by hand or through alerts. Seq decides this, generally
+        /// from whether the app is an input; it cannot be set.
         /// </summary>
         [JsonPropertyName("acceptPrivilegedInvocation")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

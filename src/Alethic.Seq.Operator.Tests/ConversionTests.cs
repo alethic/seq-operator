@@ -57,14 +57,14 @@ namespace Alethic.Seq.Operator.Tests
             {
                 Id = "alert-1",
                 LastAppliedHash = "abc",
-                Info = new AlertInfo { Title = "Errors", IsProtected = true, IsDisabled = false, Having = "count > 0", SignalExpression = "signal-1" },
+                Info = new AlertInfo { Title = "Errors", Protected = true, Disabled = false, Having = "count > 0", SignalExpression = "signal-1" },
                 Conditions = [new V1EntityCondition { Type = "Ready", Status = "True" }],
             },
         };
 
         /// <summary>
         /// Reverting a v1 Alert to v1alpha1 carries over its name, instance reference, conf, status ID, info and
-        /// conditions, with IsProtected and IsDisabled mapped to Protected and Disabled.
+        /// conditions.
         /// </summary>
         [TestMethod]
         public void AlertRevertSetsEveryV1alpha1Field()
@@ -82,8 +82,7 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// Converting a v1alpha1 Alert to v1 carries over its instance reference, conf, status ID and info, with
-        /// Protected and Disabled mapped to IsProtected and IsDisabled.
+        /// Converting a v1alpha1 Alert to v1 carries over its instance reference, conf, status ID and info.
         /// </summary>
         [TestMethod]
         public void AlertConvertSetsEveryV1alpha1Field()
@@ -99,8 +98,8 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual("Errors", alert.Spec.Conf!.Title);
             Assert.AreEqual("Too many", alert.Spec.Conf.Description);
             Assert.AreEqual("alert-1", alert.Status.Id);
-            Assert.IsTrue(alert.Status.Info!.IsProtected);
-            Assert.IsTrue(alert.Status.Info.IsDisabled);
+            Assert.IsTrue(alert.Status.Info!.Protected);
+            Assert.IsTrue(alert.Status.Info.Disabled);
             Assert.AreEqual("count > 0", alert.Status.Info.Having);
         }
 

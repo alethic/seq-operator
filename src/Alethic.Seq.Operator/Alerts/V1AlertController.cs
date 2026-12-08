@@ -192,17 +192,20 @@ namespace Alethic.Seq.Operator.Alerts
         /// Translates a <see cref="AlertEntity"/> to a <see cref="AlertInfo"/>.
         /// </summary>
         /// <param name="source"></param>
-        /// <param name="channels">The configured channels, whose overrides read from a Secret status does not show.</param>
+        /// <param name="channels">The configured channels. Status shows an override's value only where one of them gives
+        /// it as a plain value.</param>
         /// <returns></returns>
         internal static AlertInfo ToInfo(AlertEntity source, IList<AlertNotificationChannel>? channels)
         {
+            var plainValues = AppSettingValues.PlainValues((channels ?? []).SelectMany(i => i?.AppSettingOverrides ?? []));
+
             return new AlertInfo()
             {
                 Title = source.Title,
                 Description = source.Description,
                 OwnerId = source.OwnerId,
-                IsProtected = source.IsProtected,
-                IsDisabled = source.IsDisabled,
+                Protected = source.IsProtected,
+                Disabled = source.IsDisabled,
                 SignalExpression = SignalExpressions.ToInfo(source.SignalExpression),
                 Where = source.Where,
                 GroupBy = source.GroupBy.Select(i => new AlertGroupingColumn() { Label = i.Label, Value = i.Value, CaseInsensitive = i.IsCaseInsensitive }).ToList(),
@@ -211,7 +214,7 @@ namespace Alethic.Seq.Operator.Alerts
                 Having = source.Having,
                 NotificationLevel = SeqApiMapping.ToInfo(source.NotificationLevel),
                 NotificationProperties = SeqApiMapping.ToDictionary(source.NotificationProperties),
-                NotificationChannels = source.NotificationChannels.Select((i, n) => ToInfo(i, AppSettingValues.FromSecrets(channels is not null && n < channels.Count ? channels[n]?.AppSettingOverrides : null))).ToList(),
+                NotificationChannels = source.NotificationChannels.Select(i => ToInfo(i, plainValues)).ToList(),
                 SuppressionTime = SeqApiMapping.ToInfo(source.SuppressionTime),
             };
         }
@@ -220,16 +223,16 @@ namespace Alethic.Seq.Operator.Alerts
         /// Translates a <see cref="NotificationChannelPart"/> to a <see cref="AlertNotificationChannelInfo"/>.
         /// </summary>
         /// <param name="source"></param>
-        /// <param name="fromSecrets">The overrides the spec reads from a Secret.</param>
+        /// <param name="plainValues">The plain values the configured channels give each override.</param>
         /// <returns></returns>
-        static AlertNotificationChannelInfo ToInfo(NotificationChannelPart source, IReadOnlySet<string> fromSecrets) => new AlertNotificationChannelInfo()
+        static AlertNotificationChannelInfo ToInfo(NotificationChannelPart source, IReadOnlyDictionary<string, HashSet<string>> plainValues) => new AlertNotificationChannelInfo()
         {
             Id = source.Id,
             AppInstanceId = source.NotificationAppInstanceId,
             Message = source.NotificationMessage,
             IncludeContributingEvents = source.IncludeContributingEvents,
             IncludedContributingEventLimit = source.IncludedContributingEventLimit,
-            AppSettingOverrides = AppSettingValues.Redact(ToNullable(source.NotificationAppSettingOverrides), fromSecrets),
+            AppSettingOverrides = AppSettingValues.Redact(ToNullable(source.NotificationAppSettingOverrides), plainValues),
         };
 
         /// <summary>
@@ -358,9 +361,10 @@ namespace Alethic.Seq.Operator.Alerts
 
         /// <summary>
         /// Makes <paramref name="target"/> the channels in <paramref name="source"/>, and returns whether anything changed.
-        /// A channel takes the place of the one in the same position: if that one sends to the same app instance, it
-        /// keeps its ID, which tells Seq to carry over the sensitive settings it never returns, and the fields the
-        /// source leaves out keep their values.
+        /// Each channel takes the place of one Seq has that sends to the same app instance: the one in the same position
+        /// if it does, or else the first such one not already taken. It keeps that channel's ID, which tells Seq to carry
+        /// over the sensitive settings it never returns, and the fields the source leaves out keep their values. So
+        /// inserting, removing or reordering channels loses nothing from the others.
         /// </summary>
         /// <param name="target"></param>
         /// <param name="source"></param>
@@ -371,23 +375,23 @@ namespace Alethic.Seq.Operator.Alerts
         {
             var desired = new List<NotificationChannelPart>(source.Count);
             var changed = overridesChanged || source.Count != target.Count;
+            var existing = MatchChannels(target, resolved.Select(i => i.AppInstanceId).ToList());
 
             for (var i = 0; i < source.Count; i++)
             {
                 var src = source[i];
                 var appInstanceId = resolved[i].AppInstanceId;
-                var existing = i < target.Count && target[i].NotificationAppInstanceId == appInstanceId ? target[i] : null;
 
                 var channel = new NotificationChannelPart()
                 {
-                    Id = existing?.Id,
+                    Id = existing[i]?.Id,
                     NotificationAppInstanceId = appInstanceId,
-                    NotificationMessage = src.Message is { } message ? EmptyToNull(message) : existing?.NotificationMessage,
-                    IncludeContributingEvents = src.IncludeContributingEvents ?? existing?.IncludeContributingEvents ?? false,
-                    IncludedContributingEventLimit = src.IncludedContributingEventLimit is int limit ? (uint)limit : existing?.IncludedContributingEventLimit,
+                    NotificationMessage = src.Message is { } message ? EmptyToNull(message) : existing[i]?.NotificationMessage,
+                    IncludeContributingEvents = src.IncludeContributingEvents ?? existing[i]?.IncludeContributingEvents ?? false,
+                    IncludedContributingEventLimit = src.IncludedContributingEventLimit is int limit ? (uint)limit : existing[i]?.IncludedContributingEventLimit,
                     NotificationAppSettingOverrides = resolved[i].Overrides is { } overrides
                         ? overrides.Values.Where(i => i.Value is not null).ToDictionary(i => i.Key, i => i.Value!)
-                        : existing?.NotificationAppSettingOverrides ?? new Dictionary<string, string>(),
+                        : existing[i]?.NotificationAppSettingOverrides ?? new Dictionary<string, string>(),
                 };
 
                 if (i >= target.Count || AreEqual(channel, target[i]) == false)
@@ -402,6 +406,47 @@ namespace Alethic.Seq.Operator.Alerts
             target.Clear();
             target.AddRange(desired);
             return true;
+        }
+
+        /// <summary>
+        /// Returns, for each desired app instance, the channel Seq has that a desired channel to it takes the place of, or
+        /// <c>null</c> if there is none: the channel in the same position if it sends to the same app instance, or else
+        /// the first channel to that app instance no other desired channel has taken.
+        /// </summary>
+        /// <param name="target">The channels Seq has.</param>
+        /// <param name="appInstanceIds">The app instance each desired channel sends to, in order.</param>
+        /// <returns></returns>
+        internal static NotificationChannelPart?[] MatchChannels(IReadOnlyList<NotificationChannelPart> target, IReadOnlyList<string> appInstanceIds)
+        {
+            var result = new NotificationChannelPart?[appInstanceIds.Count];
+            var taken = new bool[target.Count];
+
+            for (var i = 0; i < appInstanceIds.Count && i < target.Count; i++)
+            {
+                if (target[i].NotificationAppInstanceId == appInstanceIds[i])
+                {
+                    result[i] = target[i];
+                    taken[i] = true;
+                }
+            }
+
+            for (var i = 0; i < appInstanceIds.Count; i++)
+            {
+                if (result[i] is not null)
+                    continue;
+
+                for (var j = 0; j < target.Count; j++)
+                {
+                    if (taken[j] == false && target[j].NotificationAppInstanceId == appInstanceIds[i])
+                    {
+                        result[i] = target[j];
+                        taken[j] = true;
+                        break;
+                    }
+                }
+            }
+
+            return result;
         }
 
         /// <summary>

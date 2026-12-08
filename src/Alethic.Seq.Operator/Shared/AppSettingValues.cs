@@ -33,7 +33,8 @@ namespace Alethic.Seq.Operator.Shared
         public const string SeqPreserve = "[seq-preserve]";
 
         /// <summary>
-        /// What status shows in place of a value that came from a Secret, or that Seq does not return.
+        /// What status shows in place of a value the spec does not give as a plain value: one read from a Secret, one
+        /// Seq does not return, or one Seq holds that the spec leaves out.
         /// </summary>
         public const string Redacted = "<set>";
 
@@ -97,31 +98,60 @@ namespace Alethic.Seq.Operator.Shared
         }
 
         /// <summary>
-        /// Returns the settings Seq has as status shows them: without empty values, and with values that came from a
-        /// Secret, or that Seq does not return, replaced by <see cref="Redacted"/>.
+        /// Returns the settings Seq has as status shows them: without empty values, and with every value the spec does
+        /// not give as a plain value replaced by <see cref="Redacted"/>.
         /// </summary>
+        /// <remarks>
+        /// Status is readable by more people than Secrets are, and what Seq holds may have come from a Secret the spec no
+        /// longer names: a setting that has since been removed from the spec, or changed to a plain value, keeps its
+        /// old value in Seq until it is next written. So a value is shown only when the spec itself gives it, which
+        /// shows nothing that reading the spec does not.
+        /// </remarks>
         /// <param name="actual"></param>
-        /// <param name="fromSecrets">The settings the spec reads from a Secret.</param>
+        /// <param name="plainValues">The plain values the spec gives for each setting, from <see cref="PlainValues"/>.</param>
         /// <returns></returns>
-        public static Dictionary<string, string?> Redact(IReadOnlyDictionary<string, string?>? actual, IReadOnlySet<string> fromSecrets)
+        public static Dictionary<string, string?> Redact(IReadOnlyDictionary<string, string?>? actual, IReadOnlyDictionary<string, HashSet<string>> plainValues)
         {
             var result = new Dictionary<string, string?>();
 
             foreach (var (name, value) in actual ?? new Dictionary<string, string?>())
                 if (string.IsNullOrEmpty(value) == false)
-                    result[name] = value == SeqPreserve || fromSecrets.Contains(name) ? Redacted : value;
+                    result[name] = value != SeqPreserve && plainValues.TryGetValue(name, out var values) && values.Any(i => IsSameValue(value, i)) ? value : Redacted;
 
             return result;
         }
 
         /// <summary>
-        /// Returns the names of the settings in <paramref name="settings"/> read from a Secret.
+        /// Returns whether two values of a setting are the same: equal, or both <c>true</c> or both <c>false</c> whatever
+        /// their case.
+        /// </summary>
+        /// <param name="a"></param>
+        /// <param name="b"></param>
+        /// <returns></returns>
+        static bool IsSameValue(string a, string b) => a == b || (bool.TryParse(a, out var ab) && bool.TryParse(b, out var bb) && ab == bb);
+
+        /// <summary>
+        /// Returns, for each setting, the plain values <paramref name="settings"/> give it, leaving out those read from a
+        /// Secret. The list may name a setting more than once, as the overrides of several channels do.
         /// </summary>
         /// <param name="settings"></param>
         /// <returns></returns>
-        public static HashSet<string> FromSecrets(IEnumerable<AppSetting>? settings)
+        public static Dictionary<string, HashSet<string>> PlainValues(IEnumerable<AppSetting?>? settings)
         {
-            return (settings ?? []).Where(i => i?.ValueFrom is not null && i.Name is not null).Select(i => i.Name!).ToHashSet();
+            var result = new Dictionary<string, HashSet<string>>();
+
+            foreach (var setting in settings ?? [])
+            {
+                if (setting is not { Name: { } name, Value: { } value, ValueFrom: null })
+                    continue;
+
+                if (result.TryGetValue(name, out var values) == false)
+                    result[name] = values = [];
+
+                values.Add(value);
+            }
+
+            return result;
         }
 
     }

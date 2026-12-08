@@ -175,10 +175,55 @@ namespace Alethic.Seq.Operator.Apps
             if (string.IsNullOrEmpty(package.NuGetFeedId) == false && package.NuGetFeedId != feedId)
                 throw new InvalidOperationException($"App {data.Id} was installed from feed {package.NuGetFeedId}, and cannot move to feed {feedId}; delete the App and create it again to change its feed.");
 
-            if (conf.Version is { } version && string.Equals(package.Version, version, StringComparison.OrdinalIgnoreCase) == false)
+            if (conf.Version is { } version && IsSameVersion(package.Version, version) == false)
                 return version;
 
             return null;
+        }
+
+        /// <summary>
+        /// Returns whether two NuGet package versions name the same version, as NuGet compares them: ignoring build
+        /// metadata and the case of the pre-release label, with missing parts of the version number zero and leading
+        /// zeros dropped, so <c>1.0</c>, <c>1.0.0</c>, <c>1.00.0.0</c> and <c>1.0.0+abc</c> are all the same.
+        /// </summary>
+        /// <param name="a"></param>
+        /// <param name="b"></param>
+        /// <returns></returns>
+        internal static bool IsSameVersion(string? a, string? b)
+        {
+            if (a is null || b is null)
+                return a == b;
+
+            return NormalizeVersion(a) == NormalizeVersion(b);
+        }
+
+        /// <summary>
+        /// Returns <paramref name="version"/> in a form two versions NuGet treats as the same share; see
+        /// <see cref="IsSameVersion"/>. A version that does not parse is only trimmed and lower-cased.
+        /// </summary>
+        /// <param name="version"></param>
+        /// <returns></returns>
+        static string NormalizeVersion(string version)
+        {
+            var text = version.Trim();
+            var plus = text.IndexOf('+');
+            if (plus >= 0)
+                text = text[..plus];
+
+            var dash = text.IndexOf('-');
+            var release = dash >= 0 ? text[..dash] : text;
+            var label = dash >= 0 ? text[dash..] : "";
+
+            var parts = release.Split('.');
+            if (parts.Length is < 1 or > 4)
+                return text.ToLowerInvariant();
+
+            var numbers = new long[4];
+            for (var i = 0; i < parts.Length; i++)
+                if (long.TryParse(parts[i], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out numbers[i]) == false)
+                    return text.ToLowerInvariant();
+
+            return string.Join('.', numbers) + label.ToLowerInvariant();
         }
 
         /// <summary>

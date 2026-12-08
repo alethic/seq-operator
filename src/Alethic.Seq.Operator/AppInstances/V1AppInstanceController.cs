@@ -74,7 +74,7 @@ namespace Alethic.Seq.Operator.AppInstances
         {
             try
             {
-                return ToInfo(await api.AppInstances.FindAsync(id, cancellationToken), AppSettingValues.FromSecrets(entity.Spec.Conf?.Settings));
+                return ToInfo(await api.AppInstances.FindAsync(id, cancellationToken), AppSettingValues.PlainValues(entity.Spec.Conf?.Settings));
             }
             catch (SeqApiException e) when (e.StatusCode == HttpStatusCode.NotFound)
             {
@@ -194,15 +194,15 @@ namespace Alethic.Seq.Operator.AppInstances
         /// Translates an <see cref="AppInstanceEntity"/> to an <see cref="AppInstanceInfo"/>.
         /// </summary>
         /// <param name="source"></param>
-        /// <param name="fromSecrets">The settings the spec reads from a Secret, whose values status does not show.</param>
+        /// <param name="plainValues">The plain values the spec gives each setting; status shows no other value.</param>
         /// <returns></returns>
-        internal static AppInstanceInfo ToInfo(AppInstanceEntity source, IReadOnlySet<string> fromSecrets) => new AppInstanceInfo()
+        internal static AppInstanceInfo ToInfo(AppInstanceEntity source, IReadOnlyDictionary<string, HashSet<string>> plainValues) => new AppInstanceInfo()
         {
             AppId = source.AppId,
             AppName = source.AppName,
             Title = source.Title,
             IsInput = source.IsInput,
-            Settings = AppSettingValues.Redact(ToNullable(source.Settings), fromSecrets),
+            Settings = AppSettingValues.Redact(ToNullable(source.Settings), plainValues),
             InvocationOverridableSettings = source.InvocationOverridableSettings?.ToList() ?? [],
             AcceptDirectInvocation = source.AcceptDirectInvocation,
             AcceptPrivilegedInvocation = source.AcceptPrivilegedInvocation,
@@ -269,12 +269,6 @@ namespace Alethic.Seq.Operator.AppInstances
             if (conf.AcceptDirectInvocation is bool acceptDirectInvocation && target.AcceptDirectInvocation != acceptDirectInvocation)
             {
                 target.AcceptDirectInvocation = acceptDirectInvocation;
-                changed = true;
-            }
-
-            if (conf.AcceptPrivilegedInvocation is bool acceptPrivilegedInvocation && target.AcceptPrivilegedInvocation != acceptPrivilegedInvocation)
-            {
-                target.AcceptPrivilegedInvocation = acceptPrivilegedInvocation;
                 changed = true;
             }
 

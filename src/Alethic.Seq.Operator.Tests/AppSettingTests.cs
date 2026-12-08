@@ -113,19 +113,35 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// Redaction keeps plain values, replaces those read from a Secret and those Seq does not return with the
-        /// redacted marker, and drops empty ones.
+        /// Redaction shows a value only where the spec gives that plain value, replaces values read from a Secret, those
+        /// Seq does not return and those the spec leaves out with the redacted marker, and drops empty ones.
         /// </summary>
         [TestMethod]
-        public void RedactHidesSecretsAndDropsEmptyValues()
+        public void RedactShowsOnlyThePlainValuesTheSpecGives()
         {
-            var actual = new Dictionary<string, string?> { ["To"] = "ops@example.com", ["Host"] = "smtp", ["Password"] = AppSettingValues.SeqPreserve, ["Port"] = "" };
-            var redacted = AppSettingValues.Redact(actual, new HashSet<string> { "Host" });
+            var actual = new Dictionary<string, string?> { ["To"] = "ops@example.com", ["Host"] = "smtp", ["Password"] = AppSettingValues.SeqPreserve, ["Port"] = "", ["Token"] = "s3cret", ["Ssl"] = "True" };
+            var redacted = AppSettingValues.Redact(actual, AppSettingValues.PlainValues([new() { Name = "To", Value = "ops@example.com" }, FromSecret("Host"), new() { Name = "Ssl", Value = "true" }]));
 
             Assert.AreEqual("ops@example.com", redacted["To"]);
+            Assert.AreEqual("True", redacted["Ssl"]);
             Assert.AreEqual(AppSettingValues.Redacted, redacted["Host"]);
             Assert.AreEqual(AppSettingValues.Redacted, redacted["Password"]);
+            Assert.AreEqual(AppSettingValues.Redacted, redacted["Token"]);
             Assert.IsFalse(redacted.ContainsKey("Port"));
+        }
+
+        /// <summary>
+        /// A value Seq still holds from a Secret is not shown once the spec stops reading it from the Secret: neither
+        /// after the setting is removed from the spec, nor after it is changed to a different plain value that Seq has
+        /// not been sent yet.
+        /// </summary>
+        [TestMethod]
+        public void RedactHidesWhatSeqKeptFromASecretTheSpecNoLongerNames()
+        {
+            var actual = new Dictionary<string, string?> { ["WebhookUrl"] = "https://hooks.example.com/s3cret" };
+
+            Assert.AreEqual(AppSettingValues.Redacted, AppSettingValues.Redact(actual, AppSettingValues.PlainValues(null))["WebhookUrl"]);
+            Assert.AreEqual(AppSettingValues.Redacted, AppSettingValues.Redact(actual, AppSettingValues.PlainValues([new() { Name = "WebhookUrl", Value = "https://hooks.example.com/public" }]))["WebhookUrl"]);
         }
 
         /// <summary>
@@ -140,13 +156,16 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// Only the settings read from a Secret are listed as such, and none are for no settings.
+        /// Every plain value given to a setting is listed under its name, however many times it is named; settings read
+        /// from a Secret are not, and no settings give nothing.
         /// </summary>
         [TestMethod]
-        public void FromSecretsListsSecretSettings()
+        public void PlainValuesListsEveryPlainValueOfEachSetting()
         {
-            CollectionAssert.AreEquivalent(new[] { "Password" }, new List<string>(AppSettingValues.FromSecrets([new() { Name = "To", Value = "a" }, FromSecret("Password")])));
-            Assert.AreEqual(0, AppSettingValues.FromSecrets(null).Count);
+            var values = AppSettingValues.PlainValues([new() { Name = "To", Value = "a" }, FromSecret("Password"), new() { Name = "To", Value = "b" }, null]);
+            CollectionAssert.AreEquivalent(new[] { "To" }, new List<string>(values.Keys));
+            CollectionAssert.AreEquivalent(new[] { "a", "b" }, new List<string>(values["To"]));
+            Assert.AreEqual(0, AppSettingValues.PlainValues(null).Count);
         }
 
     }

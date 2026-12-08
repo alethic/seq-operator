@@ -55,6 +55,10 @@ and kept in the <fullname>-tls Secret, so an upgrade reuses it; generated again 
 incomplete. Stored in .Values._ so every template in one render sees the same certificate.
 */}}
 {{- define "selfsignedcerts" -}}
+{{- /* helm upgrade --reuse-values keeps the values of the release before, which may predate the _ map */}}
+{{-   if not (kindIs "map" .Values._) }}
+{{-     $_ := set .Values "_" dict }}
+{{-   end }}
 {{-   if not .Values._.selfsignedcerts }}
 {{-     $secret := default (dict "data" (dict)) (lookup "v1" "Secret" .Release.Namespace (printf "%s-tls" (include "fullname" .))) }}
 {{-     $cacrt  := index ($secret.data | default (dict)) "ca.crt"  | default "" }}

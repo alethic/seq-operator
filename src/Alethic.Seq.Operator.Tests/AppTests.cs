@@ -48,6 +48,22 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
+        /// A version written differently from the one Seq reports, but that NuGet treats as the same, is not an update:
+        /// Seq reports the normalized form, and asking it to update to the same version on every reconcile would be
+        /// wasted at best.
+        /// </summary>
+        [TestMethod]
+        public void SameVersionWrittenDifferentlyNeedsNoUpdate()
+        {
+            Assert.IsNull(V1AppController.GetUpdate(Installed(), new AppConf { Version = "4.0" }, "nugetfeed-1"));
+            Assert.IsNull(V1AppController.GetUpdate(Installed(), new AppConf { Version = "4.00.0.0+build.7" }, "nugetfeed-1"));
+            Assert.IsTrue(V1AppController.IsSameVersion("1.0.0-Beta.1", "1.0-beta.1"));
+            Assert.IsFalse(V1AppController.IsSameVersion("1.0.0-beta.1", "1.0.0"));
+            Assert.IsFalse(V1AppController.IsSameVersion("1.0.1", "1.0"));
+            Assert.IsFalse(V1AppController.IsSameVersion(null, "1.0"));
+        }
+
+        /// <summary>
         /// A conf naming another package throws InvalidOperationException, since an installed app cannot change
         /// package.
         /// </summary>

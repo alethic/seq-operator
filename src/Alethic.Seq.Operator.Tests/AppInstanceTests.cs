@@ -131,7 +131,7 @@ namespace Alethic.Seq.Operator.Tests
 
         /// <summary>
         /// The scalar fields the conf sets are applied, with the suppression time parsed and the streamed signal
-        /// expression set to the resolved one, and privileged invocation, which it leaves out, keeps Seq's value.
+        /// expression set to the resolved one, and privileged invocation, which only Seq sets, keeps Seq's value.
         /// </summary>
         [TestMethod]
         public void ScalarsAreApplied()
@@ -177,7 +177,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void InfoRedactsSecretsAndHiddenValues()
         {
-            var info = V1AppInstanceController.ToInfo(Existing(), new HashSet<string> { "Host" });
+            var info = V1AppInstanceController.ToInfo(Existing(), AppSettingValues.PlainValues([new() { Name = "To", Value = "ops@example.com" }, new() { Name = "Host", ValueFrom = new() { SecretKeyRef = new() { Name = "smtp", Key = "host" } } }]));
             Assert.AreEqual("ops@example.com", info.Settings!["To"]);
             Assert.AreEqual(AppSettingValues.Redacted, info.Settings["Host"]);
             Assert.AreEqual(AppSettingValues.Redacted, info.Settings["Password"]);

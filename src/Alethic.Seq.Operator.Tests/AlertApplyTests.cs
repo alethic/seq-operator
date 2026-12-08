@@ -233,6 +233,52 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
+        /// A channel inserted ahead of an existing one does not take its place: the existing channel, now second, keeps
+        /// its ID, message, options and overrides, and the new one starts afresh.
+        /// </summary>
+        [TestMethod]
+        public void InsertedChannelLeavesTheOthersAsTheyWere()
+        {
+            var alert = Existing();
+            var conf = new AlertConf { NotificationChannels = [new() { AppInstanceId = "appinstance-2" }, new() { AppInstanceRef = new() { Name = "email" } }] };
+
+            Assert.IsTrue(V1AlertController.ApplyToApi(alert, conf, null, [new("appinstance-2", null), new("appinstance-1", null)], false));
+            Assert.AreEqual(2, alert.NotificationChannels.Count);
+            Assert.IsNull(alert.NotificationChannels[0].Id);
+            Assert.AreEqual("appinstance-2", alert.NotificationChannels[0].NotificationAppInstanceId);
+
+            var kept = alert.NotificationChannels[1];
+            Assert.AreEqual("channel-1", kept.Id);
+            Assert.AreEqual("Errors!", kept.NotificationMessage);
+            Assert.IsTrue(kept.IncludeContributingEvents);
+            Assert.AreEqual(10u, kept.IncludedContributingEventLimit);
+            Assert.AreEqual(AppSettingValues.SeqPreserve, kept.NotificationAppSettingOverrides["Password"]);
+        }
+
+        /// <summary>
+        /// Channels are matched to Seq's by app instance: the one in the same position when it matches, else the first
+        /// one not already taken, so two channels to one app instance each keep their own.
+        /// </summary>
+        [TestMethod]
+        public void ChannelsAreMatchedByAppInstance()
+        {
+            var a1 = new NotificationChannelPart { Id = "c1", NotificationAppInstanceId = "a" };
+            var b = new NotificationChannelPart { Id = "c2", NotificationAppInstanceId = "b" };
+            var a2 = new NotificationChannelPart { Id = "c3", NotificationAppInstanceId = "a" };
+
+            var matched = V1AlertController.MatchChannels([a1, b, a2], ["b", "a", "a", "c"]);
+            Assert.AreSame(b, matched[0]);
+            Assert.AreSame(a1, matched[1]);
+            Assert.AreSame(a2, matched[2]);
+            Assert.IsNull(matched[3]);
+
+            matched = V1AlertController.MatchChannels([a1, b, a2], ["a", "x", "a"]);
+            Assert.AreSame(a1, matched[0]);
+            Assert.IsNull(matched[1]);
+            Assert.AreSame(a2, matched[2]);
+        }
+
+        /// <summary>
         /// A channel to a different app instance replaces the existing one with a new channel, with no ID and none of
         /// the old channel's message, options or overrides.
         /// </summary>
@@ -294,6 +340,30 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(10L, info.NotificationChannels[0].IncludedContributingEventLimit);
             Assert.AreEqual(AppSettingValues.Redacted, info.NotificationChannels[0].AppSettingOverrides!["To"]);
             Assert.AreEqual(AppSettingValues.Redacted, info.NotificationChannels[0].AppSettingOverrides!["Password"]);
+        }
+
+        /// <summary>
+        /// Status shows an override's value only where some configured channel gives that plain value, wherever that
+        /// channel sits in the list, so an override Seq still holds from a Secret stays hidden after the channels are
+        /// reordered or the override is removed from the spec.
+        /// </summary>
+        [TestMethod]
+        public void InfoShowsOnlyOverridesTheSpecGivesAsPlainValues()
+        {
+            var alert = Existing();
+            alert.NotificationChannels[0].NotificationAppSettingOverrides = new() { ["To"] = "ops@example.com", ["WebhookUrl"] = "https://hooks.example.com/s3cret" };
+
+            // the channel that gives To is second in the spec, and WebhookUrl is no longer given
+            var channels = new List<AlertNotificationChannel>
+            {
+                new() { AppInstanceId = "appinstance-2" },
+                new() { AppInstanceId = "appinstance-1", AppSettingOverrides = [new() { Name = "To", Value = "ops@example.com" }] },
+            };
+
+            var overrides = V1AlertController.ToInfo(alert, channels).NotificationChannels![0].AppSettingOverrides!;
+            Assert.AreEqual("ops@example.com", overrides["To"]);
+            Assert.AreEqual(AppSettingValues.Redacted, overrides["WebhookUrl"]);
+            Assert.AreEqual(AppSettingValues.Redacted, V1AlertController.ToInfo(alert, null).NotificationChannels![0].AppSettingOverrides!["To"]);
         }
 
     }

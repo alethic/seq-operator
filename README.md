@@ -390,8 +390,10 @@ instances can set.
 **AppInstance.** `appRef` names an App resource, or `appId` an app already in Seq, such as `hostedapp-20`; it can't
 change once the instance exists. `title` is required. `settings` works like a container's `env`: each entry has a
 `name` and either a `value` or a `valueFrom.secretKeyRef` to a Secret in the AppInstance's namespace. When set, the
-list is every setting the instance has, and anything left out is cleared. The status shows the settings Seq has,
-with values from Secrets, and the sensitive ones Seq never returns, shown as `<set>`.
+list is every setting the instance has, and anything left out is cleared. The status shows the settings Seq has.
+It shows a value only where `settings` gives that same plain `value`. Every other value shows as `<set>`: one from a
+Secret, a sensitive one Seq never returns, or one Seq holds that the spec doesn't give. A value Seq still holds from
+a Secret the spec no longer names therefore never reaches the status.
 
 Seq doesn't return sensitive values such as passwords, so the operator can't tell by looking whether one has
 changed. Instead it records a hash of what it last sent in `status.lastAppliedHash`, made from the spec and the
@@ -401,8 +403,8 @@ AppInstance reads from reaches the app instance at the next reconcile.
 The rest of the conf follows Seq's own names:
 
 - `invocationOverridableSettings`: the settings an alert's notification channel may override
-- `acceptDirectInvocation`: whether users may send events to the instance by hand
-- `acceptPrivilegedInvocation`: whether alerts may notify through it
+- `acceptDirectInvocation`: whether regular users may send events to the instance by hand, and use it as the target
+  of alert notifications
 - `acceptStreamedEvents`, with `streamedSignalExpression`: whether events arriving in Seq are sent to it, and
   which ones
 - `suppressionTime` and `eventsPerSuppressionWindow`
@@ -496,8 +498,10 @@ AppInstance's `streamedSignalExpression` works the same way.
 `notificationChannels` lists the app instances that receive the alert's notifications. Each names an AppInstance
 resource with `appInstanceRef`, or an app instance already in Seq with `appInstanceId`. `appSettingOverrides` takes
 the same entries as an AppInstance's `settings`, Secrets included, and only works for settings the app instance
-lists in `invocationOverridableSettings`. A channel still sending to the same app instance keeps its id in Seq,
-along with any field the spec leaves out.
+lists in `invocationOverridableSettings`. Channels are matched to the ones Seq has by app instance, so a channel
+keeps its id in Seq, and any field the spec leaves out, when other channels are added, removed or reordered. The
+status shows an override's value only where some channel in the spec gives that same plain `value`; the rest show as
+`<set>`.
 
 `timeGrouping` and `suppressionTime` are .NET `TimeSpan`s, written `d.hh:mm:ss`. `select`, `groupBy`,
 `notificationProperties` and `notificationChannels` replace what Seq has when they're set; an empty list clears it.
