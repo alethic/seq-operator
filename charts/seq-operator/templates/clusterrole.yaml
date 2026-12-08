@@ -1,7 +1,7 @@
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: seq-operator-role
+  name: {{ include "operatorRoleName" . }}
   labels: {{- include "labels" . | nindent 4 }}
 rules:
 - apiGroups:
@@ -69,6 +69,7 @@ rules:
   - list
   - create
   - update
+# leader election: the replicas compete for a Lease in the operator's own namespace
 - apiGroups:
   - coordination.k8s.io
   resources:

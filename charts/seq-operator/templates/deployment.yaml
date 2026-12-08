@@ -30,8 +30,18 @@ spec:
       {{- with .Values.operator.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}
+      affinity:
       {{- with .Values.operator.affinity }}
-      affinity: {{- toYaml . | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
+      {{- else }}
+        # by default, prefer to put each replica on a different node
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels: {{- include "selectorLabels" . | nindent 20 }}
+                topologyKey: kubernetes.io/hostname
       {{- end }}
       {{- with .Values.operator.tolerations }}
       tolerations: {{- toYaml . | nindent 8 }}
@@ -47,9 +57,21 @@ spec:
       {{- end }}
       containers:
         - name: {{ .Chart.Name }}
-          image: {{ .Values.operator.image.repository }}:{{ .Values.operator.image.digest | default .Values.operator.image.tag | default $.Chart.AppVersion }}
+          {{- with .Values.operator.image }}
+          {{- if .digest }}
+          image: {{ printf "%s@%s" .repository .digest | quote }}
+          {{- else }}
+          image: {{ printf "%s:%s" .repository (.tag | default $.Chart.AppVersion | toString) | quote }}
+          {{- end }}
+          {{- end }}
           imagePullPolicy: {{ .Values.operator.image.pullPolicy }}
           env:
+            # The namespace the replicas elect their leader in.
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+
             # Serve the conversion webhook over HTTPS with the certificate from the -tls Secret.
             - name: ASPNETCORE_HTTPS_PORTS
               value: "8443"
@@ -89,10 +111,9 @@ spec:
             - name: Seq__Operator__Reconciliation__RetryInterval
               value: {{ .Values.options.reconciliation.retryInterval | quote }}
 {{ end }}
-{{ range .Values.operator.env }}
-            - name: {{ .name | quote }}
-              value: {{ .value | quote }}
-{{ end }}
+{{- with .Values.operator.env }}
+            {{- toYaml . | nindent 12 }}
+{{- end }}
           ports:
             - name: https
               containerPort: 8443

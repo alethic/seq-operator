@@ -2,13 +2,15 @@
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: {{ include "fullname" . }}
+  # named after the role, not just the release: a binding's roleRef can't change, so a binding that pointed at the
+  # role's earlier name has to be replaced rather than updated
+  name: {{ include "operatorRoleName" . }}
   labels:
     {{- include "labels" . | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: seq-operator-role
+  name: {{ include "operatorRoleName" . }}
 subjects:
   - kind: ServiceAccount
     name: {{ include "fullname" . }}

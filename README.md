@@ -35,16 +35,44 @@ Without `--version`, Helm installs the latest stable release. Builds from `main`
 | --- | --- | --- |
 | `operator.image.repository` | `ghcr.io/alethic/seq-operator/seq-operator-image` | Operator image. |
 | `operator.image.tag` | chart `appVersion` | Operator image tag. `operator.image.digest` takes precedence if set. |
+| `operator.image.digest` | none | Image digest, such as `sha256:...`. When set, the image is pulled as `repository@digest`. |
+| `operator.replicaCount` | `1` | Operator pods. They elect a leader through a Lease in the release namespace; the others are hot standbys. |
 | `operator.resources` | 50m CPU, 64Mi requested | Operator pod resources. |
 | `options.logLevel` | `Information` | Operator log level. |
 | `options.defaultImage` | `datalust/seq:latest` | Seq image used by deployed Instances that don't set `deployment.image`. |
 | `options.reconciliation.interval` | `00:05:00` | Time between periodic reconciliations. |
 | `options.reconciliation.retryInterval` | `00:00:30` | Time before retrying a failed reconciliation. |
 | `crds.enabled` | `true` | Install and upgrade the CRDs with the chart. Set `false` to manage them yourself. |
-| `crds.keep` | `false` | Annotate the CRDs with `helm.sh/resource-policy: keep` so they survive `helm uninstall`. |
+| `crds.keep` | `true` | Annotate the CRDs with `helm.sh/resource-policy: keep` so they survive `helm uninstall`. See [Uninstalling](#uninstalling). |
 | `clusterDomain` | `cluster.local` | The cluster's DNS domain, named in the conversion webhook's certificate. |
 
 See [`values.yaml`](charts/seq-operator/values.yaml) for scheduling, security context and other pod settings.
+
+### Permissions
+
+The operator runs with a ClusterRole named `<full name>-operator`, bound to its service account cluster-wide. The full
+name is the release name with `-seq-operator` appended, or just the release name if it already contains
+`seq-operator`; so it is `seq-operator-operator` with the install command above.
+
+The chart also adds `<full name>:edit` and `<full name>:view`, which Kubernetes aggregates into the built-in `admin`,
+`edit` and `view` roles. Anyone who can edit a namespace can then create and change Seq resources in it, and anyone
+who can view it can read them. Neither grants the `status` subresource, which only the operator writes.
+
+### Uninstalling
+
+```bash
+helm uninstall seq-operator --namespace seq-operator
+```
+
+This removes the operator but, with the default `crds.keep: true`, leaves the CRDs and so every Seq resource in the
+cluster where it is. Nothing is reconciled while the operator is gone; install it again and it picks them up. To
+remove everything, delete the Seq resources first, while the operator is still running so that their finalizers
+can clean up Seq, then uninstall and delete the CRDs (`kubectl delete crd -l app.kubernetes.io/instance=<release>`).
+
+With `crds.keep: false`, `helm uninstall` deletes the CRDs, and Kubernetes deletes every resource of their kinds in
+every namespace with them: every Instance, with the Seq servers the operator deployed for them, and every ApiKey,
+Signal and other Seq resource. Because the operator is removed at the same time, their finalizers may never run,
+leaving the resources and the CRDs stuck in `Terminating` until the finalizers are removed by hand.
 
 ## Resources
 
@@ -91,9 +119,9 @@ The admin login is in the `seq-operator-login` Secret.
 
 Seq's data volume, the PersistentVolumeClaim `seq-data-seq-server-0`, is kept when the Instance is deleted, and so
 is the login Secret: once the claim exists it owns the Secret too, so the password lasts as long as the data it
-unlocks. Recreate an Instance with the same name, after a `helm uninstall` and reinstall for example, and it picks
-up the volume and the Secret where the last one left them. To start again with an empty Seq, delete the claim as
-well as the Instance; the Secret goes with them.
+unlocks. Recreate an Instance with the same name, after deleting it by mistake for example, and it picks up the
+volume and the Secret where the last one left them. To start again with an empty Seq, delete the claim as well as
+the Instance; the Secret goes with them.
 
 If the Secret is lost while the volume is kept, the passwords generated in its place can't sign in, and the Instance
 reports that the volume was set up with a different admin password. Restore the Secret, or delete the claim.
@@ -690,6 +718,23 @@ namespace being deleted with it, stuck in `Terminating`. A deployed Instance tak
 
 ## Upgrading
 
+### Chart RBAC and defaults
+
+- The chart's ClusterRoles are now named after the release, so that two releases no longer claim the same ones:
+  `seq-operator-role` becomes `<full name>-operator`, and `seq:edit` and `seq:view` become `<full name>:edit` and
+  `<full name>:view` (see [Permissions](#permissions)). The operator's ClusterRoleBinding is renamed with its role, as
+  a binding's role can't be changed in place. Helm replaces them on upgrade. If you bound `seq:edit` or `seq:view`
+  to anyone yourself, rather than through the built-in roles they aggregate into, point those bindings at the new
+  names.
+- The edit and view roles list the Seq kinds by name instead of `*`, so they no longer grant their `status`
+  subresources. Only the operator should write status.
+- `crds.keep` now defaults to `true`, so `helm uninstall` leaves the CRDs and every Seq resource in place. See
+  [Uninstalling](#uninstalling).
+- The default pod anti-affinity now matches the operator's pods; before, it matched a label they don't carry, and did
+  nothing. It is a preference, so it never keeps a pod from being scheduled.
+- `operator.serviceAccountAnnotations` is a map, not a list, and `operator.env` entries are passed through as they
+  are, so `valueFrom` now works.
+
 ### Dashboards
 
 This release adds the `Dashboard` kind. If you manage the CRDs yourself (`crds.enabled: false`), apply the new CRD
@@ -821,7 +866,9 @@ the fields `kubectl apply` set on the CRDs. Fresh installs don't need this.
 - **Persistence** (`deployment.persistence`) can't be changed once an Instance is deployed, since Kubernetes
   doesn't allow a StatefulSet's volume claims to change.
 - **Namespace selectors** support `matchLabels` but not `matchExpressions`.
-- **Restricting the operator to one namespace** is not supported yet; it always watches the whole cluster.
+- **Restricting the operator to one namespace** is not supported yet; it always watches the whole cluster. The
+  chart's `options.namespace` swaps the ClusterRoleBinding for a RoleBinding, which leaves the operator without the
+  cluster-wide access it still needs, so leave it unset.
 
 ## Building
 

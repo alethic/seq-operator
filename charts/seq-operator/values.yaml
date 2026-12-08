@@ -12,31 +12,43 @@ clusterDomain: cluster.local
 crds:
   # Whether to install the CustomResourceDefinitions with the chart. Set false to manage them out of band.
   enabled: true
-  # Whether to retain the CustomResourceDefinitions when the chart is uninstalled.
-  keep: false
+  # Whether to retain the CustomResourceDefinitions when the chart is uninstalled. Deleting a CustomResourceDefinition
+  # deletes every resource of its kind in the cluster, so with false, 'helm uninstall' deletes every Seq resource in
+  # every namespace, and every Seq server the operator deployed with them. Leave this true unless that is what you want.
+  keep: true
 
 operator:
+  # Additional environment variables for the operator container, as Kubernetes EnvVar entries: 'name' with either
+  # 'value' or 'valueFrom'.
   env: []
 
-  # An array of additional annotations to be applied to the operator service account
-  serviceAccountAnnotations: []
+  # Additional annotations to be applied to the operator service account, as a map.
+  serviceAccountAnnotations: {}
 
-  # additional labels to be applied to operator resources
+  # Additional labels to be applied to every resource the chart creates, and to the operator pods.
   additionalLabels: {}
 
   # Specify the Operator container image to use for the deployment.
   image:
     repository: ghcr.io/alethic/seq-operator/seq-operator-image
+    # The image tag. Defaults to the chart's appVersion.
+    tag: ""
+    # The image digest, such as sha256:0123... When set, the image is pulled by digest and the tag is ignored.
+    digest: ""
     pullPolicy: IfNotPresent
 
-  # An array of Kubernetes secrets to use for pulling images from a private ``image.repository``.
-  # Only one array element is supported at this time.
+  # An array of Kubernetes secrets to use for pulling images from a private ``image.repository``, each given as
+  # ``name: <secret>``.
   imagePullSecrets: [ ]
+
+  # The `RuntimeClass <https://kubernetes.io/docs/concepts/containers/runtime-class/>`__ to run Operator pods with.
+  runtimeClassName: ""
 
   # An array of `initContainers <https://kubernetes.io/docs/concepts/workloads/pods/init-containers/>`__ to start up before the Operator pods.
   initContainers: [ ]
 
-  # The number of Operator pods to deploy.
+  # The number of Operator pods to deploy. The pods elect a leader through a Lease in the release namespace, and only
+  # the leader reconciles; any further pods are hot standbys that take over if it goes away.
   replicaCount: 1
 
   # You may need to modify these values to meet your cluster's security and access settings.
@@ -71,16 +83,9 @@ operator:
   priorityClassName: ""
 
   # The `affinity <https://kubernetes.io/docs/tasks/configure-pod-container/assign-pods-nodes-using-node-affinity/>`__ or anti-affinity settings to apply to Operator pods.
-  affinity:
-    podAntiAffinity:
-      requiredDuringSchedulingIgnoredDuringExecution:
-        - labelSelector:
-            matchExpressions:
-              - key: name
-                operator: In
-                values:
-                  - seq-operator
-          topologyKey: kubernetes.io/hostname
+  # When empty, the chart prefers, without requiring it, to place each Operator pod on a different node, matching the
+  # pods by their app.kubernetes.io/name and app.kubernetes.io/instance labels. Anything set here replaces that.
+  affinity: { }
 
   # An array of `Toleration labels <https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/>`__ to associate to Operator pods.
   tolerations: [ ]
@@ -98,9 +103,10 @@ operator:
 options:
   logLevel: Information
   defaultImage: datalust/seq:latest
-    # Limit operation to the single specified namespace. This can be used to install a namespace-specific instance of the operator.
-    # NOT YET SUPORTED
-    #namespace:
+  # Limit operation to the single specified namespace. NOT YET SUPPORTED: setting it replaces the ClusterRoleBinding
+  # with a RoleBinding in the release namespace, but the operator still watches the whole cluster and reads
+  # Namespaces, which that binding can't grant, so it fails with permission errors. Leave it unset.
+  namespace: ""
   # Options related to reconciliation.
   reconciliation:
     # The time between reconciliations.

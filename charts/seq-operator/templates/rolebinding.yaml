@@ -1,16 +1,21 @@
+{{- /*
+Binds the operator's role in the release namespace only, in place of the ClusterRoleBinding, when options.namespace is
+set. The operator does not honour options.namespace yet: it still watches the whole cluster and reads Namespaces, which
+a RoleBinding can't grant, so this mode does not work; see options.namespace in values.yaml.
+*/}}
 {{- if .Values.options.namespace }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ include "fullname" . }}
+  name: {{ include "operatorRoleName" . }}
   labels:
     {{- include "labels" . | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: seq-operator-role
+  name: {{ include "operatorRoleName" . }}
 subjects:
   - kind: ServiceAccount
-    name: {{ include "seq-operator.fullname" . }}
+    name: {{ include "fullname" . }}
     namespace: {{ .Release.Namespace }}
 {{- end }}
