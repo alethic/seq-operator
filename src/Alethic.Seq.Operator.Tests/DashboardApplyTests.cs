@@ -8,6 +8,7 @@ using Alethic.Seq.Operator.Shared;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Seq.Api.Model.Dashboarding;
+using Seq.Api.Model.Shared;
 using Seq.Api.Model.Signals;
 
 namespace Alethic.Seq.Operator.Tests
@@ -66,7 +67,7 @@ namespace Alethic.Seq.Operator.Tests
                     Id = "chart-2",
                     Title = "Event types",
                     DisplayStyle = new() { WidthColumns = 4, HeightRows = 1 },
-                    Queries = [new() { Id = "chartquery-2", Measurements = [new() { Value = "count(distinct(@EventType))", Label = "count" }], DisplayStyle = new() { Type = MeasurementDisplayType.Value } }],
+                    Queries = [new() { Id = "chartquery-2", DataSource = DataSource.Series, Joins = [new() { Kind = JoinKind.Lateral, SetFunctionCall = "unnest(@Resource)", Alias = "r" }], Measurements = [new() { Value = "count(distinct(@EventType))", Label = "count" }], DisplayStyle = new() { Type = MeasurementDisplayType.Value } }],
                 },
             ],
         };
@@ -357,8 +358,83 @@ namespace Alethic.Seq.Operator.Tests
             CollectionAssert.AreEqual(new[] { "count desc" }, query.OrderBy!.ToArray());
             Assert.AreEqual(10, query.Limit);
 
-            Assert.AreEqual(V1DashboardMeasurementDisplayType.Value, info.Charts[1].Queries!.Single().DisplayStyle!.Type);
-            Assert.IsNull(info.Charts[1].Queries!.Single().Limit);
+            Assert.AreEqual(V1DataSource.Stream, query.DataSource);
+            Assert.AreEqual(0, query.Joins!.Count);
+
+            var series = info.Charts[1].Queries!.Single();
+            Assert.AreEqual(V1DashboardMeasurementDisplayType.Value, series.DisplayStyle!.Type);
+            Assert.IsNull(series.Limit);
+            Assert.AreEqual(V1DataSource.Series, series.DataSource);
+            Assert.AreEqual(V1JoinKind.Lateral, series.Joins!.Single().Kind);
+            Assert.AreEqual("unnest(@Resource)", series.Joins!.Single().SetFunctionCall);
+            Assert.AreEqual("r", series.Joins!.Single().Alias);
+        }
+
+        /// <summary>
+        /// Rewriting the dashboard, here to change one chart and reorder the others, keeps each query's data source and
+        /// joins where the spec does not set them.
+        /// </summary>
+        [TestMethod]
+        public void RewriteKeepsDataSourceAndJoins()
+        {
+            var dashboard = Existing();
+            var conf = new V1DashboardConf { Charts = [new() { Title = "Event types" }, new() { Title = "Errors", Description = "Changed" }] };
+
+            Assert.IsTrue(V1DashboardController.ApplyToApi(dashboard, conf, SignalIdOf));
+
+            var query = dashboard.Charts[0].Queries.Single();
+            Assert.AreEqual("chartquery-2", query.Id);
+            Assert.AreEqual(DataSource.Series, query.DataSource);
+            Assert.AreEqual("unnest(@Resource)", query.Joins.Single().SetFunctionCall);
+            Assert.AreEqual(JoinKind.Lateral, query.Joins.Single().Kind);
+            Assert.AreEqual(DataSource.Stream, dashboard.Charts[1].Queries.Single().DataSource);
+
+            // applying it again, to what Seq now has, changes nothing
+            Assert.IsFalse(V1DashboardController.ApplyToApi(dashboard, conf, SignalIdOf));
+        }
+
+        /// <summary>
+        /// A query's data source and joins are applied; joins default to lateral, and an empty list clears them.
+        /// </summary>
+        [TestMethod]
+        public void DataSourceAndJoinsAreApplied()
+        {
+            var dashboard = Existing();
+            var conf = new V1DashboardConf
+            {
+                Charts =
+                [
+                    new() { Title = "Errors", Queries = [new() { DataSource = V1DataSource.Series, Joins = [new() { SetFunctionCall = "unnest(@Resource.attributes)", Alias = "a" }] }] },
+                    new() { Title = "Event types", Queries = [new() { DataSource = V1DataSource.Stream, Joins = [] }] },
+                ],
+            };
+
+            Assert.IsTrue(V1DashboardController.ApplyToApi(dashboard, conf, SignalIdOf));
+
+            var errors = dashboard.Charts[0].Queries.Single();
+            Assert.AreEqual(DataSource.Series, errors.DataSource);
+            Assert.AreEqual(JoinKind.Lateral, errors.Joins.Single().Kind);
+            Assert.AreEqual("unnest(@Resource.attributes)", errors.Joins.Single().SetFunctionCall);
+            Assert.AreEqual("a", errors.Joins.Single().Alias);
+            Assert.AreEqual("count > 0", errors.Having);
+
+            var types = dashboard.Charts[1].Queries.Single();
+            Assert.AreEqual(DataSource.Stream, types.DataSource);
+            Assert.AreEqual(0, types.Joins.Count);
+
+            Assert.IsFalse(V1DashboardController.ApplyToApi(dashboard, conf, SignalIdOf));
+        }
+
+        /// <summary>
+        /// Every data source Seq has maps to one of the schema's and back.
+        /// </summary>
+        [TestMethod]
+        public void DataSourcesRoundTrip()
+        {
+            foreach (var source in Enum.GetValues<DataSource>())
+                Assert.AreEqual(source, SeqApiMapping.ToApi(SeqApiMapping.ToInfo(source)));
+
+            Assert.AreEqual(Enum.GetValues<DataSource>().Length, Enum.GetValues<V1DataSource>().Length);
         }
 
         /// <summary>

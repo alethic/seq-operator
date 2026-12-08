@@ -14,6 +14,21 @@ namespace Alethic.Seq.Operator.Dashboards
     {
 
         /// <summary>
+        /// What the query reads: <c>Stream</c>, the log events and trace spans, or <c>Series</c>, the metrics. Seq's
+        /// default is <c>Stream</c>.
+        /// </summary>
+        [JsonPropertyName("dataSource")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public V1DataSource? DataSource { get; set; }
+
+        /// <summary>
+        /// Lateral joins applied to the data source, such as to <c>unnest(@Resource)</c>.
+        /// </summary>
+        [JsonPropertyName("joins")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IList<V1Join>? Joins { get; set; }
+
+        /// <summary>
         /// The measurements the query takes: the columns it selects.
         /// </summary>
         [JsonPropertyName("measurements")]
@@ -78,6 +93,9 @@ namespace Alethic.Seq.Operator.Dashboards
         /// <returns></returns>
         internal string? Validate(string path)
         {
+            if (V1Join.Validate(Joins, $"{path}.joins") is string joinMessage)
+                return joinMessage;
+
             if (Measurements is not null)
             {
                 for (var i = 0; i < Measurements.Count; i++)

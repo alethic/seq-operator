@@ -1023,10 +1023,10 @@ namespace Alethic.Seq.Operator.Instance
                         break;
                     case "Microsoft Entra ID":
                         info.Entra = new V1InstanceConfAuthenticationSpec.EntraAuth();
-                        info.Entra.Authority = await GetSettingValueAsync<string>(api, SettingName.EntraIDAuthority, cancellationToken);
-                        info.Entra.TenantId = await GetSettingValueAsync<string>(api, SettingName.EntraIDTenantId, cancellationToken);
-                        info.Entra.ClientId = await GetSettingValueAsync<string>(api, SettingName.EntraIDClientId, cancellationToken);
-                        info.Entra.ClientKey = await GetSettingValueAsync<string>(api, SettingName.EntraIDClientKey, cancellationToken);
+                        info.Entra.Authority = await GetSettingValueAsync<string>(api, SettingName.EntraIdAuthority, cancellationToken);
+                        info.Entra.TenantId = await GetSettingValueAsync<string>(api, SettingName.EntraIdTenantId, cancellationToken);
+                        info.Entra.ClientId = await GetSettingValueAsync<string>(api, SettingName.EntraIdClientId, cancellationToken);
+                        info.Entra.ClientKey = await GetSettingValueAsync<string>(api, SettingName.EntraIdClientKey, cancellationToken);
                         info.AutomaticallyProvisionAuthenticatedUsers = await GetSettingValueAsync<bool>(api, SettingName.AutomaticallyProvisionAuthenticatedUsers, cancellationToken);
                         return;
                     case "OpenID Connect":
@@ -1278,19 +1278,19 @@ namespace Alethic.Seq.Operator.Instance
 
                 if (entra.Authority is not null)
                     if (info?.Entra?.Authority != entra.Authority)
-                        await PutSettingValueAsync(instance, api, SettingName.EntraIDAuthority, entra.Authority, cancellationToken);
+                        await PutSettingValueAsync(instance, api, SettingName.EntraIdAuthority, entra.Authority, cancellationToken);
 
                 if (entra.TenantId is not null)
                     if (info?.Entra?.TenantId != entra.TenantId)
-                        await PutSettingValueAsync(instance, api, SettingName.EntraIDTenantId, entra.TenantId, cancellationToken);
+                        await PutSettingValueAsync(instance, api, SettingName.EntraIdTenantId, entra.TenantId, cancellationToken);
 
                 if (entra.ClientId is not null)
                     if (info?.Entra?.ClientId != entra.ClientId)
-                        await PutSettingValueAsync(instance, api, SettingName.EntraIDClientId, entra.ClientId, cancellationToken);
+                        await PutSettingValueAsync(instance, api, SettingName.EntraIdClientId, entra.ClientId, cancellationToken);
 
                 if (await ResolveSecretSettingAsync(instance, "entra.clientKey", entra.ClientKey, entra.ClientKeyRef, cancellationToken) is { } clientKey)
                     if (info?.Entra?.ClientKey != clientKey)
-                        await PutSettingValueAsync(instance, api, SettingName.EntraIDClientKey, clientKey, cancellationToken);
+                        await PutSettingValueAsync(instance, api, SettingName.EntraIdClientKey, clientKey, cancellationToken);
 
                 if (conf.AutomaticallyProvisionAuthenticatedUsers is not null)
                     if (info?.AutomaticallyProvisionAuthenticatedUsers != conf.AutomaticallyProvisionAuthenticatedUsers)

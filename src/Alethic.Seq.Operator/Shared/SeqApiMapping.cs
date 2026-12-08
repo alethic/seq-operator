@@ -50,6 +50,30 @@ namespace Alethic.Seq.Operator.Shared
         };
 
         /// <summary>
+        /// Translates a <see cref="DataSource"/> to a <see cref="V1DataSource"/>.
+        /// </summary>
+        /// <param name="source"></param>
+        /// <returns></returns>
+        public static V1DataSource ToInfo(DataSource source) => source switch
+        {
+            DataSource.Stream => V1DataSource.Stream,
+            DataSource.Series => V1DataSource.Series,
+            _ => throw new NotImplementedException(),
+        };
+
+        /// <summary>
+        /// Translates a <see cref="V1DataSource"/> to a <see cref="DataSource"/>.
+        /// </summary>
+        /// <param name="source"></param>
+        /// <returns></returns>
+        public static DataSource ToApi(V1DataSource source) => source switch
+        {
+            V1DataSource.Stream => DataSource.Stream,
+            V1DataSource.Series => DataSource.Series,
+            _ => throw new NotImplementedException(),
+        };
+
+        /// <summary>
         /// Translates the input settings of an app instance to how status shows them.
         /// </summary>
         /// <param name="source"></param>

@@ -119,6 +119,18 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
+        /// A join needs a set function call and an alias; its kind may be left out.
+        /// </summary>
+        [TestMethod]
+        public void JoinsAreChecked()
+        {
+            Assert.AreEqual("charts[0].queries[0].joins[0] is empty", WithQuery(new() { Joins = [null!] }).Validate());
+            Assert.AreEqual("charts[0].queries[0].joins[0].setFunctionCall is required", WithQuery(new() { Joins = [new() { Alias = "r" }] }).Validate());
+            Assert.AreEqual("charts[0].queries[0].joins[0].alias is required", WithQuery(new() { Joins = [new() { SetFunctionCall = "unnest(@Resource)" }] }).Validate());
+            Assert.IsNull(WithQuery(new() { DataSource = Shared.V1DataSource.Series, Joins = [new() { SetFunctionCall = "unnest(@Resource)", Alias = "r" }] }).Validate());
+        }
+
+        /// <summary>
         /// A signal expression at any level is validated, with its path in the message.
         /// </summary>
         [TestMethod]

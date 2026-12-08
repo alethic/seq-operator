@@ -20,6 +20,8 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using Newtonsoft.Json;
+
 using Seq.Api;
 using Seq.Api.Client;
 using Seq.Api.Model.Dashboarding;
@@ -76,7 +78,7 @@ namespace Alethic.Seq.Operator.Dashboards
         {
             try
             {
-                return ToInfo(await api.Dashboards.FindAsync(id, cancellationToken));
+                return ToInfo(await api.Dashboards.FindAsync(id, cancellationToken: cancellationToken));
             }
             catch (SeqApiException e) when (e.StatusCode == HttpStatusCode.NotFound)
             {
@@ -124,7 +126,7 @@ namespace Alethic.Seq.Operator.Dashboards
             if (conf is null)
                 return;
 
-            var data = await api.Dashboards.FindAsync(id, cancellationToken);
+            var data = await api.Dashboards.FindAsync(id, cancellationToken: cancellationToken);
             if (ApplyToApi(data, conf, await ResolveSignalsAsync(instance, entity, conf, cancellationToken)))
             {
                 Logger.LogInformation("{EntityTypeName} updating Dashboard in Seq with id: {Id}", EntityTypeName, id);
@@ -137,7 +139,7 @@ namespace Alethic.Seq.Operator.Dashboards
         protected override async Task DeleteAsync(V1Instance instance, SeqConnection api, string id, CancellationToken cancellationToken)
         {
             Logger.LogInformation("{EntityTypeName} deleting Dashboard from Seq with ID: {Id} (reason: Kubernetes entity deleted)", EntityTypeName, id);
-            await api.Dashboards.RemoveAsync(await api.Dashboards.FindAsync(id, cancellationToken), cancellationToken);
+            await api.Dashboards.RemoveAsync(await api.Dashboards.FindAsync(id, cancellationToken: cancellationToken), cancellationToken);
             Logger.LogInformation("{EntityTypeName} successfully deleted Dashboard from Seq with ID: {Id}", EntityTypeName, id);
         }
 
@@ -202,6 +204,8 @@ namespace Alethic.Seq.Operator.Dashboards
         static V1DashboardChartQueryInfo ToInfo(ChartQueryPart source) => new V1DashboardChartQueryInfo()
         {
             Id = source.Id,
+            DataSource = SeqApiMapping.ToInfo(source.DataSource),
+            Joins = (source.Joins ?? []).Select(V1Join.ToInfo).ToList(),
             Measurements = (source.Measurements ?? []).Select(i => new V1DashboardChartMeasurement() { Label = i.Label, Value = i.Value }).ToList(),
             Where = source.Where,
             SignalExpression = SignalExpressions.ToInfo(source.SignalExpression),
@@ -384,8 +388,21 @@ namespace Alethic.Seq.Operator.Dashboards
         }
 
         /// <summary>
+        /// Returns a deep copy of a part of a dashboard, with every field Seq's API model holds, including those the
+        /// spec has no place for, so that rewriting the dashboard keeps them.
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        /// <param name="source"></param>
+        /// <returns></returns>
+        internal static T Copy<T>(T source) where T : class
+        {
+            return JsonConvert.DeserializeObject<T>(JsonConvert.SerializeObject(source)) ?? throw new InvalidOperationException($"Could not copy a {typeof(T).Name}.");
+        }
+
+        /// <summary>
         /// Builds the chart Seq should have for <paramref name="source"/>, taking the place of <paramref name="existing"/>:
-        /// it keeps that chart's ID, and whatever the source leaves out. A new chart takes Seq's defaults.
+        /// it starts as a copy of that chart, so it keeps its ID and whatever the source leaves out, and only the fields
+        /// the source sets are changed. A new chart starts from Seq's defaults.
         /// </summary>
         /// <param name="source"></param>
         /// <param name="existing">The chart Seq has that this one takes the place of, if any.</param>
@@ -393,29 +410,36 @@ namespace Alethic.Seq.Operator.Dashboards
         /// <returns></returns>
         static ChartPart ToApi(V1DashboardChart source, ChartPart? existing, Func<V1EntityReference, string> signalIdOf)
         {
-            var defaults = new ChartPart();
+            var chart = existing is null ? new ChartPart() : Copy(existing);
             var existingQueries = existing?.Queries ?? [];
 
-            return new ChartPart()
-            {
-                Id = existing?.Id,
-                Title = source.Title,
-                Description = source.Description is { } description ? EmptyToNull(description) : existing?.Description,
-                SignalExpression = source.SignalExpression is { } expression ? expression.ToApi(signalIdOf) : existing?.SignalExpression,
-                Queries = source.Queries is { } queries
-                    ? queries.Select((query, i) => ToApi(query, i < existingQueries.Count ? existingQueries[i] : null, signalIdOf)).ToList()
-                    : existingQueries.ToList(),
-                DisplayStyle = new ChartDisplayStylePart()
-                {
-                    WidthColumns = source.DisplayStyle?.WidthColumns ?? existing?.DisplayStyle?.WidthColumns ?? defaults.DisplayStyle.WidthColumns,
-                    HeightRows = source.DisplayStyle?.HeightRows ?? existing?.DisplayStyle?.HeightRows ?? defaults.DisplayStyle.HeightRows,
-                },
-            };
+            chart.Title = source.Title;
+
+            if (source.Description is { } description)
+                chart.Description = EmptyToNull(description);
+
+            if (source.SignalExpression is { } expression)
+                chart.SignalExpression = expression.ToApi(signalIdOf);
+
+            if (source.Queries is { } queries)
+                chart.Queries = queries.Select((query, i) => ToApi(query, i < existingQueries.Count ? existingQueries[i] : null, signalIdOf)).ToList();
+
+            chart.Queries ??= [];
+            chart.DisplayStyle ??= new ChartDisplayStylePart();
+
+            if (source.DisplayStyle?.WidthColumns is int widthColumns)
+                chart.DisplayStyle.WidthColumns = widthColumns;
+
+            if (source.DisplayStyle?.HeightRows is int heightRows)
+                chart.DisplayStyle.HeightRows = heightRows;
+
+            return chart;
         }
 
         /// <summary>
         /// Builds the query Seq should have for <paramref name="source"/>, taking the place of <paramref name="existing"/>:
-        /// it keeps that query's ID, and whatever the source leaves out. A new query takes Seq's defaults.
+        /// it starts as a copy of that query, so it keeps its ID and whatever the source leaves out, and only the fields
+        /// the source sets are changed. A new query starts from Seq's defaults.
         /// </summary>
         /// <param name="source"></param>
         /// <param name="existing">The query Seq has that this one takes the place of, if any.</param>
@@ -423,33 +447,62 @@ namespace Alethic.Seq.Operator.Dashboards
         /// <returns></returns>
         static ChartQueryPart ToApi(V1DashboardChartQuery source, ChartQueryPart? existing, Func<V1EntityReference, string> signalIdOf)
         {
-            var defaults = new ChartQueryPart().DisplayStyle;
-            var style = existing?.DisplayStyle ?? defaults;
-            var desiredStyle = source.DisplayStyle;
+            var query = existing is null ? new ChartQueryPart() : Copy(existing);
 
-            return new ChartQueryPart()
+            if (source.DataSource is { } dataSource)
+                query.DataSource = SeqApiMapping.ToApi(dataSource);
+
+            if (source.Joins is { } joins)
+                query.Joins = joins.Select(i => i.ToApi()).ToList();
+
+            if (source.Measurements is { } measurements)
+                query.Measurements = measurements.Select(i => new ColumnPart() { Value = i.Value, Label = i.Label }).ToList();
+
+            if (source.Where is { } where)
+                query.Where = EmptyToNull(where);
+
+            if (source.SignalExpression is { } expression)
+                query.SignalExpression = expression.ToApi(signalIdOf);
+
+            if (source.GroupBy is { } groupBy)
+                query.GroupBy = groupBy.ToList();
+
+            if (source.Having is { } having)
+                query.Having = EmptyToNull(having);
+
+            if (source.OrderBy is { } orderBy)
+                query.OrderBy = orderBy.ToList();
+
+            if (source.Limit is int limit)
+                query.Limit = limit == 0 ? null : limit;
+
+            query.DisplayStyle ??= new MeasurementDisplayStylePart();
+
+            if (source.DisplayStyle is { } style)
             {
-                Id = existing?.Id,
-                Measurements = source.Measurements is { } measurements
-                    ? measurements.Select(i => new ColumnPart() { Value = i.Value, Label = i.Label }).ToList()
-                    : (existing?.Measurements ?? []).ToList(),
-                Where = source.Where is { } where ? EmptyToNull(where) : existing?.Where,
-                SignalExpression = source.SignalExpression is { } expression ? expression.ToApi(signalIdOf) : existing?.SignalExpression,
-                GroupBy = source.GroupBy is { } groupBy ? groupBy.ToList() : (existing?.GroupBy ?? []).ToList(),
-                DisplayStyle = new MeasurementDisplayStylePart()
-                {
-                    Type = desiredStyle?.Type is { } type ? ToApi(type) : style.Type,
-                    LineFillToZeroY = desiredStyle?.LineFillToZeroY ?? style.LineFillToZeroY,
-                    LineShowMarkers = desiredStyle?.LineShowMarkers ?? style.LineShowMarkers,
-                    BarOverlaySum = desiredStyle?.BarOverlaySum ?? style.BarOverlaySum,
-                    UseLogarithmicScale = desiredStyle?.UseLogarithmicScale ?? style.UseLogarithmicScale,
-                    SuppressLegend = desiredStyle?.SuppressLegend ?? style.SuppressLegend,
-                    Palette = desiredStyle?.Palette is { } palette ? ToApi(palette) : style.Palette,
-                },
-                Having = source.Having is { } having ? EmptyToNull(having) : existing?.Having,
-                OrderBy = source.OrderBy is { } orderBy ? orderBy.ToList() : (existing?.OrderBy ?? []).ToList(),
-                Limit = source.Limit is int limit ? (limit == 0 ? null : limit) : existing?.Limit,
-            };
+                if (style.Type is { } type)
+                    query.DisplayStyle.Type = ToApi(type);
+
+                if (style.LineFillToZeroY is bool lineFillToZeroY)
+                    query.DisplayStyle.LineFillToZeroY = lineFillToZeroY;
+
+                if (style.LineShowMarkers is bool lineShowMarkers)
+                    query.DisplayStyle.LineShowMarkers = lineShowMarkers;
+
+                if (style.BarOverlaySum is bool barOverlaySum)
+                    query.DisplayStyle.BarOverlaySum = barOverlaySum;
+
+                if (style.UseLogarithmicScale is bool useLogarithmicScale)
+                    query.DisplayStyle.UseLogarithmicScale = useLogarithmicScale;
+
+                if (style.SuppressLegend is bool suppressLegend)
+                    query.DisplayStyle.SuppressLegend = suppressLegend;
+
+                if (style.Palette is { } palette)
+                    query.DisplayStyle.Palette = ToApi(palette);
+            }
+
+            return query;
         }
 
         /// <summary>
@@ -485,6 +538,8 @@ namespace Alethic.Seq.Operator.Dashboards
             var actualMeasurements = actual.Measurements ?? [];
 
             return desired.Id == actual.Id
+                && desired.DataSource == actual.DataSource
+                && V1Join.AreEqual(desired.Joins, actual.Joins)
                 && desiredMeasurements.Count == actualMeasurements.Count
                 && desiredMeasurements.Zip(actualMeasurements).All(i => i.First.Value == i.Second.Value && i.First.Label == i.Second.Label)
                 && EmptyToNull(desired.Where) == EmptyToNull(actual.Where)

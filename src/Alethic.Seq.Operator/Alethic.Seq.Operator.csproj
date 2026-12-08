@@ -29,7 +29,7 @@
         </PackageReference>
         <PackageReference Include="KubeOps.Operator" Version="13.1.0" />
         <PackageReference Include="KubeOps.Operator.Web" Version="13.1.0" />
-        <PackageReference Include="Seq.Api" Version="2025.2.2" />
+        <PackageReference Include="Seq.Api" Version="2026.2.0" />
     </ItemGroup>
 
     <ItemGroup>

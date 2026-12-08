@@ -576,6 +576,19 @@ spec:
           type: Bar
           barOverlaySum: true
           palette: Reds
+    - title: Metric series by service
+      queries:
+      - dataSource: Series
+        joins:
+        - setFunctionCall: unnest(@Resource)
+          alias: r
+        measurements:
+        - label: series
+          value: count(*)
+        groupBy:
+        - r.service.name
+        displayStyle:
+          type: Table
 ```
 
 `signalExpression` works as it does on an Alert, and can be set on the dashboard, on a chart and on a query: each
@@ -585,15 +598,16 @@ removed, reordered or edited in Seq. A chart whose title Seq doesn't have is new
 columns wide and one row high, with a `Line` display. A chart's queries are matched to that chart's queries by
 position, in the same way. A chart therefore needs a `title`, and every measurement a `label` as well as a `value`.
 
+A query reads the log events and trace spans unless its `dataSource` is `Series`, Seq's metrics. `joins` adds
+lateral joins to its `from` clause, each a `setFunctionCall` such as `unnest(@Resource)` and the `alias` the rest of
+the query refers to its rows by; `kind` can be left out, since `Lateral` is the only kind Seq has.
+
 `widthColumns` is in twelfths of the dashboard's width, from 1 to 12, and `heightRows` is at least 1. A query's
 `displayStyle.type` is one of `Line`, `Bar`, `Point`, `Value`, `Pie`, `Table` or `Heatmap`, and its `palette` one of
-`Default`, `Reds`, `Greens`, `Blues` or `OrangePurple`. `charts`, `queries`, `measurements`, `groupBy` and `orderBy`
-replace what Seq has when they're set; an empty list clears it. An empty `where`, `having` or `description` clears
-it, and `limit: 0` leaves the row limit to Seq. The dashboard's status shows it as Seq has it, with each chart's and
-query's id.
-
-Seq holds some chart settings the API this operator uses doesn't know about, such as a query's data source. They
-keep their values while the operator leaves a dashboard alone, but return to Seq's defaults when it writes it.
+`Default`, `Reds`, `Greens`, `Blues` or `OrangePurple`. `charts`, `queries`, `joins`, `measurements`, `groupBy` and
+`orderBy` replace what Seq has when they're set; an empty list clears it. An empty `where`, `having` or
+`description` clears it, and `limit: 0` leaves the row limit to Seq. The dashboard's status shows it as Seq has it,
+with each chart's and query's id.
 
 ### Which namespaces may use an Instance
 

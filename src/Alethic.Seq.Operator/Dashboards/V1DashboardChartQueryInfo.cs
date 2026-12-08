@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
+using Alethic.Seq.Operator.Shared;
+
 namespace Alethic.Seq.Operator.Dashboards
 {
 
@@ -16,6 +18,20 @@ namespace Alethic.Seq.Operator.Dashboards
         [JsonPropertyName("id")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Id { get; set; }
+
+        /// <summary>
+        /// What the query reads: <c>Stream</c>, the log events and trace spans, or <c>Series</c>, the metrics.
+        /// </summary>
+        [JsonPropertyName("dataSource")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public V1DataSource? DataSource { get; set; }
+
+        /// <summary>
+        /// Lateral joins applied to the data source.
+        /// </summary>
+        [JsonPropertyName("joins")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IList<V1Join>? Joins { get; set; }
 
         /// <summary>
         /// The measurements the query takes: the columns it selects.
