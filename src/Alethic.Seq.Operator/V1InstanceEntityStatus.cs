@@ -14,6 +14,14 @@
         /// </summary>
         string? Id { get; set; }
 
+        /// <summary>
+        /// The Seq server that holds the object <see cref="Id"/> names: the endpoint of a remote Instance, or the
+        /// namespace and name of a deployed one. An ID means nothing to any other Seq server, so once the Instance the
+        /// resource references reaches a different one, the operator stops using the ID and creates or adopts the
+        /// object there instead.
+        /// </summary>
+        string? Server { get; set; }
+
     }
 
 }

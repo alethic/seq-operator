@@ -35,16 +35,45 @@ Without `--version`, Helm installs the latest stable release. Builds from `main`
 | --- | --- | --- |
 | `operator.image.repository` | `ghcr.io/alethic/seq-operator/seq-operator-image` | Operator image. |
 | `operator.image.tag` | chart `appVersion` | Operator image tag. `operator.image.digest` takes precedence if set. |
+| `operator.image.digest` | none | Image digest, such as `sha256:...`. When set, the image is pulled as `repository@digest`. |
+| `operator.replicaCount` | `1` | Operator pods. They elect a leader through a Lease in the release namespace; the others are hot standbys. |
 | `operator.resources` | 50m CPU, 64Mi requested | Operator pod resources. |
 | `options.logLevel` | `Information` | Operator log level. |
 | `options.defaultImage` | `datalust/seq:latest` | Seq image used by deployed Instances that don't set `deployment.image`. |
 | `options.reconciliation.interval` | `00:05:00` | Time between periodic reconciliations. |
 | `options.reconciliation.retryInterval` | `00:00:30` | Time before retrying a failed reconciliation. |
 | `crds.enabled` | `true` | Install and upgrade the CRDs with the chart. Set `false` to manage them yourself. |
-| `crds.keep` | `false` | Annotate the CRDs with `helm.sh/resource-policy: keep` so they survive `helm uninstall`. |
+| `crds.keep` | `true` | Annotate the CRDs with `helm.sh/resource-policy: keep` so they survive `helm uninstall`. See [Uninstalling](#uninstalling). |
 | `clusterDomain` | `cluster.local` | The cluster's DNS domain, named in the conversion webhook's certificate. |
 
 See [`values.yaml`](charts/seq-operator/values.yaml) for scheduling, security context and other pod settings.
+
+### Permissions
+
+The operator runs with a ClusterRole named `<full name>-operator`, bound to its service account cluster-wide. The full
+name is the release name with `-seq-operator` appended, or just the release name if it already contains
+`seq-operator`; so it is `seq-operator-operator` with the install command above.
+
+The chart also adds `<full name>:edit` and `<full name>:view`, which Kubernetes aggregates into the built-in `admin`,
+`edit` and `view` roles. Anyone who can edit a namespace can then create and change Seq resources in it, and anyone
+who can view it can read them. Neither grants the `status` subresource, which only the operator writes.
+
+### Uninstalling
+
+```bash
+helm uninstall seq-operator --namespace seq-operator
+```
+
+This removes the operator but, with the default `crds.keep: true`, leaves the CRDs and so every Seq resource in the
+cluster where it is. Nothing is reconciled while the operator is gone; install it again and it picks them up. Use
+the same release name and namespace: the kept CRDs still record the release that installed them, and Helm refuses to
+take them over from another. To remove everything, delete the Seq resources first, while the operator is still running so that their finalizers
+can clean up Seq, then uninstall and delete the CRDs (`kubectl delete crd -l app.kubernetes.io/instance=<release>`).
+
+With `crds.keep: false`, `helm uninstall` deletes the CRDs, and Kubernetes deletes every resource of their kinds in
+every namespace with them: every Instance, with the Seq servers the operator deployed for them, and every ApiKey,
+Signal and other Seq resource. Because the operator is removed at the same time, their finalizers may never run,
+leaving the resources and the CRDs stuck in `Terminating` until the finalizers are removed by hand.
 
 ## Resources
 
@@ -63,7 +92,13 @@ All resources are in the `seq.k8s.datalust.co/v1` API group.
 | `Dashboard` | `seqdashboard` | A shared Seq dashboard and its charts. |
 
 Everything other than `Instance` points at an Instance with `spec.instanceRef`, and puts the settings it
-manages under `spec.conf`.
+manages under `spec.conf`. A resource records in `status.server` which Seq server its object is on: the endpoint of a
+remote Instance, or the namespace and name of a deployed one, so an Instance deleted and created again under the same
+name, which keeps its data volume, is still the same server. If the resource's Instance comes to reach a different
+server, because `instanceRef` names another Instance, or the Instance moves between deployed and `remote` or to
+another endpoint, the resource creates or adopts its object on the new server, and leaves the one on the old server
+where it is; delete that by hand if it is no longer wanted. Moving a remote Instance to another address for the same
+server counts as a different server too, so kinds that cannot adopt an existing object create a second one.
 
 ### Deploying Seq
 
@@ -83,7 +118,10 @@ The operator then:
 1. Creates a Secret, `seq-operator-login`, with an `admin` username, a generated password and a separate
    generated first-run password.
 2. Creates a StatefulSet running Seq with a 32Gi volume, and a Service named after the Instance. Seq is reachable
-   in the cluster at `http://seq.logging.svc.cluster.local`.
+   in the cluster at `http://seq.logging.svc.cluster.local`. Inside the pod Seq listens on port 8080, named `ui`,
+   and on 5341 for ingestion only; the Service's port, 80 unless `service.port` says otherwise, leads to `ui`. The
+   operator builds the address from the cluster domain in its `Seq:Operator:ClusterDomain` setting (environment
+   variable `Seq__Operator__ClusterDomain`), which defaults to `cluster.local`.
 3. Logs in with the first-run password and changes it to the real one.
 4. Creates an ApiKey, `seq-operator`, and uses that key to manage the server from then on.
 
@@ -91,12 +129,18 @@ The admin login is in the `seq-operator-login` Secret.
 
 Seq's data volume, the PersistentVolumeClaim `seq-data-seq-server-0`, is kept when the Instance is deleted, and so
 is the login Secret: once the claim exists it owns the Secret too, so the password lasts as long as the data it
-unlocks. Recreate an Instance with the same name, after a `helm uninstall` and reinstall for example, and it picks
-up the volume and the Secret where the last one left them. To start again with an empty Seq, delete the claim as
-well as the Instance; the Secret goes with them.
+unlocks. Recreate an Instance with the same name, after deleting it by mistake for example, and it picks up the
+volume and the Secret where the last one left them. To start again with an empty Seq, delete the claim as well as
+the Instance; the Secret goes with them.
 
 If the Secret is lost while the volume is kept, the passwords generated in its place can't sign in, and the Instance
 reports that the volume was set up with a different admin password. Restore the Secret, or delete the claim.
+
+`deployment.loginSecretRef` names a login Secret of your own instead, with `username` and `password` keys and,
+optionally, `firstRun`. Seq is set up on an empty volume with `firstRun` if the Secret has it, and with `password`
+if not. When the login Secret changes, the operator deletes the one it generated before only if the new one holds
+the same credentials, as it does when the operator creates it from the old one; otherwise the old Secret is kept,
+since its password may be the only one Seq's data volume accepts.
 
 The `deployment` section adjusts the deployment. It accepts the usual pod settings: `image`, `resources`,
 `env`, `affinity`, `nodeSelector`, `tolerations`, `topologySpreadConstraints`, `imagePullSecrets`, the three
@@ -132,6 +176,37 @@ reports a `DataVolumeShrink` warning event. A claim the storage class won't expa
 `persistence.storageClassName` applies only when the volume is created. The StatefulSet's volume claim template
 keeps the values it was created with, since Kubernetes allows no change to it.
 
+A probe given in `deployment` replaces the operator's own. Point it at the port named `ui`, or at 8080; Seq no longer
+listens on 80 inside the pod.
+
+Seq listens on unprivileged ports, but by default it still runs as root, so that a data volume created by an earlier
+version, whose files root owns, stays writable. To run under the `restricted` Pod Security Standard, set
+`deployment.securityContext` (the container's) and `deployment.podSecurityContext` (the pod's). Each replaces the
+operator's default outright when set:
+
+```yaml
+spec:
+  deployment:
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: [ALL]
+        add: [NET_BIND_SERVICE]
+```
+
+Keep `NET_BIND_SERVICE`: the Seq executable in the image carries that file capability, and the kernel refuses to start
+it without it, whatever port it listens on. The `restricted` standard allows adding it.
+
+`fsGroup` makes the data volume writable by that group. On a new volume that is all Seq needs. On an existing one,
+check that the storage driver applies `fsGroup` to the files already there before switching away from root.
+
 ### Connecting to an existing Seq server
 
 Give an Instance a `remote` section to manage a server the operator didn't deploy. `remote.auth` lists the
@@ -141,7 +216,16 @@ ways to authenticate, tried in order:
 - `login` reads a Secret with `username` and `password` keys. If the password is rejected and the Secret also
   has a `firstRun` key, the operator logs in with that instead and changes the password to `password`.
 
-That second case bootstraps a fresh server. Start Seq with `SEQ_FIRSTRUN_ADMINPASSWORDHASH` set to the hash of
+An Instance with a `remote` section only ever connects to that server. If it can't, the Instance reports the failure;
+it never falls back to a Seq the operator deployed for it earlier.
+
+Adding `remote` to an Instance the operator deployed removes the deployment's StatefulSet, Service, ServiceAccount
+and the operator's ApiKey, and clears `status.deployment`. Seq's data volume (the PersistentVolumeClaim) and the
+login Secret are never deleted: they hold Seq's data and the only password that opens it. Remove `remote` again
+and the operator redeploys Seq on the same volume, with the same Secret. Delete the claim and the Secret yourself
+once the data is no longer needed.
+
+The `login` case bootstraps a fresh server. Start Seq with `SEQ_FIRSTRUN_ADMINPASSWORDHASH` set to the hash of
 the first-run password, and let the operator create its own API key:
 
 ```yaml
@@ -223,18 +307,33 @@ spec:
       automaticallyProvisionAuthenticatedUsers: true
 ```
 
-`auth` accepts one of `local`, `activeDirectory`, `entra` or `oidc`.
+`auth` accepts at most one of `local`, `activeDirectory`, `entra` or `oidc`; an Instance that sets more is rejected.
+An `auth` section that names none leaves Seq's authentication as it is: it never turns authentication off.
+`automaticallyProvisionAuthenticatedUsers` applies on its own. `oidc.scopes` is a list in the spec; Seq stores it
+as one comma-separated string.
 
 Give the OIDC client secret as `clientSecretRef`, and the Entra client key as `clientKeyRef`. Each is a key of a
 Secret in the Instance's namespace. The plain-text `clientSecret` and `clientKey` fields still work but are
 deprecated, since anyone who can read the Instance can read them; set one form or the other, not both. Either way,
 the Instance's status shows `<set>` in place of the value.
 
+Seq never returns the license text, the client secret or the client key, so the operator can't compare them with what
+Seq has. It sends each one when its source changes and records a hash of the source in `status.lastAppliedHashes`.
+For a Secret reference, a change means a new version of the Secret. A value changed in the Seq UI is overwritten only
+when the source changes. As in a pod spec, a `secretKeyRef`, `clientSecretRef` or `clientKeyRef` is required unless it
+sets `optional: true`. The Instance reports a missing Secret or key until it appears.
+
 ### API keys
 
 An ApiKey creates a Seq API key and writes it to a Secret with two keys: `endpoint`, the Seq server's URL, and
 `token`, the API key. The Secret is named by `secretRef`, or `<name>-seq-apikey` if that's omitted, and must be in
 the ApiKey's namespace.
+
+If that Secret already exists and the operator didn't create it, it's yours, and the operator never writes to it or
+deletes it. It must hold a `token`, which the key is created with; Seq only shows a token when the key is created, so
+one Seq generated would be lost. If `secretRef` changes to name another Secret, the operator copies the token across
+and deletes the Secret it created before. When the new Secret is your own and holds a different token, the old one
+is kept instead, with a warning in the operator's log, so the key's token is never lost.
 
 ```yaml
 apiVersion: seq.k8s.datalust.co/v1
@@ -332,6 +431,10 @@ spec:
   conf:
     retentionTime: "30.00:00:00"
 ```
+
+`filters` and `columns` replace what Seq has when they're set; an empty list clears them. Each filter needs a
+`filter`, and each column an `expression`. A filter's `description` and `descriptionIsExcluded`, if left out, are kept
+from the filter Seq has with the same `filter`, wherever it sits in the list.
 
 `retentionTime` is a .NET `TimeSpan`, written `d.hh:mm:ss`.
 
@@ -519,6 +622,8 @@ removed or reordered. The status shows an override's value only where some chann
 `30s`, `5m`, `1h30m` or `24h`. There is no unit for days, and a bare number such as `60` is rejected rather than read
 as days. Status writes them the same way, such as `5m0s`. `select`, `groupBy`,
 `notificationProperties` and `notificationChannels` replace what Seq has when they're set; an empty list clears it.
+Seq trims `where`, `having` and the values and labels in `select` and `groupBy`, so the operator trims them too
+before comparing them with what Seq has.
 The alert's status shows it as Seq has it, with its signals written in Seq's own notation (`,` for "and", `~` for
 "or").
 
@@ -678,17 +783,47 @@ spec:
 The first entry keeps the Instance's own namespace fully privileged. Without it, listing other namespaces would
 take that away.
 
+The permissions are checked on every reconcile, not only when the object is first created or adopted. If an
+Instance stops permitting a namespace to create or attach a kind, that namespace's resources of that kind go to
+`Ready=False` and are no longer applied to Seq, and deleting one leaves its object in Seq.
+
 ### Deletion
 
 Each resource carries a finalizer. Deleting any resource other than an Instance deletes the matching object in
 Seq: an App is uninstalled. If Seq can't be reached, the operator keeps retrying, so a brief outage doesn't leave objects
 behind in Seq.
 
+The operator also lets the resource go without deleting its object, and logs a warning, if the Instance no longer
+permits the resource's namespace to use it (see above), or if `instanceRef` names a different Instance from the one
+the object was created in. Deleting by ID there would remove whatever unrelated object has that ID.
+
 If the Instance itself is gone or being deleted, the operator tries once and then lets the resource go, leaving the
 object in Seq. Without the Instance it has no way to reach Seq, and holding on would leave the resource, and any
 namespace being deleted with it, stuck in `Terminating`. A deployed Instance takes its Seq server with it anyway.
 
+An Instance being deleted waits until every resource that uses it, and is itself being deleted, has finished, as
+when a whole namespace is deleted. That way those resources can still remove their objects from a remote Seq.
+Resources that use the Instance but aren't being deleted are not waited for. They stay in Kubernetes and their
+objects stay in Seq.
+
 ## Upgrading
+
+### Chart RBAC and defaults
+
+- The chart's ClusterRoles are now named after the release, so that two releases no longer claim the same ones:
+  `seq-operator-role` becomes `<full name>-operator`, and `seq:edit` and `seq:view` become `<full name>:edit` and
+  `<full name>:view` (see [Permissions](#permissions)). The operator's ClusterRoleBinding is renamed with its role, as
+  a binding's role can't be changed in place. Helm replaces them on upgrade. If you bound `seq:edit` or `seq:view`
+  to anyone yourself, rather than through the built-in roles they aggregate into, point those bindings at the new
+  names.
+- The edit and view roles list the Seq kinds by name instead of `*`, so they no longer grant their `status`
+  subresources. Only the operator should write status.
+- `crds.keep` now defaults to `true`, so `helm uninstall` leaves the CRDs and every Seq resource in place. See
+  [Uninstalling](#uninstalling).
+- The default pod anti-affinity now matches the operator's pods; before, it matched a label they don't carry, and did
+  nothing. It is a preference, so it never keeps a pod from being scheduled.
+- `operator.serviceAccountAnnotations` is a map, not a list, and `operator.env` entries are passed through as they
+  are, so `valueFrom` now works.
 
 ### Dashboards
 
@@ -817,11 +952,12 @@ the fields `kubectl apply` set on the CRDs. Fresh installs don't need this.
 
 ## Limitations
 
-- **Signals**: filters and columns removed from the spec are not removed from Seq.
 - **Persistence** (`deployment.persistence`) can't be changed once an Instance is deployed, since Kubernetes
   doesn't allow a StatefulSet's volume claims to change.
 - **Namespace selectors** support `matchLabels` but not `matchExpressions`.
-- **Restricting the operator to one namespace** is not supported yet; it always watches the whole cluster.
+- **Restricting the operator to one namespace** is not supported yet; it always watches the whole cluster. The
+  chart's `options.namespace` swaps the ClusterRoleBinding for a RoleBinding, which leaves the operator without the
+  cluster-wide access it still needs, so leave it unset.
 
 ## Building
 

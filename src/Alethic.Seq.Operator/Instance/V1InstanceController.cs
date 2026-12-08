@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 
 using Alethic.Seq.Operator.ApiKey;
 using Alethic.Seq.Operator.Options;
+using Alethic.Seq.Operator.Shared;
 
 using k8s;
 using k8s.Autorest;
@@ -146,9 +147,15 @@ namespace Alethic.Seq.Operator.Instance
         /// <inheritdoc />
         protected override async Task<V1Instance> Reconcile(V1Instance instance, CancellationToken cancellationToken)
         {
-            // deploy locally if no remote specified
+            // reject what can't be applied before changing anything
+            if (InstanceSettings.ValidateAuth(instance.Spec.Conf?.Auth) is { } invalid)
+                throw new InvalidOperationException($"{EntityTypeName} {instance.Namespace()}/{instance.Name()} is invalid: {invalid}");
+
+            // deploy locally if no remote specified; otherwise remove what an earlier deployment left running
             if (instance.Spec.Remote is null)
-                await ReconcileDeploymentAsync(instance, instance.Spec.Deployment, cancellationToken);
+                instance = await ReconcileDeploymentAsync(instance, instance.Spec.Deployment ?? new V1InstanceDeploymentSpec(), cancellationToken);
+            else
+                instance = await DeleteDeploymentAsync(instance, cancellationToken);
 
             // open connection to Seq
             var api = await GetInstanceConnectionAsync(instance, cancellationToken);
@@ -169,9 +176,9 @@ namespace Alethic.Seq.Operator.Instance
                     info = await GetInfoAsync(api, cancellationToken);
                 }
 
-                // retrieve and copy applied settings to status; comparisons above use what Seq returns, never status, so
-                // secrets can be redacted here without causing them to be rewritten on every reconcile
-                instance.Status.Info = RedactSecrets(info);
+                // retrieve and copy applied settings to status; comparisons above use what Seq returns, or the hashes of
+                // what was sent, never status info, so secrets can be redacted here without being rewritten each time
+                instance.Status.Info = RedactSecrets(info, instance.Status.LastAppliedHashes);
                 instance = await Kube.UpdateStatusAsync(instance, cancellationToken);
                 return instance;
             }
@@ -189,36 +196,104 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="deployment"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<V1Instance> ReconcileDeploymentAsync(V1Instance instance, V1InstanceDeploymentSpec? deployment, CancellationToken cancellationToken)
+        async Task<V1Instance> ReconcileDeploymentAsync(V1Instance instance, V1InstanceDeploymentSpec deployment, CancellationToken cancellationToken)
         {
-            deployment ??= new V1InstanceDeploymentSpec();
-
             var loginSecret = await ReconcileDeploymentLoginSecretAsync(instance, deployment, cancellationToken);
             var adminApiKey = await ReconcileDeploymentAdminApiKeyAsync(instance, deployment, cancellationToken);
             var serviceAccount = await ReconcileDeploymentServiceAccountAsync(instance, deployment, cancellationToken);
             var service = await ReconcileDeploymentServiceAsync(instance, deployment, cancellationToken);
-            var statefulSet = await ReconcileDeploymentStatefulSetAsync(instance, deployment, loginSecret, serviceAccount, service, cancellationToken);
+            await ReconcileDeploymentStatefulSetAsync(instance, deployment, loginSecret, serviceAccount, service, cancellationToken);
             await ReconcileDeploymentDataVolumeAsync(instance, deployment, cancellationToken);
 
-            if (service != null)
+            instance.Status.Deployment = new V1InstanceDeploymentStatus();
+            instance.Status.Deployment.Endpoint = InstanceSettings.ServiceEndpoint(service.Name(), service.Namespace(), Options.ClusterDomain, ServicePort(deployment));
+            instance.Status.Deployment.LoginSecretRef = new V1SecretReference() { Name = loginSecret.Name(), NamespaceProperty = loginSecret.Namespace() };
+            instance.Status.Deployment.TokenSecretRef = adminApiKey.Status.SecretRef;
+            return await Kube.UpdateStatusAsync(instance, cancellationToken);
+        }
+
+        /// <summary>
+        /// Removes what the operator deployed for an Instance that now names a remote Seq: the StatefulSet, Service,
+        /// ServiceAccount and the ApiKey it used with the deployed Seq, each only if the Instance owns it, and the
+        /// deployment's status, so that nothing reaches the deployed Seq any more. The data volume's claim and the
+        /// login Secret are kept: they hold Seq's data and the only password that opens it, and switching back to a
+        /// deployment picks both up again.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task<V1Instance> DeleteDeploymentAsync(V1Instance instance, CancellationToken cancellationToken)
+        {
+            var changed = false;
+
+            if (await GetRelatedObject<V1StatefulSet>(instance, "stateful-set", cancellationToken) is { } statefulSet && statefulSet.IsOwnedByEntity(instance))
             {
-                instance.Status.Deployment = new V1InstanceDeploymentStatus();
-                instance.Status.Deployment.Endpoint = $"http://{service.Name()}.{service.Namespace()}.svc.cluster.local:80/";
-                instance.Status.Deployment.LoginSecretRef = new V1SecretReference() { Name = loginSecret.Name(), NamespaceProperty = loginSecret.Namespace() };
-                instance.Status.Deployment.TokenSecretRef = adminApiKey?.Status.SecretRef;
-                instance = await Kube.SaveAsync(instance, cancellationToken);
+                Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} names a remote Seq: deleting StatefulSet {Name} (its data volume is kept).", EntityTypeName, instance.Namespace(), instance.Name(), statefulSet.Name());
+                await Kube.DeleteAsync(statefulSet, cancellationToken);
+                changed = true;
             }
-            else
+
+            if (await GetRelatedObject<V1Service>(instance, "service", cancellationToken) is { } service && service.IsOwnedByEntity(instance))
             {
-                if (instance.Status.Deployment is not null)
+                Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} names a remote Seq: deleting Service {Name}.", EntityTypeName, instance.Namespace(), instance.Name(), service.Name());
+                await Kube.DeleteAsync(service, cancellationToken);
+                changed = true;
+            }
+
+            if (await GetRelatedObject<V1ServiceAccount>(instance, "service-account", cancellationToken) is { } serviceAccount && serviceAccount.IsOwnedByEntity(instance))
+            {
+                Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} names a remote Seq: deleting ServiceAccount {Name}.", EntityTypeName, instance.Namespace(), instance.Name(), serviceAccount.Name());
+                await Kube.DeleteAsync(serviceAccount, cancellationToken);
+                changed = true;
+            }
+
+            if (await GetRelatedObject<V1ApiKey>(instance, "operator-token", cancellationToken) is { } apiKey && apiKey.IsOwnedByEntity(instance))
+            {
+                // The key's ID is one the deployed Seq gave it. Its finalizer deletes by ID through the Instance's
+                // connection, which now reaches the remote Seq, where the same ID may be an unrelated key: forget the
+                // ID first, so the finalizer leaves Seq alone. The key goes with the deployed Seq's data.
+                if (string.IsNullOrEmpty(apiKey.Status.Id) == false)
                 {
-                    instance.Status.Deployment = null;
-                    instance = await Kube.SaveAsync(instance, cancellationToken);
+                    apiKey.Status.Id = null;
+                    apiKey = await Kube.UpdateStatusAsync(apiKey, cancellationToken);
                 }
+
+                Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} names a remote Seq: deleting ApiKey {Name}.", EntityTypeName, instance.Namespace(), instance.Name(), apiKey.Name());
+                await Kube.DeleteAsync(apiKey, cancellationToken);
+                changed = true;
             }
+
+            if (instance.Status.Deployment is not null)
+            {
+                instance.Status.Deployment = null;
+                instance = await Kube.UpdateStatusAsync(instance, cancellationToken);
+                changed = true;
+            }
+
+            // a connection cached for the deployed Seq must not be used for the remote one
+            if (changed)
+                InstanceConnectionCache.Evict(Cache, instance);
 
             return instance;
         }
+
+        /// <summary>
+        /// Port of the Service through which a deployed Seq is reached.
+        /// </summary>
+        /// <param name="deployment"></param>
+        /// <returns></returns>
+        static int ServicePort(V1InstanceDeploymentSpec deployment) => deployment.Service?.Port ?? 80;
+
+        /// <summary>
+        /// Port in the Seq container that serves the UI and API. Above 1024, so that Seq needs no privilege to listen
+        /// on it and can run as any user; the Service maps its own port to it.
+        /// </summary>
+        internal const int ContainerUiPort = 8080;
+
+        /// <summary>
+        /// Port in the Seq container that accepts only ingestion.
+        /// </summary>
+        internal const int ContainerIngestionPort = 5341;
 
         /// <summary>
         /// Queries for the deployment object of the specified type and component name.
@@ -243,18 +318,8 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
         /// <exception cref="RetryException"></exception>
-        async Task<V1Secret?> ReconcileDeploymentLoginSecretAsync(V1Instance instance, V1InstanceDeploymentSpec? deployment, CancellationToken cancellationToken)
+        async Task<V1Secret> ReconcileDeploymentLoginSecretAsync(V1Instance instance, V1InstanceDeploymentSpec deployment, CancellationToken cancellationToken)
         {
-            // no deployment, we have an existing admin secret owned by us, delete
-            if (deployment is null)
-            {
-                var existing = await GetRelatedObject<V1Secret>(instance, "operator-login", cancellationToken);
-                if (existing is not null && existing.IsOwnedByEntity(instance))
-                    await Kube.DeleteAsync(existing, cancellationToken);
-
-                return null;
-            }
-
             var operatorLoginSecretName = deployment.LoginSecretRef?.Name ?? instance.Name() + "-operator-login";
             var operatorLoginSecretNamespace = deployment.LoginSecretRef?.NamespaceProperty ?? instance.Namespace();
             if (operatorLoginSecretNamespace != instance.Namespace())
@@ -312,10 +377,19 @@ namespace Alethic.Seq.Operator.Instance
                 operatorLoginSecret = await Kube.UpdateAsync(operatorLoginSecret, cancellationToken);
             }
 
-            // only once the current Secret holds the credentials, remove the ones it replaced
+            // only once the current Secret holds the credentials, remove the ones it replaced; one whose credentials
+            // it does not hold, such as when the current Secret is one the user supplied, may hold the only password
+            // the data volume accepts, and is kept
             foreach (var previous in previousLoginSecrets)
-                if (previous.IsOwnedByEntity(instance))
+            {
+                if (previous.IsOwnedByEntity(instance) == false)
+                    continue;
+
+                if (LoginSecretOwnership.CanRetire(previous, operatorLoginSecret))
                     await Kube.DeleteAsync(previous, cancellationToken);
+                else
+                    Logger.LogDebug("{EntityTypeName} {EntityNamespace}/{EntityName} keeps Secret {PreviousLoginSecretName}: login Secret {OperatorLoginSecretName} does not hold its credentials, which may be the ones Seq's data volume was set up with.", EntityTypeName, instance.Namespace(), instance.Name(), previous.Name(), operatorLoginSecretName);
+            }
 
             return operatorLoginSecret;
         }
@@ -353,60 +427,49 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="deployment"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<V1ApiKey?> ReconcileDeploymentAdminApiKeyAsync(V1Instance instance, V1InstanceDeploymentSpec deployment, CancellationToken cancellationToken)
+        async Task<V1ApiKey> ReconcileDeploymentAdminApiKeyAsync(V1Instance instance, V1InstanceDeploymentSpec deployment, CancellationToken cancellationToken)
         {
             var operatorTokenApiKey = await GetRelatedObject<V1ApiKey>(instance, "operator-token", cancellationToken);
 
-            // no deployment, we have an existing operator apikey owned by us, delete
-            if (deployment is null && operatorTokenApiKey is not null && operatorTokenApiKey.IsOwnedByEntity(instance))
+            var operatorTokenApiKeyName = instance.Name() + "-operator";
+            var operatorTokenApiKeyNamespace = deployment.TokenSecretRef?.NamespaceProperty ?? instance.Namespace();
+            if (operatorTokenApiKeyNamespace != instance.Namespace())
+                throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not deploy: ApiKey must be in same namespace as Instance.");
+
+            // we have an existing secret, owned by us
+            if (operatorTokenApiKey is not null && operatorTokenApiKey.IsOwnedByEntity(instance))
             {
-                await Kube.DeleteAsync(operatorTokenApiKey, cancellationToken);
-                operatorTokenApiKey = null;
+                // existing apikey does not match our specification
+                if (operatorTokenApiKey.Name() != operatorTokenApiKeyName || operatorTokenApiKey.Namespace() != operatorTokenApiKeyNamespace)
+                {
+                    await Kube.DeleteAsync(operatorTokenApiKey, cancellationToken);
+                    operatorTokenApiKey = null;
+                }
             }
 
-            // we have deployment
-            if (deployment is not null)
+            // no apikey remaining, but we need one
+            if (operatorTokenApiKey is null)
             {
-                var operatorTokenApiKeyName = instance.Name() + "-operator";
-                var operatorTokenApiKeyNamespace = deployment.TokenSecretRef?.NamespaceProperty ?? instance.Namespace();
-                if (operatorTokenApiKeyNamespace != instance.Namespace())
-                    throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not deploy: ApiKey must be in same namespace as Instance.");
-
-                // we have an existing secret, owned by us
-                if (operatorTokenApiKey is not null && operatorTokenApiKey.IsOwnedByEntity(instance))
-                {
-                    // existing apikey does not match our specification
-                    if (operatorTokenApiKey.Name() != operatorTokenApiKeyName || operatorTokenApiKey.Namespace() != operatorTokenApiKeyNamespace)
-                    {
-                        await Kube.DeleteAsync(operatorTokenApiKey, cancellationToken);
-                        operatorTokenApiKey = null;
-                    }
-                }
-
-                // no apikey remaining, but we need one
-                if (operatorTokenApiKey is null)
-                {
-                    Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} deployment required ApiKey {OperatorTokenApiKeyName} which does not exist: creating.", EntityTypeName, instance.Namespace(), instance.Name(), operatorTokenApiKeyName);
-                    operatorTokenApiKey = await Kube.CreateAsync(
-                        ApplyDeploymentResource(
+                Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} deployment required ApiKey {OperatorTokenApiKeyName} which does not exist: creating.", EntityTypeName, instance.Namespace(), instance.Name(), operatorTokenApiKeyName);
+                operatorTokenApiKey = await Kube.CreateAsync(
+                    ApplyDeploymentResource(
+                        instance,
+                        deployment,
+                        "operator-token",
+                        ApplyDeploymentAdminApiKey(
                             instance,
                             deployment,
-                            "operator-token",
-                            ApplyDeploymentAdminApiKey(
-                                instance,
-                                deployment,
-                                new V1ApiKey() { Metadata = new V1ObjectMeta() { NamespaceProperty = operatorTokenApiKeyNamespace, Name = operatorTokenApiKeyName } }.WithOwnerReference(instance))),
-                        cancellationToken);
-                }
+                            new V1ApiKey() { Metadata = new V1ObjectMeta() { NamespaceProperty = operatorTokenApiKeyNamespace, Name = operatorTokenApiKeyName } }.WithOwnerReference(instance))),
+                    cancellationToken);
+            }
 
-                // we have a apikey at this point, and it is owned by us, we can ensure the login information is set to defaults
-                if (operatorTokenApiKey.IsOwnedByEntity(instance))
-                {
-                    ApplyDeploymentAdminApiKey(instance, deployment, operatorTokenApiKey);
-                    ApplyDeploymentResource(instance, deployment, "operator-token", operatorTokenApiKey);
+            // we have a apikey at this point, and it is owned by us, we can ensure the login information is set to defaults
+            if (operatorTokenApiKey.IsOwnedByEntity(instance))
+            {
+                ApplyDeploymentAdminApiKey(instance, deployment, operatorTokenApiKey);
+                ApplyDeploymentResource(instance, deployment, "operator-token", operatorTokenApiKey);
 
-                    operatorTokenApiKey = await Kube.UpdateAsync(operatorTokenApiKey, cancellationToken);
-                }
+                operatorTokenApiKey = await Kube.UpdateAsync(operatorTokenApiKey, cancellationToken);
             }
 
             return operatorTokenApiKey;
@@ -436,55 +499,42 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="deployment"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<V1ServiceAccount?> ReconcileDeploymentServiceAccountAsync(V1Instance instance, V1InstanceDeploymentSpec? deployment, CancellationToken cancellationToken)
+        async Task<V1ServiceAccount> ReconcileDeploymentServiceAccountAsync(V1Instance instance, V1InstanceDeploymentSpec deployment, CancellationToken cancellationToken)
         {
             var serviceAccount = await GetRelatedObject<V1ServiceAccount>(instance, "service-account", cancellationToken);
 
-            // no deployment, we have an existing service account owned by us, delete
-            if (deployment is null && serviceAccount is not null && serviceAccount.IsOwnedByEntity(instance))
+            var serviceAccountName = deployment.ServiceAccountName ?? instance.Name() + "-server";
+            var serviceAccountNamespace = instance.Namespace();
+
+            // we have an existing service account, owned by us
+            if (serviceAccount is not null && serviceAccount.IsOwnedByEntity(instance))
             {
-                await Kube.DeleteAsync(serviceAccount, cancellationToken);
-                serviceAccount = null;
+                // existing service account does not match our specification
+                if (serviceAccount.Name() != serviceAccountName || serviceAccount.Namespace() != serviceAccountNamespace)
+                {
+                    await Kube.DeleteAsync(serviceAccount, cancellationToken);
+                    serviceAccount = null;
+                }
             }
 
-            // we have deployment
-            if (deployment is not null)
+            // no service account remaining, but we need one
+            if (serviceAccount is null)
             {
-                var serviceAccountName = deployment.ServiceAccountName ?? instance.Name() + "-server";
-                var serviceAccountNamespace = instance.Namespace();
-                if (serviceAccountNamespace != instance.Namespace())
-                    throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not deploy: ServiceAccount must be in same namespace as Instance.");
+                Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} deployment required ServiceAccount {ServiceAccountName} which does not exist: creating.", EntityTypeName, instance.Namespace(), instance.Name(), serviceAccountName);
+                serviceAccount = await Kube.CreateAsync(
+                    ApplyDeploymentResource(
+                        instance,
+                        deployment,
+                        "service-account",
+                        new V1ServiceAccount() { Metadata = new V1ObjectMeta() { NamespaceProperty = serviceAccountNamespace, Name = serviceAccountName } }.WithOwnerReference(instance)),
+                    cancellationToken);
+            }
 
-                // we have an existing service account, owned by us
-                if (serviceAccount is not null && serviceAccount.IsOwnedByEntity(instance))
-                {
-                    // existing service account does not match our specification
-                    if (serviceAccount.Name() != serviceAccountName || serviceAccount.Namespace() != serviceAccountNamespace)
-                    {
-                        await Kube.DeleteAsync(serviceAccount, cancellationToken);
-                        serviceAccount = null;
-                    }
-                }
-
-                // no secret remaining, but we need one
-                if (serviceAccount is null)
-                {
-                    Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} deployment required ServiceAccount {ServiceAccountName} which does not exist: creating.", EntityTypeName, instance.Namespace(), instance.Name(), serviceAccountName);
-                    serviceAccount = await Kube.CreateAsync(
-                        ApplyDeploymentResource(
-                            instance,
-                            deployment,
-                            "service-account",
-                            new V1ServiceAccount() { Metadata = new V1ObjectMeta() { NamespaceProperty = serviceAccountNamespace, Name = serviceAccountName } }.WithOwnerReference(instance)),
-                        cancellationToken);
-                }
-
-                // we have a secret at this point, and it is owned by us, we can ensure the login information is set to defaults
-                if (serviceAccount.IsOwnedByEntity(instance))
-                {
-                    ApplyDeploymentResource(instance, deployment, "service-account", serviceAccount);
-                    serviceAccount = await Kube.UpdateAsync(serviceAccount, cancellationToken);
-                }
+            // we have a service account at this point; if it is owned by us, bring its labels up to date
+            if (serviceAccount.IsOwnedByEntity(instance))
+            {
+                ApplyDeploymentResource(instance, deployment, "service-account", serviceAccount);
+                serviceAccount = await Kube.UpdateAsync(serviceAccount, cancellationToken);
             }
 
             return serviceAccount;
@@ -500,73 +550,51 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="service"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<V1StatefulSet?> ReconcileDeploymentStatefulSetAsync(V1Instance instance, V1InstanceDeploymentSpec? deployment, V1Secret? adminSecret, V1ServiceAccount? serviceAccount, V1Service? service, CancellationToken cancellationToken)
+        async Task<V1StatefulSet> ReconcileDeploymentStatefulSetAsync(V1Instance instance, V1InstanceDeploymentSpec deployment, V1Secret adminSecret, V1ServiceAccount serviceAccount, V1Service service, CancellationToken cancellationToken)
         {
             var statefulSet = await GetRelatedObject<V1StatefulSet>(instance, "stateful-set", cancellationToken);
 
-            // no deployment, we have an existing stateful set owned by us, delete
-            if (deployment is null && statefulSet is not null && statefulSet.IsOwnedByEntity(instance))
+            var statefulSetName = LoginSecretOwnership.StatefulSetName(instance);
+            var statefulSetNamespace = instance.Namespace();
+
+            // we have an existing stateful set, owned by us
+            if (statefulSet is not null && statefulSet.IsOwnedByEntity(instance))
             {
-                await Kube.DeleteAsync(statefulSet, cancellationToken);
-                statefulSet = null;
+                // existing stateful set does not match our specification
+                if (statefulSet.Name() != statefulSetName || statefulSet.Namespace() != statefulSetNamespace)
+                {
+                    await Kube.DeleteAsync(statefulSet, cancellationToken);
+                    statefulSet = null;
+                }
             }
 
-            // we have deployment
-            if (deployment is not null)
+            // no stateful set remaining, but we need one
+            if (statefulSet is null)
             {
-                if (adminSecret is null)
-                    throw new InvalidOperationException("AdminSecret missing.");
-                if (serviceAccount is null)
-                    throw new InvalidOperationException("ServiceAccount missing.");
-                if (service is null)
-                    throw new InvalidOperationException("Service missing.");
-
-                var statefulSetName = LoginSecretOwnership.StatefulSetName(instance);
-                var statefulSetNamespace = instance.Namespace();
-                if (statefulSetNamespace != instance.Namespace())
-                    throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not deploy: StatefulSet must be in same namespace as Instance.");
-
-                // we have an existing stateful set, owned by us
-                if (statefulSet is not null && statefulSet.IsOwnedByEntity(instance))
-                {
-                    // existing stateful set does not match our specification
-                    if (statefulSet.Name() != statefulSetName || statefulSet.Namespace() != statefulSetNamespace)
-                    {
-                        await Kube.DeleteAsync(statefulSet, cancellationToken);
-                        statefulSet = null;
-                    }
-                }
-
-                // no stateful set remaining, but we need one
-                if (statefulSet is null)
-                {
-                    Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} deployment required StatefulSet {StatefulSetName} which does not exist: creating.", EntityTypeName, instance.Namespace(), instance.Name(), statefulSetName);
-                    statefulSet = await Kube.CreateAsync(
-                        ApplyDeploymentResource(
+                Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} deployment required StatefulSet {StatefulSetName} which does not exist: creating.", EntityTypeName, instance.Namespace(), instance.Name(), statefulSetName);
+                statefulSet = await Kube.CreateAsync(
+                    ApplyDeploymentResource(
+                        instance,
+                        deployment,
+                        "stateful-set",
+                        ApplyDeploymentStatefulSet(
                             instance,
                             deployment,
-                            "stateful-set",
-                            ApplyDeploymentStatefulSet(
-                                instance,
-                                deployment,
-                                new V1StatefulSet() { Metadata = new V1ObjectMeta() { NamespaceProperty = instance.Namespace(), Name = statefulSetName } }.WithOwnerReference(instance),
-                                adminSecret,
-                                serviceAccount,
-                                service)),
-                        cancellationToken);
-                }
-
-                // we have a stateful set at this point, and it must be owned by us
-                if (statefulSet.IsOwnedByEntity(instance) == false)
-                    throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not deploy: StatefulSet conflict. Set is not owned by instance.");
-
-                // update object if required
-                ApplyDeploymentStatefulSet(instance, deployment, statefulSet, adminSecret, serviceAccount, service);
-                ApplyDeploymentResource(instance, deployment, "stateful-set", statefulSet);
-                statefulSet = await Kube.UpdateAsync(statefulSet, cancellationToken);
+                            new V1StatefulSet() { Metadata = new V1ObjectMeta() { NamespaceProperty = instance.Namespace(), Name = statefulSetName } }.WithOwnerReference(instance),
+                            adminSecret,
+                            serviceAccount,
+                            service)),
+                    cancellationToken);
             }
 
-            return statefulSet;
+            // we have a stateful set at this point, and it must be owned by us
+            if (statefulSet.IsOwnedByEntity(instance) == false)
+                throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not deploy: StatefulSet conflict. Set is not owned by instance.");
+
+            // update object if required
+            ApplyDeploymentStatefulSet(instance, deployment, statefulSet, adminSecret, serviceAccount, service);
+            ApplyDeploymentResource(instance, deployment, "stateful-set", statefulSet);
+            return await Kube.UpdateAsync(statefulSet, cancellationToken);
         }
 
         /// <summary>
@@ -622,7 +650,7 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="adminSecret"></param>
         /// <param name="serviceAccount"></param>
         /// <param name="service"></param>
-        V1StatefulSet ApplyDeploymentStatefulSet(V1Instance instance, V1InstanceDeploymentSpec deployment, V1StatefulSet statefulSet, V1Secret adminSecret, V1ServiceAccount serviceAccount, V1Service service)
+        internal V1StatefulSet ApplyDeploymentStatefulSet(V1Instance instance, V1InstanceDeploymentSpec deployment, V1StatefulSet statefulSet, V1Secret adminSecret, V1ServiceAccount serviceAccount, V1Service service)
         {
             statefulSet.Spec ??= new();
             // spec.serviceName cannot be changed once the StatefulSet exists, so it is only set on creation. Sets created
@@ -673,6 +701,7 @@ namespace Alethic.Seq.Operator.Instance
             template.Spec.TopologySpreadConstraints = deployment.TopologySpreadConstraints;
             template.Spec.RestartPolicy = deployment.RestartPolicy ?? "Always";
             template.Spec.TerminationGracePeriodSeconds = deployment.TerminationGracePeriodSeconds;
+            template.Spec.SecurityContext = deployment.PodSecurityContext;
 
             template.Spec.Containers ??= new List<V1Container>();
             var container = template.Spec.Containers.FirstOrDefault(i => i.Name == "seq");
@@ -685,16 +714,15 @@ namespace Alethic.Seq.Operator.Instance
             container.Env ??= new List<V1EnvVar>();
             container.Env.Clear();
             container.Env.Add(new V1EnvVar() { Name = "ACCEPT_EULA", Value = "Y" });
-            container.Env.Add(new V1EnvVar() { Name = "SEQ_API_CANONICALURI", Value = $"http://{service.Name()}.{service.Namespace()}.svc.cluster.local:80/" });
-            container.Env.Add(new V1EnvVar() { Name = "SEQ_API_LISTENURIS", Value = "http://localhost:80,http://localhost:5341" });
+            container.Env.Add(new V1EnvVar() { Name = "SEQ_API_CANONICALURI", Value = InstanceSettings.ServiceEndpoint(service.Name(), service.Namespace(), Options.ClusterDomain, ServicePort(deployment)) });
+            container.Env.Add(new V1EnvVar() { Name = "SEQ_API_LISTENURIS", Value = $"http://localhost:{ContainerUiPort},http://localhost:{ContainerIngestionPort}" });
             container.Env.Add(new V1EnvVar() { Name = "SEQ_FIRSTRUN_ADMINUSERNAME", ValueFrom = new V1EnvVarSource() { SecretKeyRef = new V1SecretKeySelector() { Key = "username", Name = adminSecret.Name(), Optional = false } } });
 
-            adminSecret.StringData ??= new Dictionary<string, string>();
-            adminSecret.Data ??= new Dictionary<string, byte[]>();
-            if (adminSecret.StringData.TryGetValue("firstRun", out var firstRun))
+            // The admin password Seq is set up with on an empty volume: the Secret's firstRun password, which the
+            // operator replaces with password once it signs in, or password itself in a Secret the user supplied
+            // without one. Without either Seq refuses to start on an empty volume.
+            if ((LoginSecretValue(adminSecret, "firstRun") ?? LoginSecretValue(adminSecret, "password")) is { } firstRun)
                 container.Env.Add(new V1EnvVar() { Name = "SEQ_FIRSTRUN_ADMINPASSWORDHASH", Value = CalculatePasswordHash(instance, firstRun) });
-            else if (adminSecret.Data.TryGetValue("firstRun", out var firstRunBuf))
-                container.Env.Add(new V1EnvVar() { Name = "SEQ_FIRSTRUN_ADMINPASSWORDHASH", Value = CalculatePasswordHash(instance, Encoding.UTF8.GetString(firstRunBuf)) });
 
             if (deployment.Env is { Count: > 0 } env)
                 foreach (var i in env)
@@ -708,10 +736,14 @@ namespace Alethic.Seq.Operator.Instance
 
             container.Ports ??= new List<V1ContainerPort>();
             container.Ports.Clear();
-            container.Ports.Add(new V1ContainerPort() { ContainerPort = 5341, Name = "ingestion", Protocol = "TCP" });
-            container.Ports.Add(new V1ContainerPort() { ContainerPort = 80, Name = "ui", Protocol = "TCP" });
+            container.Ports.Add(new V1ContainerPort() { ContainerPort = ContainerIngestionPort, Name = "ingestion", Protocol = "TCP" });
+            container.Ports.Add(new V1ContainerPort() { ContainerPort = ContainerUiPort, Name = "ui", Protocol = "TCP" });
 
-            container.SecurityContext = new V1SecurityContext() { RunAsUser = 0, Capabilities = new V1Capabilities() { Add = ["NET_BIND_SERVICE"] } };
+            // Seq listens on unprivileged ports. It still runs as root by default: data volumes created by earlier
+            // versions are owned by root, and a pod running as another user could not write them. A security context
+            // given on the deployment replaces this one outright; one that drops every capability must add back
+            // NET_BIND_SERVICE, which the Seq executable carries as a file capability and cannot start without.
+            container.SecurityContext = deployment.SecurityContext ?? new V1SecurityContext() { RunAsUser = 0 };
 
             container.VolumeMounts ??= new List<V1VolumeMount>(0);
             container.VolumeMounts.Clear();
@@ -757,69 +789,72 @@ namespace Alethic.Seq.Operator.Instance
         }
 
         /// <summary>
+        /// Reads the value of <paramref name="key"/> from a login Secret, whether it was just set in its string data or
+        /// read back in its data, or <c>null</c> if it has none.
+        /// </summary>
+        /// <param name="secret"></param>
+        /// <param name="key"></param>
+        /// <returns></returns>
+        static string? LoginSecretValue(V1Secret secret, string key)
+        {
+            if (secret.StringData is { } stringData && stringData.TryGetValue(key, out var value))
+                return value;
+
+            if (secret.Data is { } data && data.TryGetValue(key, out var buf))
+                return Encoding.UTF8.GetString(buf);
+
+            return null;
+        }
+
+        /// <summary>
         /// Reconciles the service with the deployment state.
         /// </summary>
         /// <param name="instance"></param>
         /// <param name="deployment"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<V1Service?> ReconcileDeploymentServiceAsync(V1Instance instance, V1InstanceDeploymentSpec? deployment, CancellationToken cancellationToken)
+        async Task<V1Service> ReconcileDeploymentServiceAsync(V1Instance instance, V1InstanceDeploymentSpec deployment, CancellationToken cancellationToken)
         {
             var service = await GetRelatedObject<V1Service>(instance, "service", cancellationToken);
 
-            // no deployment, we have an existing service owned by us, delete
-            if (deployment is null && service is not null && service.IsOwnedByEntity(instance))
+            var serviceName = deployment.Service?.Name ?? instance.Name();
+            var serviceNamespace = instance.Namespace();
+
+            // we have an existing service, owned by us
+            if (service is not null && service.IsOwnedByEntity(instance))
             {
-                await Kube.DeleteAsync(service, cancellationToken);
-                service = null;
+                // existing service does not match our specification
+                if (service.Name() != serviceName || service.Namespace() != serviceNamespace)
+                {
+                    await Kube.DeleteAsync(service, cancellationToken);
+                    service = null;
+                }
             }
 
-            // we have deployment
-            if (deployment is not null)
+            // no service remaining, but we need one
+            if (service is null)
             {
-                var serviceName = deployment.Service?.Name ?? instance.Name();
-                var serviceNamespace = instance.Namespace();
-                if (serviceNamespace != instance.Namespace())
-                    throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not deploy: Service must be in same namespace as Instance.");
-
-                // we have an existing service, owned by us
-                if (service is not null && service.IsOwnedByEntity(instance))
-                {
-                    // existing service does not match our specification
-                    if (service.Name() != serviceName || service.Namespace() != serviceNamespace)
-                    {
-                        await Kube.DeleteAsync(service, cancellationToken);
-                        service = null;
-                    }
-                }
-
-                // no service remaining, but we need one
-                if (service is null)
-                {
-                    Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} deployment required Service {ServiceName} which does not exist: creating.", EntityTypeName, instance.Namespace(), instance.Name(), serviceName);
-                    service = await Kube.CreateAsync(
-                        ApplyDeploymentResource(
+                Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} deployment required Service {ServiceName} which does not exist: creating.", EntityTypeName, instance.Namespace(), instance.Name(), serviceName);
+                service = await Kube.CreateAsync(
+                    ApplyDeploymentResource(
+                        instance,
+                        deployment,
+                        "service",
+                        ApplyDeploymentService(
                             instance,
                             deployment,
-                            "service",
-                            ApplyDeploymentService(
-                                instance,
-                                deployment,
-                                new V1Service() { Metadata = new V1ObjectMeta() { NamespaceProperty = instance.Namespace(), Name = serviceName } }.WithOwnerReference(instance))),
-                        cancellationToken);
-                }
-
-                // we have a service at this point, and it must be owned by us
-                if (service.IsOwnedByEntity(instance) == false)
-                    throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not deploy: Service conflict. Set is not owned by instance.");
-
-                // update object if required
-                ApplyDeploymentService(instance, deployment, service);
-                ApplyDeploymentResource(instance, deployment, "service", service);
-                service = await Kube.UpdateAsync(service, cancellationToken);
+                            new V1Service() { Metadata = new V1ObjectMeta() { NamespaceProperty = instance.Namespace(), Name = serviceName } }.WithOwnerReference(instance))),
+                    cancellationToken);
             }
 
-            return service;
+            // we have a service at this point, and it must be owned by us
+            if (service.IsOwnedByEntity(instance) == false)
+                throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not deploy: Service conflict. Set is not owned by instance.");
+
+            // update object if required
+            ApplyDeploymentService(instance, deployment, service);
+            ApplyDeploymentResource(instance, deployment, "service", service);
+            return await Kube.UpdateAsync(service, cancellationToken);
         }
 
         /// <summary>
@@ -828,7 +863,7 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="instance"></param>
         /// <param name="deployment"></param>
         /// <param name="service"></param>
-        V1Service ApplyDeploymentService(V1Instance instance, V1InstanceDeploymentSpec deployment, V1Service service)
+        internal static V1Service ApplyDeploymentService(V1Instance instance, V1InstanceDeploymentSpec deployment, V1Service service)
         {
             var m = service.EnsureMetadata();
             var l = m.EnsureLabels();
@@ -849,7 +884,8 @@ namespace Alethic.Seq.Operator.Instance
             service.Spec.Selector["seq.k8s.datalust.co/instance"] = instance.Name();
             service.Spec.Selector["seq.k8s.datalust.co/resource"] = "pod";
 
-            var port = new V1ServicePort() { Port = deployment.Service?.Port ?? 80, Name = "http" };
+            // the Service's port, whatever it is, leads to the container's named UI port
+            var port = new V1ServicePort() { Port = ServicePort(deployment), TargetPort = "ui", Name = "http", Protocol = "TCP" };
             if (deployment.Service?.NodePort is int nodePort)
                 port.NodePort = nodePort;
 
@@ -916,10 +952,103 @@ namespace Alethic.Seq.Operator.Instance
         }
 
         /// <inheritdoc />
-        public override Task<ReconciliationResult<V1Instance>> DeletedAsync(V1Instance entity, CancellationToken cancellationToken)
+        public override async Task<ReconciliationResult<V1Instance>> DeletedAsync(V1Instance entity, CancellationToken cancellationToken)
         {
-            Logger.LogWarning("Unsupported operation deleting entity {Entity}.", entity);
-            return Task.FromResult(ReconciliationResult<V1Instance>.Success(entity));
+            // Resources that use this Instance and are being deleted with it, as when their namespace is, remove their
+            // objects from Seq through it; once it is gone they can only leave them there. So the Instance waits for
+            // them. Resources that are not being deleted are not waited for: they may never be.
+            List<string> deleting;
+            try
+            {
+                deleting = await ListDeletingReferencesAsync(entity, cancellationToken);
+            }
+            catch (Exception e)
+            {
+                // never hold the Instance, or the namespace it is in, on a failure to list
+                Logger.LogWarning(e, "{EntityTypeName} {EntityNamespace}/{EntityName} could not list the resources that use it; deleting without waiting for them.", EntityTypeName, entity.Namespace(), entity.Name());
+                return ReconciliationResult<V1Instance>.Success(entity);
+            }
+
+            if (deleting.Count == 0)
+            {
+                Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} deleted; no resources using it are being deleted.", EntityTypeName, entity.Namespace(), entity.Name());
+                return ReconciliationResult<V1Instance>.Success(entity);
+            }
+
+            var interval = Options.Reconciliation.RetryInterval;
+            var message = $"Waiting for {deleting.Count} resource(s) using the Instance to finish deleting: {string.Join(", ", deleting.Take(10))}{(deleting.Count > 10 ? ", ..." : "")}.";
+            Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} {Message} Checking again in {Interval}.", EntityTypeName, entity.Namespace(), entity.Name(), message, interval);
+            return ReconciliationResult<V1Instance>.Failure(entity, message, null, interval);
+        }
+
+        /// <summary>
+        /// Prefix of the identifiers of the operator's finalizers.
+        /// </summary>
+        const string OperatorFinalizerPrefix = "seq.k8s.datalust.co/";
+
+        /// <summary>
+        /// Lists, as <c>Kind namespace/name</c>, the resources of every kind that reference <paramref name="instance"/>
+        /// and are themselves being deleted.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task<List<string>> ListDeletingReferencesAsync(V1Instance instance, CancellationToken cancellationToken)
+        {
+            var result = new List<string>();
+            await AddDeletingReferencesAsync<V1ApiKey>(result, "ApiKey", instance, i => i.Spec.InstanceRef, cancellationToken);
+            await AddDeletingReferencesAsync<Signals.V1Signal>(result, "Signal", instance, i => i.Spec.InstanceRef, cancellationToken);
+            await AddDeletingReferencesAsync<RetentionPolicy.V1RetentionPolicy>(result, "RetentionPolicy", instance, i => i.Spec.InstanceRef, cancellationToken);
+            await AddDeletingReferencesAsync<Alerts.V1Alert>(result, "Alert", instance, i => i.Spec.InstanceRef, cancellationToken);
+            await AddDeletingReferencesAsync<NuGetFeeds.V1NuGetFeed>(result, "NuGetFeed", instance, i => i.Spec.InstanceRef, cancellationToken);
+            await AddDeletingReferencesAsync<Apps.V1App>(result, "App", instance, i => i.Spec.InstanceRef, cancellationToken);
+            await AddDeletingReferencesAsync<AppInstances.V1AppInstance>(result, "AppInstance", instance, i => i.Spec.InstanceRef, cancellationToken);
+            await AddDeletingReferencesAsync<Dashboards.V1Dashboard>(result, "Dashboard", instance, i => i.Spec.InstanceRef, cancellationToken);
+            return result;
+        }
+
+        /// <summary>
+        /// Adds to <paramref name="result"/> the resources of type <typeparamref name="T"/>, in any namespace, that
+        /// reference <paramref name="instance"/> and are being deleted.
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        /// <param name="result"></param>
+        /// <param name="kind"></param>
+        /// <param name="instance"></param>
+        /// <param name="instanceRefOf"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task AddDeletingReferencesAsync<T>(List<string> result, string kind, V1Instance instance, Func<T, V1InstanceReference?> instanceRefOf, CancellationToken cancellationToken)
+            where T : IKubernetesObject<V1ObjectMeta>
+        {
+            foreach (var i in await Kube.ListAsync<T>(cancellationToken: cancellationToken))
+                if (IsDeletingReference(i, instanceRefOf(i), instance))
+                    result.Add($"{kind} {i.Namespace()}/{i.Name()}");
+        }
+
+        /// <summary>
+        /// Returns whether <paramref name="entity"/>, whose instance reference is <paramref name="instanceRef"/>, is
+        /// being deleted and references <paramref name="instance"/>. A reference without a namespace names an Instance
+        /// in the entity's own namespace.
+        /// </summary>
+        /// <param name="entity"></param>
+        /// <param name="instanceRef"></param>
+        /// <param name="instance"></param>
+        /// <returns></returns>
+        internal static bool IsDeletingReference(IKubernetesObject<V1ObjectMeta> entity, V1InstanceReference? instanceRef, V1Instance instance)
+        {
+            if (entity.Metadata?.DeletionTimestamp is null)
+                return false;
+
+            // one only another controller's finalizer holds removes nothing from Seq, and may be held indefinitely
+            if (entity.Metadata.Finalizers?.Any(i => i.StartsWith(OperatorFinalizerPrefix, StringComparison.Ordinal)) != true)
+                return false;
+
+            if (instanceRef?.Name is not { } name || name != instance.Name())
+                return false;
+
+            var ns = string.IsNullOrEmpty(instanceRef.Namespace) ? entity.Namespace() : instanceRef.Namespace;
+            return ns == instance.Namespace();
         }
 
         /// <summary>
@@ -936,7 +1065,7 @@ namespace Alethic.Seq.Operator.Instance
             if (setting is null)
                 throw new InvalidOperationException($"Unknown setting.");
 
-            return (T?)setting.Value ?? default;
+            return InstanceSettings.ConvertValue<T>(setting.Value);
         }
 
         /// <summary>
@@ -1009,6 +1138,9 @@ namespace Alethic.Seq.Operator.Instance
         /// <returns></returns>
         async Task GetAuthSettingsAsync(SeqConnection api, V1InstanceConfAuthenticationSpec info, CancellationToken cancellationToken)
         {
+            // read whatever the provider, so that setting it with Seq's own users is not rewritten on every reconcile
+            info.AutomaticallyProvisionAuthenticatedUsers = await GetSettingValueAsync<bool?>(api, SettingName.AutomaticallyProvisionAuthenticatedUsers, cancellationToken);
+
             if (await GetSettingValueAsync<bool?>(api, SettingName.IsAuthenticationEnabled, cancellationToken) == true)
             {
                 switch (await GetSettingValueAsync<string>(api, SettingName.AuthenticationProvider, cancellationToken))
@@ -1019,7 +1151,6 @@ namespace Alethic.Seq.Operator.Instance
                     case "Active Directory":
                         info.ActiveDirectory = new V1InstanceConfAuthenticationSpec.ActiveDirectoryAuth();
                         info.ActiveDirectory.AutomaticAccessADGroup = await GetSettingValueAsync<string>(api, SettingName.AutomaticAccessADGroup, cancellationToken);
-                        info.AutomaticallyProvisionAuthenticatedUsers = await GetSettingValueAsync<bool>(api, SettingName.AutomaticallyProvisionAuthenticatedUsers, cancellationToken);
                         break;
                     case "Microsoft Entra ID":
                         info.Entra = new V1InstanceConfAuthenticationSpec.EntraAuth();
@@ -1027,16 +1158,14 @@ namespace Alethic.Seq.Operator.Instance
                         info.Entra.TenantId = await GetSettingValueAsync<string>(api, SettingName.EntraIdTenantId, cancellationToken);
                         info.Entra.ClientId = await GetSettingValueAsync<string>(api, SettingName.EntraIdClientId, cancellationToken);
                         info.Entra.ClientKey = await GetSettingValueAsync<string>(api, SettingName.EntraIdClientKey, cancellationToken);
-                        info.AutomaticallyProvisionAuthenticatedUsers = await GetSettingValueAsync<bool>(api, SettingName.AutomaticallyProvisionAuthenticatedUsers, cancellationToken);
                         return;
                     case "OpenID Connect":
                         info.Oidc = new V1InstanceConfAuthenticationSpec.OidcAuth();
                         info.Oidc.Authority = await GetSettingValueAsync<string>(api, SettingName.OpenIdConnectAuthority, cancellationToken);
                         info.Oidc.ClientId = await GetSettingValueAsync<string>(api, SettingName.OpenIdConnectClientId, cancellationToken);
                         info.Oidc.ClientSecret = await GetSettingValueAsync<string>(api, SettingName.OpenIdConnectClientSecret, cancellationToken);
-                        info.Oidc.Scopes = await GetSettingValueAsync<string[]>(api, SettingName.OpenIdConnectScopes, cancellationToken);
+                        info.Oidc.Scopes = InstanceSettings.ScopesFromSetting(await GetSettingValueAsync<string>(api, SettingName.OpenIdConnectScopes, cancellationToken));
                         info.Oidc.MetadataAddress = await GetSettingValueAsync<string>(api, SettingName.OpenIdConnectMetadataAddress, cancellationToken);
-                        info.AutomaticallyProvisionAuthenticatedUsers = await GetSettingValueAsync<bool>(api, SettingName.AutomaticallyProvisionAuthenticatedUsers, cancellationToken);
                         break;
                 }
             }
@@ -1044,7 +1173,10 @@ namespace Alethic.Seq.Operator.Instance
 
         /// <summary>
         /// Resolves a secret setting given either in plain text or as a reference to a Secret in the Instance's namespace.
-        /// Returns <c>null</c> when neither is given, or the referenced Secret is optional and missing.
+        /// Returns <c>null</c>s when neither is given, or the referenced Secret is optional and missing. With the value
+        /// comes a hash of where it was read from and of the Seq it is for, recorded in
+        /// <see cref="V1InstanceStatus.LastAppliedHashes"/> once it is sent: Seq never returns these values, so this is
+        /// how the operator tells whether Seq already has the current one.
         /// </summary>
         /// <param name="instance"></param>
         /// <param name="name"></param>
@@ -1052,16 +1184,78 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="valueRef"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<string?> ResolveSecretSettingAsync(V1Instance instance, string name, string? value, V1SecretKeySelector? valueRef, CancellationToken cancellationToken)
+        async Task<(string? Value, string? Hash)> ResolveSecretSettingAsync(V1Instance instance, string name, string? value, V1SecretKeySelector? valueRef, CancellationToken cancellationToken)
         {
             if (value is not null && valueRef is not null)
                 throw new InvalidOperationException($"{EntityTypeName} {instance.Namespace()}/{instance.Name()} is invalid: set only one of {name} and {name}Ref.");
 
             if (valueRef is null)
-                return value;
+                return value is null ? (null, null) : (value, AppliedHash(instance, name, $"value={value}"));
 
-            return await Lookup.ResolveSecretKeySelectorAsync(valueRef, instance.Namespace(), cancellationToken) is { } buf ? Encoding.UTF8.GetString(buf) : null;
+            var (resolved, resourceVersion) = await Lookup.ResolveSecretKeyAsync(valueRef, instance.Namespace(), cancellationToken);
+            return resolved is null ? (null, null) : (resolved, AppliedHash(instance, name, $"ref={valueRef.Name}/{valueRef.Key}@{resourceVersion}"));
         }
+
+        /// <summary>
+        /// Hashes the source of a write-only value together with the Seq it is sent to, so that pointing the Instance at
+        /// another Seq sends the value again.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="name"></param>
+        /// <param name="source"></param>
+        /// <returns></returns>
+        internal static string AppliedHash(V1Instance instance, string name, string source)
+        {
+            var target = instance.Spec.Remote is { } remote ? $"remote={remote.Endpoint}" : $"deployment={instance.Spec.Deployment?.Endpoint ?? instance.Status.Deployment?.Endpoint}";
+            return AppSettingValues.Hash([name, target, source]);
+        }
+
+        /// <summary>
+        /// Returns whether the write-only value whose source hashes to <paramref name="hash"/> must be sent to Seq: it
+        /// has not been sent, or its source has changed since.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="name"></param>
+        /// <param name="hash"></param>
+        /// <returns></returns>
+        internal static bool NeedsApply(V1Instance instance, string name, string hash) =>
+            instance.Status.LastAppliedHashes is not { } hashes || hashes.TryGetValue(name, out var applied) == false || applied != hash;
+
+        /// <summary>
+        /// Records that the write-only value whose source hashes to <paramref name="hash"/> has been sent to Seq, or,
+        /// with a <c>null</c> hash, that the spec no longer gives one.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="name"></param>
+        /// <param name="hash"></param>
+        internal static void RecordApplied(V1Instance instance, string name, string? hash)
+        {
+            if (hash is null)
+            {
+                instance.Status.LastAppliedHashes?.Remove(name);
+                if (instance.Status.LastAppliedHashes is { Count: 0 })
+                    instance.Status.LastAppliedHashes = null;
+                return;
+            }
+
+            instance.Status.LastAppliedHashes ??= new Dictionary<string, string>();
+            instance.Status.LastAppliedHashes[name] = hash;
+        }
+
+        /// <summary>
+        /// Name under which the hash of the applied license is recorded.
+        /// </summary>
+        internal const string LicenseHashName = "license";
+
+        /// <summary>
+        /// Name under which the hash of the applied Entra client key is recorded.
+        /// </summary>
+        internal const string EntraClientKeyHashName = "entra.clientKey";
+
+        /// <summary>
+        /// Name under which the hash of the applied OpenID Connect client secret is recorded.
+        /// </summary>
+        internal const string OidcClientSecretHashName = "oidc.clientSecret";
 
         /// <summary>
         /// Value shown in status in place of a secret setting that is set.
@@ -1070,16 +1264,18 @@ namespace Alethic.Seq.Operator.Instance
 
         /// <summary>
         /// Replaces the secret settings read back from Seq with <see cref="RedactedValue"/>, so that status shows whether
-        /// they are set without exposing them to anyone who can read the Instance.
+        /// they are set without exposing them to anyone who can read the Instance. Seq returns neither secret, so one
+        /// the operator has sent, as <paramref name="appliedHashes"/> records, is shown as set too.
         /// </summary>
         /// <param name="info"></param>
+        /// <param name="appliedHashes"></param>
         /// <returns></returns>
-        internal static V1InstanceInfo RedactSecrets(V1InstanceInfo info)
+        internal static V1InstanceInfo RedactSecrets(V1InstanceInfo info, IDictionary<string, string>? appliedHashes = null)
         {
-            if (info.Auth?.Entra is { ClientKey: { Length: > 0 } } entra)
+            if (info.Auth?.Entra is { } entra && (entra.ClientKey is { Length: > 0 } || appliedHashes?.ContainsKey(EntraClientKeyHashName) == true))
                 entra.ClientKey = RedactedValue;
 
-            if (info.Auth?.Oidc is { ClientSecret: { Length: > 0 } } oidc)
+            if (info.Auth?.Oidc is { } oidc && (oidc.ClientSecret is { Length: > 0 } || appliedHashes?.ContainsKey(OidcClientSecretHashName) == true))
                 oidc.ClientSecret = RedactedValue;
 
             return info;
@@ -1198,13 +1394,16 @@ namespace Alethic.Seq.Operator.Instance
                     if (current is null)
                         throw new InvalidOperationException($"{EntityTypeName} {instance.Namespace()}:{instance.Name()} failed to retrieve License: null.");
 
+                    // Seq never returns the license text, so whether it has the current one is told by a hash of the
+                    // Secret version it was read from, rather than by comparing the text
+                    string? licenseHash = null;
                     if (license is { SecretKeyRef: { } secretKeyRef })
                     {
-                        var secret = await Lookup.ResolveSecretKeySelectorAsync(secretKeyRef, instance.Namespace(), cancellationToken);
-                        if (secret is not null)
+                        var (text, resourceVersion) = await Lookup.ResolveSecretKeyAsync(secretKeyRef, instance.Namespace(), cancellationToken);
+                        if (text is not null)
                         {
-                            var text = Encoding.UTF8.GetString(secret);
-                            if (current.LicenseText != text)
+                            licenseHash = AppliedHash(instance, LicenseHashName, $"ref={secretKeyRef.Name}/{secretKeyRef.Key}@{resourceVersion}");
+                            if (NeedsApply(instance, LicenseHashName, licenseHash))
                             {
                                 Logger.LogDebug("{EntityTypeName} {EntityNamespace}/{EntityName} license text changed, updating.", EntityTypeName, instance.Namespace(), instance.Name());
                                 current.LicenseText = text;
@@ -1213,7 +1412,7 @@ namespace Alethic.Seq.Operator.Instance
                         }
                     }
 
-                    if (license.AutomaticallyRefresh is bool automaticallyRefresh)
+                    if (license.AutomaticallyRefresh is bool automaticallyRefresh && current.AutomaticallyRefresh != automaticallyRefresh)
                     {
                         Logger.LogDebug("{EntityTypeName} {EntityNamespace}/{EntityName} AutomaticallyRefresh changed, updating.", EntityTypeName, instance.Namespace(), instance.Name());
                         current.AutomaticallyRefresh = automaticallyRefresh;
@@ -1222,6 +1421,8 @@ namespace Alethic.Seq.Operator.Instance
 
                     if (changed)
                         await api.Licenses.UpdateAsync(current, cancellationToken);
+
+                    RecordApplied(instance, LicenseHashName, licenseHash);
                 }
             }
         }
@@ -1237,45 +1438,18 @@ namespace Alethic.Seq.Operator.Instance
         /// <returns></returns>
         async Task PutAuthSettingsAsync(V1Instance instance, SeqConnection api, V1InstanceConfAuthenticationSpec? info, V1InstanceConfAuthenticationSpec conf, CancellationToken cancellationToken)
         {
-            if (conf.Local is { } local)
-            {
-                // only apply if existing authentication mode is not local
-                if (info is null or { Local: null })
-                {
-                    await PutSettingValueAsync(instance, api, SettingName.IsAuthenticationEnabled, true, cancellationToken);
-                    await PutSettingValueAsync<string>(instance, api, SettingName.AuthenticationProvider, null, cancellationToken);
-                }
-
-                return;
-            }
+            // Each provider's own settings are written before the provider is switched to: Seq checks them as it
+            // switches, and refuses a provider whose settings are incomplete.
 
             if (conf.ActiveDirectory is { } activeDirectory)
             {
-                if (info is null or { ActiveDirectory: null })
-                {
-                    await PutSettingValueAsync(instance, api, SettingName.IsAuthenticationEnabled, true, cancellationToken);
-                    await PutSettingValueAsync(instance, api, SettingName.AuthenticationProvider, "Active Directory", cancellationToken);
-                }
-
                 if (activeDirectory.AutomaticAccessADGroup is not null)
                     if (info?.ActiveDirectory?.AutomaticAccessADGroup != activeDirectory.AutomaticAccessADGroup)
                         await PutSettingValueAsync(instance, api, SettingName.AutomaticAccessADGroup, activeDirectory.AutomaticAccessADGroup, cancellationToken);
-
-                if (conf.AutomaticallyProvisionAuthenticatedUsers is not null)
-                    if (info?.AutomaticallyProvisionAuthenticatedUsers != conf.AutomaticallyProvisionAuthenticatedUsers)
-                        await PutSettingValueAsync(instance, api, SettingName.AutomaticallyProvisionAuthenticatedUsers, conf.AutomaticallyProvisionAuthenticatedUsers, cancellationToken);
-
-                return;
             }
 
             if (conf.Entra is { } entra)
             {
-                if (info is null or { Entra: null })
-                {
-                    await PutSettingValueAsync(instance, api, SettingName.IsAuthenticationEnabled, true, cancellationToken);
-                    await PutSettingValueAsync(instance, api, SettingName.AuthenticationProvider, "Microsoft Entra ID", cancellationToken);
-                }
-
                 if (entra.Authority is not null)
                     if (info?.Entra?.Authority != entra.Authority)
                         await PutSettingValueAsync(instance, api, SettingName.EntraIdAuthority, entra.Authority, cancellationToken);
@@ -1288,25 +1462,20 @@ namespace Alethic.Seq.Operator.Instance
                     if (info?.Entra?.ClientId != entra.ClientId)
                         await PutSettingValueAsync(instance, api, SettingName.EntraIdClientId, entra.ClientId, cancellationToken);
 
-                if (await ResolveSecretSettingAsync(instance, "entra.clientKey", entra.ClientKey, entra.ClientKeyRef, cancellationToken) is { } clientKey)
-                    if (info?.Entra?.ClientKey != clientKey)
-                        await PutSettingValueAsync(instance, api, SettingName.EntraIdClientKey, clientKey, cancellationToken);
+                // Seq never returns the client key, so it is sent when its source has changed since it was last sent
+                var (clientKey, clientKeyHash) = await ResolveSecretSettingAsync(instance, EntraClientKeyHashName, entra.ClientKey, entra.ClientKeyRef, cancellationToken);
+                if (clientKey is not null && clientKeyHash is not null && NeedsApply(instance, EntraClientKeyHashName, clientKeyHash))
+                    await PutSettingValueAsync(instance, api, SettingName.EntraIdClientKey, clientKey, cancellationToken);
 
-                if (conf.AutomaticallyProvisionAuthenticatedUsers is not null)
-                    if (info?.AutomaticallyProvisionAuthenticatedUsers != conf.AutomaticallyProvisionAuthenticatedUsers)
-                        await PutSettingValueAsync(instance, api, SettingName.AutomaticallyProvisionAuthenticatedUsers, conf.AutomaticallyProvisionAuthenticatedUsers, cancellationToken);
-
-                return;
+                RecordApplied(instance, EntraClientKeyHashName, clientKeyHash);
+            }
+            else
+            {
+                RecordApplied(instance, EntraClientKeyHashName, null);
             }
 
             if (conf.Oidc is { } oidc)
             {
-                if (info is null or { Oidc: null })
-                {
-                    await PutSettingValueAsync(instance, api, SettingName.IsAuthenticationEnabled, true, cancellationToken);
-                    await PutSettingValueAsync(instance, api, SettingName.AuthenticationProvider, "OpenID Connect", cancellationToken);
-                }
-
                 if (oidc.Authority is not null)
                     if (info?.Oidc?.Authority != oidc.Authority)
                         await PutSettingValueAsync(instance, api, SettingName.OpenIdConnectAuthority, oidc.Authority, cancellationToken);
@@ -1315,28 +1484,55 @@ namespace Alethic.Seq.Operator.Instance
                     if (info?.Oidc?.ClientId != oidc.ClientId)
                         await PutSettingValueAsync(instance, api, SettingName.OpenIdConnectClientId, oidc.ClientId, cancellationToken);
 
-                if (await ResolveSecretSettingAsync(instance, "oidc.clientSecret", oidc.ClientSecret, oidc.ClientSecretRef, cancellationToken) is { } clientSecret)
-                    if (info?.Oidc?.ClientSecret != clientSecret)
-                        await PutSettingValueAsync(instance, api, SettingName.OpenIdConnectClientSecret, clientSecret, cancellationToken);
+                // Seq never returns the client secret, so it is sent when its source has changed since it was last sent
+                var (clientSecret, clientSecretHash) = await ResolveSecretSettingAsync(instance, OidcClientSecretHashName, oidc.ClientSecret, oidc.ClientSecretRef, cancellationToken);
+                if (clientSecret is not null && clientSecretHash is not null && NeedsApply(instance, OidcClientSecretHashName, clientSecretHash))
+                    await PutSettingValueAsync(instance, api, SettingName.OpenIdConnectClientSecret, clientSecret, cancellationToken);
+
+                RecordApplied(instance, OidcClientSecretHashName, clientSecretHash);
 
                 if (oidc.MetadataAddress is not null)
                     if (info?.Oidc?.MetadataAddress != oidc.MetadataAddress)
                         await PutSettingValueAsync(instance, api, SettingName.OpenIdConnectMetadataAddress, oidc.MetadataAddress, cancellationToken);
 
+                // Seq keeps the scopes as one comma-separated string
                 if (oidc.Scopes is not null)
-                    if (SetEqual(info?.Oidc?.Scopes, oidc.Scopes) == false)
-                        await PutSettingValueAsync(instance, api, SettingName.OpenIdConnectScopes, oidc.Scopes, cancellationToken);
-
-                if (conf.AutomaticallyProvisionAuthenticatedUsers is not null)
-                    if (info?.AutomaticallyProvisionAuthenticatedUsers != conf.AutomaticallyProvisionAuthenticatedUsers)
-                        await PutSettingValueAsync(instance, api, SettingName.AutomaticallyProvisionAuthenticatedUsers, conf.AutomaticallyProvisionAuthenticatedUsers, cancellationToken);
-
-                return;
+                    if (SetEqual(info?.Oidc?.Scopes, InstanceSettings.ScopesFromSetting(InstanceSettings.ScopesToSetting(oidc.Scopes))) == false)
+                        await PutSettingValueAsync(instance, api, SettingName.OpenIdConnectScopes, InstanceSettings.ScopesToSetting(oidc.Scopes), cancellationToken);
+            }
+            else
+            {
+                RecordApplied(instance, OidcClientSecretHashName, null);
             }
 
-            // disable authentication if previously enabled
-            if (info is null or { Local: not null } or { ActiveDirectory: not null } or { Entra: not null } or { Oidc: not null })
-                await PutSettingValueAsync(instance, api, SettingName.IsAuthenticationEnabled, false, cancellationToken);
+            // switch to the provider the spec names, unless Seq already uses it; with none named, Seq's provider is left
+            // as it is, and authentication is never turned off
+            if (conf.Local is not null && info is null or { Local: null })
+                await PutProviderAsync(instance, api, null, cancellationToken);
+            else if (conf.ActiveDirectory is not null && info is null or { ActiveDirectory: null })
+                await PutProviderAsync(instance, api, "Active Directory", cancellationToken);
+            else if (conf.Entra is not null && info is null or { Entra: null })
+                await PutProviderAsync(instance, api, "Microsoft Entra ID", cancellationToken);
+            else if (conf.Oidc is not null && info is null or { Oidc: null })
+                await PutProviderAsync(instance, api, "OpenID Connect", cancellationToken);
+
+            if (conf.AutomaticallyProvisionAuthenticatedUsers is not null)
+                if (info?.AutomaticallyProvisionAuthenticatedUsers != conf.AutomaticallyProvisionAuthenticatedUsers)
+                    await PutSettingValueAsync(instance, api, SettingName.AutomaticallyProvisionAuthenticatedUsers, conf.AutomaticallyProvisionAuthenticatedUsers, cancellationToken);
+        }
+
+        /// <summary>
+        /// Turns authentication on with the given provider, or with Seq's own users for a <c>null</c> one.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="api"></param>
+        /// <param name="provider"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task PutProviderAsync(V1Instance instance, SeqConnection api, string? provider, CancellationToken cancellationToken)
+        {
+            await PutSettingValueAsync(instance, api, SettingName.IsAuthenticationEnabled, true, cancellationToken);
+            await PutSettingValueAsync(instance, api, SettingName.AuthenticationProvider, provider, cancellationToken);
         }
 
         /// <summary>
@@ -1351,10 +1547,7 @@ namespace Alethic.Seq.Operator.Instance
             if (ReferenceEquals(a, b))
                 return true;
 
-            if (a is not null && b is null)
-                return false;
-
-            if (a is null && b is not null)
+            if (a is null || b is null)
                 return false;
 
             return a.ToHashSet().SetEquals(b.ToHashSet());

@@ -16,6 +16,10 @@ namespace Alethic.Seq.Operator.Alerts
         [JsonPropertyName("id")]
         public string? Id { get; set; }
 
+        /// <inheritdoc />
+        [JsonPropertyName("server")]
+        public string? Server { get; set; }
+
         /// <summary>
         /// The alert as Seq last reported it.
         /// </summary>

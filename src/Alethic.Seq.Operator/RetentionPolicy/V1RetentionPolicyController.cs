@@ -83,7 +83,9 @@ namespace Alethic.Seq.Operator.RetentionPolicy
         protected override async Task<string> CreateAsync(V1Instance instance, V1RetentionPolicy entity, SeqConnection api, V1RetentionPolicyConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
             Logger.LogInformation("{EntityTypeName} creating RetentionPolicy in Seq.", EntityTypeName);
-            var self = await api.RetentionPolicies.AddAsync(ApplyToApi(new RetentionPolicyEntity(), conf, null), cancellationToken);
+            var data = new RetentionPolicyEntity();
+            ApplyToApi(data, conf);
+            var self = await api.RetentionPolicies.AddAsync(data, cancellationToken);
             Logger.LogInformation("{EntityTypeName} successfully created RetentionPolicy in Seq with id: {Id}", EntityTypeName, self.Id);
             return self.Id;
         }
@@ -91,8 +93,15 @@ namespace Alethic.Seq.Operator.RetentionPolicy
         /// <inheritdoc />
         protected override async Task UpdateAsync(V1Instance instance, V1RetentionPolicy entity, SeqConnection api, string id, V1RetentionPolicyInfo? info, V1RetentionPolicyConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
+            var data = await api.RetentionPolicies.FindAsync(id, cancellationToken);
+            if (ApplyToApi(data, conf) == false)
+            {
+                Logger.LogDebug("{EntityTypeName} RetentionPolicy {Id} in Seq is unchanged.", EntityTypeName, id);
+                return;
+            }
+
             Logger.LogInformation("{EntityTypeName} updating RetentionPolicy in Seq with id: {Id}", EntityTypeName, id);
-            await api.RetentionPolicies.UpdateAsync(ApplyToApi(await api.RetentionPolicies.FindAsync(id, cancellationToken), conf, info), cancellationToken);
+            await api.RetentionPolicies.UpdateAsync(data, cancellationToken);
             Logger.LogInformation("{EntityTypeName} successfully updated RetentionPolicy in Seq with id: {Id}", EntityTypeName, id);
         }
 
@@ -118,22 +127,21 @@ namespace Alethic.Seq.Operator.RetentionPolicy
         }
 
         /// <summary>
-        /// Creates an <see cref="RetentionPolicyEntity"/> for creating or updating.
+        /// Applies the configuration to a <see cref="RetentionPolicyEntity"/> for creating or updating, and returns
+        /// whether that changes it.
         /// </summary>
         /// <param name="target"></param>
         /// <param name="conf"></param>
-        /// <param name="info"></param>
         /// <returns></returns>
-        RetentionPolicyEntity ApplyToApi(RetentionPolicyEntity target, V1RetentionPolicyConf? conf, V1RetentionPolicyInfo? info)
+        internal static bool ApplyToApi(RetentionPolicyEntity target, V1RetentionPolicyConf? conf)
         {
-            if (conf is null)
-                return target; ;
+            if (conf?.RetentionTime is string retentionTimeText && TimeSpan.Parse(retentionTimeText) is var retentionTime && target.RetentionTime != retentionTime)
+            {
+                target.RetentionTime = retentionTime;
+                return true;
+            }
 
-            if (conf.RetentionTime is string retentionTime)
-                if (info == null || info.RetentionTime != conf.RetentionTime)
-                    target.RetentionTime = TimeSpan.Parse(retentionTime);
-
-            return target;
+            return false;
         }
 
     }

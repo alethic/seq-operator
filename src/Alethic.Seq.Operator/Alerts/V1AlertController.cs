@@ -292,15 +292,16 @@ namespace Alethic.Seq.Operator.Alerts
                 changed = true;
             }
 
-            if (conf.Where is not null && EmptyToNull(target.Where) != EmptyToNull(conf.Where))
+            // Seq trims expressions and labels, so they are compared and sent trimmed
+            if (conf.Where is not null && EmptyToNull(target.Where) != EmptyToNull(conf.Where.Trim()))
             {
-                target.Where = EmptyToNull(conf.Where);
+                target.Where = EmptyToNull(conf.Where.Trim());
                 changed = true;
             }
 
             if (conf.GroupBy is { } groupBy)
             {
-                var desired = groupBy.Select(i => new GroupingColumnPart() { Value = i.Value, Label = i.Label, IsCaseInsensitive = i.CaseInsensitive ?? false }).ToList();
+                var desired = groupBy.Select(i => new GroupingColumnPart() { Value = i.Value?.Trim(), Label = i.Label?.Trim(), IsCaseInsensitive = i.CaseInsensitive ?? false }).ToList();
                 if (desired.Count != target.GroupBy.Count || desired.Zip(target.GroupBy).Any(i => i.First.Value != i.Second.Value || i.First.Label != i.Second.Label || i.First.IsCaseInsensitive != i.Second.IsCaseInsensitive))
                 {
                     target.GroupBy = desired;
@@ -316,7 +317,7 @@ namespace Alethic.Seq.Operator.Alerts
 
             if (conf.Select is { } select)
             {
-                var desired = select.Select(i => new ColumnPart() { Value = i.Value, Label = i.Label }).ToList();
+                var desired = select.Select(i => new ColumnPart() { Value = i.Value?.Trim(), Label = i.Label?.Trim() }).ToList();
                 if (desired.Count != target.Select.Count || desired.Zip(target.Select).Any(i => i.First.Value != i.Second.Value || i.First.Label != i.Second.Label))
                 {
                     target.Select = desired;
@@ -324,9 +325,9 @@ namespace Alethic.Seq.Operator.Alerts
                 }
             }
 
-            if (conf.Having is not null && EmptyToNull(target.Having) != EmptyToNull(conf.Having))
+            if (conf.Having is not null && EmptyToNull(target.Having) != EmptyToNull(conf.Having.Trim()))
             {
-                target.Having = EmptyToNull(conf.Having);
+                target.Having = EmptyToNull(conf.Having.Trim());
                 changed = true;
             }
 

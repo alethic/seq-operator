@@ -6,9 +6,9 @@ namespace Alethic.Seq.Operator.Instance
 {
 
     /// <summary>
-    /// The authentication Seq uses. Set one of <see cref="Local"/>, <see cref="ActiveDirectory"/>, <see cref="Entra"/>
-    /// and <see cref="Oidc"/>; if more are set, the first in that order is used. With none set, authentication is
-    /// turned off.
+    /// The authentication Seq uses. Set at most one of <see cref="Local"/>, <see cref="ActiveDirectory"/>,
+    /// <see cref="Entra"/> and <see cref="Oidc"/>; an Instance that sets more is rejected. With none set, Seq's
+    /// authentication provider is left as it is: authentication is never turned off by leaving the provider out.
     /// </summary>
     public class V1InstanceConfAuthenticationSpec
     {

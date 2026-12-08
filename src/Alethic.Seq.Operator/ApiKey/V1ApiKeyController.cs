@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Alethic.Seq.Operator.AppInstances;
 using Alethic.Seq.Operator.Instance;
 using Alethic.Seq.Operator.Options;
 using Alethic.Seq.Operator.Shared;
@@ -257,15 +258,28 @@ namespace Alethic.Seq.Operator.ApiKey
 
             // starting values, which later reconciles leave alone
             if (entity.Spec.Init?.InputSettings?.MinimumLevel is Shared.V1LogEventLevel minimumLevel)
-                create.InputSettings.MinimumLevel = ToApi(minimumLevel);
+                create.InputSettings.MinimumLevel = SeqApiMapping.ToApi(minimumLevel);
 
-            // entity specifies an existing secret, this may be a token source
-            if (entity.Spec.SecretRef is not null)
+            // the Secret may already exist, and hold the token to give the key
+            var (secretName, secretNamespace) = GetSecretName(entity);
+            var secret = await Kube.GetAsync<V1Secret>(secretName, secretNamespace, cancellationToken);
+            if (secret is not null)
             {
-                var secret = await Lookup.ResolveSecretRefAsync(entity.Spec.SecretRef, entity.Namespace(), cancellationToken);
-                if (secret is not null)
-                    if (secret.Data.TryGetValue(SECRET_TOKEN_KEY_NAME, out var tokenBuf))
-                        create.Token = Encoding.UTF8.GetString(tokenBuf);
+                // left by an earlier ApiKey of the same name, deleted and created again before the garbage collector
+                // removed the Secret: its token is that key's, and the Secret goes once the collector reaches it
+                if (IsOwnedByOtherApiKey(secret, entity))
+                    throw new RetryException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is waiting for Secret {secretName}, which belonged to an earlier ApiKey, to be deleted.");
+
+                if (secret.IsOwnedByEntity(entity) == false)
+                {
+                    // a Secret of the user's own is never written to, so the token Seq would generate could not be kept
+                    create.Token = ReadSecretValue(secret, SECRET_TOKEN_KEY_NAME)
+                        ?? throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: Secret {secretName} exists and was not created by this ApiKey, so the operator does not write to it; give it a '{SECRET_TOKEN_KEY_NAME}' for the key to use, or name a Secret that does not exist yet.");
+                }
+                else if (entity.Spec.SecretRef is not null)
+                {
+                    create.Token = ReadSecretValue(secret, SECRET_TOKEN_KEY_NAME);
+                }
             }
 
             // submit the new key to the API
@@ -275,7 +289,7 @@ namespace Alethic.Seq.Operator.ApiKey
             // now, so a key whose token could not be stored is useless and is removed rather than left to be duplicated
             try
             {
-                await ApplySecretAsync(entity, api.Client.ServerUrl, EmptyToNull(self.Token) ?? EmptyToNull(create.Token), defaultNamespace, cancellationToken);
+                await ApplySecretAsync(entity, api.Client.ServerUrl, EmptyToNull(self.Token) ?? EmptyToNull(create.Token), cancellationToken);
             }
             catch (Exception e)
             {
@@ -287,11 +301,33 @@ namespace Alethic.Seq.Operator.ApiKey
             return self.Id;
         }
 
+        /// <summary>
+        /// Returns whether <paramref name="secret"/> is owned by an ApiKey other than <paramref name="entity"/>, such as an
+        /// earlier one of the same name that has since been deleted.
+        /// </summary>
+        /// <param name="secret"></param>
+        /// <param name="entity"></param>
+        /// <returns></returns>
+        internal static bool IsOwnedByOtherApiKey(V1Secret secret, V1ApiKey entity)
+        {
+            return secret.Metadata?.OwnerReferences?.Any(i => i.Kind == "ApiKey" && i.ApiVersion?.StartsWith("seq.k8s.datalust.co/") == true && i.Uid != entity.Uid()) == true;
+        }
+
         /// <inheritdoc />
         protected override async Task UpdateAsync(V1Instance instance, V1ApiKey entity, SeqConnection api, string id, V1ApiKeyInfo? info, V1ApiKeyConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
-            await ApplySecretAsync(entity, api.Client.ServerUrl, null, defaultNamespace, cancellationToken);
-            await api.ApiKeys.UpdateAsync(ApplyToApi(entity, await api.ApiKeys.FindAsync(id, cancellationToken), conf), cancellationToken);
+            await ApplySecretAsync(entity, api.Client.ServerUrl, null, cancellationToken);
+
+            var data = await api.ApiKeys.FindAsync(id, cancellationToken);
+            if (ApplyToApi(entity, data, conf))
+            {
+                Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} updating ApiKey in Seq with id: {Id}", EntityTypeName, entity.Namespace(), entity.Name(), id);
+                await api.ApiKeys.UpdateAsync(data, cancellationToken);
+            }
+            else
+            {
+                Logger.LogDebug("{EntityTypeName} {EntityNamespace}/{EntityName} ApiKey {Id} in Seq is unchanged.", EntityTypeName, entity.Namespace(), entity.Name(), id);
+            }
         }
 
         /// <inheritdoc />
@@ -301,93 +337,137 @@ namespace Alethic.Seq.Operator.ApiKey
         }
 
         /// <summary>
-        /// Queries for the related object with the specified type.
-        /// </summary>
-        /// <typeparam name="T"></typeparam>
-        /// <param name="apikey"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
-        async Task<T?> FindRelatedAsync<T>(V1ApiKey apikey, CancellationToken cancellationToken)
-            where T : k8s.IKubernetesObject<V1ObjectMeta>
-        {
-            var l = await Kube.ListAsync<T>(apikey.Namespace(), $"seq.k8s.datalust.co/apikey={apikey.Name()}", cancellationToken: cancellationToken);
-            return l.FirstOrDefault();
-        }
-
-        /// <summary>
-        /// Applies the client secret.
+        /// Gets the name and namespace of the Secret the ApiKey writes to: the one <c>secretRef</c> names, or
+        /// <c>&lt;name&gt;-seq-apikey</c>. It must be in the ApiKey's namespace.
         /// </summary>
         /// <param name="entity"></param>
-        /// <param name="endpoint"></param>
-        /// <param name="token"></param>
-        /// <param name="defaultNamespace"></param>
-        /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task ApplySecretAsync(V1ApiKey entity, string? endpoint, string? token, string defaultNamespace, CancellationToken cancellationToken)
+        (string Name, string Namespace) GetSecretName(V1ApiKey entity)
         {
             var secretName = entity.Spec.SecretRef?.Name ?? entity.Name() + "-seq-apikey";
             var secretNamespace = entity.Spec.SecretRef?.NamespaceProperty ?? entity.Namespace();
             if (secretNamespace != entity.Namespace())
                 throw new RetryException($"ApiKey {entity.Namespace()}/{entity.Name()} could not deploy: Secret must be in same namespace as ApiKey.");
 
-            // find existing secret or create
-            var secret = await FindRelatedAsync<V1Secret>(entity, cancellationToken);
+            return (secretName, secretNamespace);
+        }
 
-            // we have an existing secret, owned by us
-            if (secret is not null && secret.IsOwnedByEntity(entity))
+        /// <summary>
+        /// Returns the value of <paramref name="key"/> in <paramref name="secret"/>, or <c>null</c> if it has none or an
+        /// empty one.
+        /// </summary>
+        /// <param name="secret"></param>
+        /// <param name="key"></param>
+        /// <returns></returns>
+        internal static string? ReadSecretValue(V1Secret secret, string key)
+        {
+            if (secret.Data is { } data && data.TryGetValue(key, out var buf) && buf is { Length: > 0 })
+                return Encoding.UTF8.GetString(buf);
+
+            if (secret.StringData is { } stringData && stringData.TryGetValue(key, out var value))
+                return EmptyToNull(value);
+
+            return null;
+        }
+
+        /// <summary>
+        /// Sets the endpoint and the token in a Secret the operator owns, each only if given, and returns whether that
+        /// changes the Secret. The values are staged in <see cref="V1Secret.StringData"/>, ready for an update.
+        /// </summary>
+        /// <param name="secret"></param>
+        /// <param name="endpoint"></param>
+        /// <param name="token"></param>
+        /// <returns></returns>
+        internal static bool ApplySecretData(V1Secret secret, string? endpoint, string? token)
+        {
+            var changed = false;
+
+            foreach (var (key, value) in new[] { (SECRET_ENDPOINT_KEY_NAME, endpoint), (SECRET_TOKEN_KEY_NAME, token) })
             {
-                // existing secret does not match our specification
-                if (secret.Name() != secretName || secret.Namespace() != secretNamespace)
-                {
-                    await Kube.DeleteAsync(secret, cancellationToken);
-                    secret = null;
-                }
+                if (string.IsNullOrWhiteSpace(value) || ReadSecretValue(secret, key) == value)
+                    continue;
+
+                secret.StringData ??= new Dictionary<string, string>();
+                secret.StringData[key] = value;
+                changed = true;
             }
 
-            // no secret remaining, but we need one
+            return changed;
+        }
+
+        /// <summary>
+        /// Brings the ApiKey's Secret up to date: creates it if it does not exist, and writes the endpoint and the token
+        /// to it if the operator owns it and they have changed. A Secret the operator did not create is the user's, and
+        /// is neither written to nor deleted. A Secret the ApiKey created under a name <c>secretRef</c> no longer gives
+        /// is deleted, once the token it holds has been carried over; Seq never shows a token again.
+        /// </summary>
+        /// <param name="entity"></param>
+        /// <param name="endpoint"></param>
+        /// <param name="token">The token, if it is known: only when the key has just been created.</param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task ApplySecretAsync(V1ApiKey entity, string? endpoint, string? token, CancellationToken cancellationToken)
+        {
+            var (secretName, secretNamespace) = GetSecretName(entity);
+
+            // the Secret is found by its name, whoever made it
+            var secret = await Kube.GetAsync<V1Secret>(secretName, secretNamespace, cancellationToken);
+
+            // and those this ApiKey made under earlier names, which still hold the token
+            var previous = (await Kube.ListAsync<V1Secret>(entity.Namespace(), $"seq.k8s.datalust.co/apikey={entity.Name()}", cancellationToken: cancellationToken))
+                .Where(i => i.IsOwnedByEntity(entity) && i.Name() != secretName)
+                .ToList();
+            var previousToken = previous.Select(i => ReadSecretValue(i, SECRET_TOKEN_KEY_NAME)).FirstOrDefault(i => i is not null);
+
             if (secret is null)
             {
                 Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} referenced secret {SecretName} which does not exist: creating.", EntityTypeName, entity.Namespace(), entity.Name(), secretName);
-                secret = await Kube.CreateAsync(
-                    new V1Secret()
+                var create = new V1Secret()
+                {
+                    Metadata = new V1ObjectMeta()
                     {
-                        Metadata = new V1ObjectMeta()
-                        {
-                            NamespaceProperty = secretNamespace,
-                            Name = secretName,
-                            Labels = new Dictionary<string, string>() { ["seq.k8s.datalust.co/apikey"] = entity.Name() },
-                        },
-                    }.WithOwnerReference(entity),
-                    cancellationToken);
+                        NamespaceProperty = secretNamespace,
+                        Name = secretName,
+                        Labels = new Dictionary<string, string>() { ["seq.k8s.datalust.co/apikey"] = entity.Name() },
+                    },
+                }.WithOwnerReference(entity);
+                ApplySecretData(create, endpoint, token ?? previousToken);
+                secret = await Kube.CreateAsync(create, cancellationToken);
             }
-
-            // only apply actual values if we are the owner
-            if (secret.IsOwnedByEntity(entity))
+            else if (secret.IsOwnedByEntity(entity))
             {
-                Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} referenced secret {SecretName}: updating.", EntityTypeName, entity.Namespace(), entity.Name(), secret.Name());
+                // the owner reference names the version the ApiKey was created through
+                var ownerChanged = secret.Metadata.OwnerReferences.Any(i => i.Uid == entity.Uid() && i.ApiVersion != entity.ApiVersion);
                 secret.RefreshOwnerReference(entity);
-                secret.StringData ??= new Dictionary<string, string>();
 
-                // ensure the endpoint exists, possible empty, if we're retrieving an existing ApiKey
-                if (!string.IsNullOrWhiteSpace(endpoint))
+                if (ApplySecretData(secret, endpoint, token ?? (ReadSecretValue(secret, SECRET_TOKEN_KEY_NAME) is null ? previousToken : null)) || ownerChanged)
                 {
-                    secret.StringData[SECRET_ENDPOINT_KEY_NAME] = endpoint;
-                    Logger.LogDebug("{EntityTypeName} {EntityNamespace}/{EntityName} updated secret {SecretName} with endpoint", EntityTypeName, entity.Namespace(), entity.Name(), secret.Name());
+                    secret = await Kube.UpdateAsync(secret, cancellationToken);
+                    Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} updated secret {SecretName}.", EntityTypeName, entity.Namespace(), entity.Name(), secret.Name());
                 }
-
-                // ensure the key exists, possible empty, if we're retrieving an existing ApiKey
-                if (!string.IsNullOrWhiteSpace(token))
+                else
                 {
-                    secret.StringData[SECRET_TOKEN_KEY_NAME] = token;
-                    Logger.LogDebug("{EntityTypeName} {EntityNamespace}/{EntityName} updated secret {SecretName} with token", EntityTypeName, entity.Namespace(), entity.Name(), secret.Name());
+                    Logger.LogDebug("{EntityTypeName} {EntityNamespace}/{EntityName} secret {SecretName} is unchanged.", EntityTypeName, entity.Namespace(), entity.Name(), secret.Name());
                 }
-
-                secret = await Kube.UpdateAsync(secret, cancellationToken);
-                Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} successfully updated secret {SecretName}", EntityTypeName, entity.Namespace(), entity.Name(), secret.Name());
             }
             else
             {
-                Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} secret {SecretName} exists but is not owned by this ApiKey, skipping update", EntityTypeName, entity.Namespace(), entity.Name(), secret.Name());
+                Logger.LogDebug("{EntityTypeName} {EntityNamespace}/{EntityName} secret {SecretName} was not created by this ApiKey, leaving it as it is.", EntityTypeName, entity.Namespace(), entity.Name(), secret.Name());
+            }
+
+            // the Secrets left under earlier names: the token is now in the current one, unless that is the user's and
+            // holds some other token, in which case the earlier one is kept rather than lose the key's token for good
+            var currentToken = ReadSecretValue(secret, SECRET_TOKEN_KEY_NAME);
+            foreach (var old in previous)
+            {
+                if (ReadSecretValue(old, SECRET_TOKEN_KEY_NAME) is string oldToken && oldToken != currentToken)
+                {
+                    Logger.LogWarning("{EntityTypeName} {EntityNamespace}/{EntityName} keeps secret {OldSecretName}, which it created earlier: it holds the key's token, and secret {SecretName}, which it did not create, holds another. Delete {OldSecretName} once the token is no longer needed.", EntityTypeName, entity.Namespace(), entity.Name(), old.Name(), secret.Name(), old.Name());
+                    continue;
+                }
+
+                Logger.LogInformation("{EntityTypeName} {EntityNamespace}/{EntityName} deleting secret {OldSecretName}, which secretRef no longer names.", EntityTypeName, entity.Namespace(), entity.Name(), old.Name());
+                await Kube.DeleteAsync(old, cancellationToken);
             }
 
             // apply the reference to the secret to the apikey
@@ -437,80 +517,77 @@ namespace Alethic.Seq.Operator.ApiKey
         /// </summary>
         /// <param name="source"></param>
         /// <returns></returns>
-        V1ApiKeyInputSettings ToInfo(InputSettingsPart source)
+        internal static V1ApiKeyInputSettings ToInfo(InputSettingsPart source)
         {
             return new V1ApiKeyInputSettings()
             {
-                AppliedProperties = source.AppliedProperties.GroupBy(i => i.Name).ToDictionary(i => i.Key, i => (string?)i.First().Value),
-                Filter = ToInfo(source.Filter),
+                // a value need not be a string in Seq; anything else shows as its JSON
+                AppliedProperties = EventPropertyValues.ToDictionary(source.AppliedProperties).ToDictionary(i => i.Key, i => EventPropertyValues.ToText(i.Value)),
+                Filter = source.Filter is { } filter ? V1DescriptiveFilter.FromApi(filter) : null,
                 UseServerTimestamps = source.UseServerTimestamps,
-                MinimumLevel = source.MinimumLevel != null ? ToInfo(source.MinimumLevel.Value) : null,
+                MinimumLevel = source.MinimumLevel is { } level ? SeqApiMapping.ToInfo(level) : null,
             };
         }
 
         /// <summary>
-        /// Transforms a <see cref="DescriptiveFilterPart"/> to a <see cref="V1DescriptiveFilter"/>.
-        /// </summary>
-        /// <param name="source"></param>
-        /// <returns></returns>
-        V1DescriptiveFilter ToInfo(DescriptiveFilterPart source) => new V1DescriptiveFilter()
-        {
-            DescriptionIsExcluded = source.DescriptionIsExcluded,
-            Description = source.Description,
-            Filter = source.Filter,
-            FilterNonStrict = source.FilterNonStrict,
-        };
-
-        /// <summary>
-        /// Translates a <see cref="V1LogEventLevel"/> to a <see cref="V1LogEventLevel"/>
-        /// </summary>
-        /// <param name="level"></param>
-        /// <returns></returns>
-        /// <exception cref="NotImplementedException"></exception>
-        Shared.V1LogEventLevel ToInfo(global::Seq.Api.Model.LogEvents.LogEventLevel level) => level switch
-        {
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Verbose => Shared.V1LogEventLevel.Verbose,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Debug => Shared.V1LogEventLevel.Debug,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Information => Shared.V1LogEventLevel.Information,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Warning => Shared.V1LogEventLevel.Warning,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Error => Shared.V1LogEventLevel.Error,
-            global::Seq.Api.Model.LogEvents.LogEventLevel.Fatal => Shared.V1LogEventLevel.Fatal,
-            _ => throw new NotImplementedException(),
-        };
-
-        /// <summary>
-        /// Creates an <see cref="ApiKeyEntity"/> for creating or updating.
+        /// Applies the configuration to an <see cref="ApiKeyEntity"/> for creating or updating, and returns whether that
+        /// changes it.
         /// </summary>
         /// <param name="entity"></param>
         /// <param name="target"></param>
         /// <param name="conf"></param>
         /// <returns></returns>
-        ApiKeyEntity ApplyToApi(V1ApiKey entity, ApiKeyEntity target, V1ApiKeyConf? conf)
+        bool ApplyToApi(V1ApiKey entity, ApiKeyEntity target, V1ApiKeyConf? conf)
         {
-            var title = conf?.Title ?? "SeqOperatorApiKey_" + entity.Uid();
-            if (title is not null)
-                target.Title = title;
-
-            if (conf?.Permissions != null)
-                ApplyToApi(target, conf.Permissions);
-
-            if (conf?.InputSettings != null)
-                ApplyToApi(target.InputSettings, conf.InputSettings);
-
-            return target;
+            return ApplyToApi(target, conf?.Title ?? "SeqOperatorApiKey_" + entity.Uid(), conf);
         }
 
         /// <summary>
-        /// Transforms the entity version of <see cref="V1ApiKeyPermission"/> into the API version.
+        /// Applies <paramref name="title"/> and the configuration to an <see cref="ApiKeyEntity"/>, and returns whether
+        /// that changes it. Fields the configuration leaves out are left as they are; <c>permissions</c> and
+        /// <c>appliedProperties</c> replace what the key has when they are set.
         /// </summary>
         /// <param name="target"></param>
-        /// <param name="permissions"></param>
+        /// <param name="title"></param>
+        /// <param name="conf"></param>
         /// <returns></returns>
-        void ApplyToApi(ApiKeyEntity target, V1ApiKeyPermission[] permissions)
+        internal static bool ApplyToApi(ApiKeyEntity target, string title, V1ApiKeyConf? conf)
         {
-            target.AssignedPermissions.Clear();
-            foreach (var i in permissions)
-                target.AssignedPermissions.Add(ToApi(i));
+            var changed = false;
+
+            if (target.Title != title)
+            {
+                target.Title = title;
+                changed = true;
+            }
+
+            // the order Seq lists permissions in means nothing
+            if (conf?.Permissions is { } permissions)
+            {
+                var desired = permissions.Select(ToApi).Distinct().ToList();
+                if (target.AssignedPermissions.ToHashSet().SetEquals(desired) == false)
+                {
+                    target.AssignedPermissions.Clear();
+                    foreach (var permission in desired)
+                        target.AssignedPermissions.Add(permission);
+
+                    changed = true;
+                }
+            }
+
+            if (conf?.InputSettings is { } inputSettings)
+            {
+                target.InputSettings ??= new InputSettingsPart();
+                changed |= SeqApiMapping.ApplyToApi(target.InputSettings, new V1AppInstanceInputSettings()
+                {
+                    AppliedProperties = inputSettings.AppliedProperties?.ToDictionary(i => i.Key, i => EventPropertyValues.FromText(i.Value)),
+                    Filter = inputSettings.Filter,
+                    UseServerTimestamps = inputSettings.UseServerTimestamps,
+                    MinimumLevel = inputSettings.MinimumLevel,
+                });
+            }
+
+            return changed;
         }
 
         /// <summary>
@@ -519,7 +596,7 @@ namespace Alethic.Seq.Operator.ApiKey
         /// <param name="permission"></param>
         /// <returns></returns>
         /// <exception cref="NotImplementedException"></exception>
-        Permission ToApi(V1ApiKeyPermission permission) => permission switch
+        static Permission ToApi(V1ApiKeyPermission permission) => permission switch
         {
             V1ApiKeyPermission.Undefined => Permission.Undefined,
             V1ApiKeyPermission.Public => Permission.Public,
@@ -530,63 +607,6 @@ namespace Alethic.Seq.Operator.ApiKey
             V1ApiKeyPermission.Project => Permission.Project,
             V1ApiKeyPermission.System => Permission.System,
             V1ApiKeyPermission.Organization => Permission.Organization,
-            _ => throw new NotImplementedException(),
-        };
-
-
-        /// <summary>
-        /// Applies the <see cref="V1ApiKeyInputSettings"/> to the API version.
-        /// </summary>
-        /// <param name="target"></param>
-        /// <param name="source"></param>
-        /// <returns></returns>
-        void ApplyToApi(InputSettingsPart target, V1ApiKeyInputSettings source)
-        {
-            target.AppliedProperties.Clear();
-            foreach (var kvp in source.AppliedProperties ?? [])
-                target.AppliedProperties.Add(new EventPropertyPart(kvp.Key, kvp.Value));
-
-            if (source.Filter is not null)
-                ApplyToApi(target.Filter, source.Filter);
-
-            if (source.UseServerTimestamps is bool b)
-                target.UseServerTimestamps = b;
-
-            if (source.MinimumLevel is Shared.V1LogEventLevel l)
-                target.MinimumLevel = ToApi(l);
-        }
-
-        /// <summary>
-        /// Applies the <see cref="V1DescriptiveFilter"/> to the API version.
-        /// </summary>
-        /// <param name="target"></param>
-        /// <param name="source"></param>
-        void ApplyToApi(DescriptiveFilterPart target, V1DescriptiveFilter source)
-        {
-            if (source.DescriptionIsExcluded is bool descriptionIsExcluded)
-                target.DescriptionIsExcluded = descriptionIsExcluded;
-            if (source.Description is string description)
-                target.Description = description;
-            if (source.Filter is string filter)
-                target.Filter = filter;
-            if (source.FilterNonStrict is string filterNonStrict)
-                target.FilterNonStrict = filterNonStrict;
-        }
-
-        /// <summary>
-        /// Transforms a <see cref="V1LogEventLevel"/> to a <see cref="V1LogEventLevel"/>
-        /// </summary>
-        /// <param name="level"></param>
-        /// <returns></returns>
-        /// <exception cref="NotImplementedException"></exception>
-        global::Seq.Api.Model.LogEvents.LogEventLevel ToApi(Shared.V1LogEventLevel level) => level switch
-        {
-            Shared.V1LogEventLevel.Verbose => global::Seq.Api.Model.LogEvents.LogEventLevel.Verbose,
-            Shared.V1LogEventLevel.Debug => global::Seq.Api.Model.LogEvents.LogEventLevel.Debug,
-            Shared.V1LogEventLevel.Information => global::Seq.Api.Model.LogEvents.LogEventLevel.Information,
-            Shared.V1LogEventLevel.Warning => global::Seq.Api.Model.LogEvents.LogEventLevel.Warning,
-            Shared.V1LogEventLevel.Error => global::Seq.Api.Model.LogEvents.LogEventLevel.Error,
-            Shared.V1LogEventLevel.Fatal => global::Seq.Api.Model.LogEvents.LogEventLevel.Fatal,
             _ => throw new NotImplementedException(),
         };
 

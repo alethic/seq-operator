@@ -24,6 +24,13 @@
         /// </summary>
         public string DefaultImage { get; set; } = "datalust/seq:latest";
 
+        /// <summary>
+        /// DNS domain of the cluster, used to build the in-cluster address of a deployed Seq's Service, as in
+        /// <c>seq.logging.svc.cluster.local</c>. Bound from <c>Seq:Operator:ClusterDomain</c>, set through the
+        /// <c>Seq__Operator__ClusterDomain</c> environment variable.
+        /// </summary>
+        public string ClusterDomain { get; set; } = "cluster.local";
+
     }
 
 }

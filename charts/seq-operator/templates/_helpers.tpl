@@ -31,6 +31,25 @@ helm.sh/chart: {{ include "chart" . }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- with .Values.operator.additionalLabels }}
+{{ toYaml . }}
+{{- end }}
+{{- end }}
+
+{{- /*
+Names of the chart's ClusterRoles. ClusterRoles are cluster-scoped, so they carry the release's full name to keep two
+releases from claiming the same object.
+*/}}
+{{- define "operatorRoleName" -}}
+{{ include "fullname" . }}-operator
+{{- end }}
+
+{{- define "editRoleName" -}}
+{{ include "fullname" . }}:edit
+{{- end }}
+
+{{- define "viewRoleName" -}}
+{{ include "fullname" . }}:view
 {{- end }}
 
 {{- define "matchLabels" -}}

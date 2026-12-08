@@ -92,8 +92,15 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// A kind served without conversion has the same schema in v1 as in v1alpha1; one whose v1 schema has changed
-        /// needs a conversion webhook.
+        /// The status fields v1 adds to every kind that lives in a Seq instance. Only the operator writes them, through
+        /// v1, so a kind served without conversion needs no webhook for them: the API server prunes them from what it
+        /// serves as v1alpha1, as a webhook would, and an object written through v1alpha1 loses them either way.
+        /// </summary>
+        static readonly string[] OperatorStatusFields = ["server"];
+
+        /// <summary>
+        /// A kind served without conversion has the same schema in v1 as in v1alpha1, apart from
+        /// <see cref="OperatorStatusFields"/>; one whose v1 schema has otherwise changed needs a conversion webhook.
         /// </summary>
         [TestMethod]
         public void UnconvertedKindsHaveTheSameSchemaInBothVersions()
@@ -107,6 +114,10 @@ namespace Alethic.Seq.Operator.Tests
                 var b = Transpile(v1).AsObject();
                 a.Remove("name");
                 b.Remove("name");
+
+                var status = b["schema"]!["openAPIV3Schema"]!["properties"]!["status"]!["properties"]!.AsObject();
+                foreach (var field in OperatorStatusFields)
+                    Assert.IsTrue(status.Remove(field), $"{v1.Name} has no status field {field}.");
                 Assert.IsTrue(JsonNode.DeepEquals(a, b), $"{v1.Name} no longer has the schema of {v1alpha1.Name}; it needs a conversion webhook.");
             }
         }
