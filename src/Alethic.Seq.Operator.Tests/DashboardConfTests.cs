@@ -70,6 +70,17 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
+        /// A dashboard title, if set, cannot be blank: that would write an untitled dashboard to Seq.
+        /// </summary>
+        [TestMethod]
+        public void DashboardTitleCannotBeBlank()
+        {
+            Assert.AreEqual("title cannot be empty", new V1DashboardConf { Title = "" }.Validate());
+            Assert.AreEqual("title cannot be empty", new V1DashboardConf { Title = " " }.Validate());
+            Assert.IsNull(new V1DashboardConf { Title = "Orders" }.Validate());
+        }
+
+        /// <summary>
         /// A chart that is empty or has no title is rejected: the title is how a chart is matched to the one Seq has.
         /// </summary>
         [TestMethod]

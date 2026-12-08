@@ -426,6 +426,46 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
+        /// Seq trims a query's expressions and a join's call and alias when it stores them, so a spec giving them with
+        /// surrounding whitespace, such as a YAML block scalar's trailing newline, matches what Seq has. Seq keeps a
+        /// description as given, so that is not trimmed.
+        /// </summary>
+        [TestMethod]
+        public void WhitespaceSeqTrimsChangesNothing()
+        {
+            var dashboard = Existing();
+            var conf = new V1DashboardConf
+            {
+                Charts =
+                [
+                    new()
+                    {
+                        Title = "Errors",
+                        Queries = [new() { Measurements = [new() { Value = " count(*)\n", Label = " count " }], Where = "Environment = 'production'\n", GroupBy = [" Service "], Having = " count > 0 ", OrderBy = ["count desc\n"] }],
+                    },
+                    new() { Title = "Event types", Queries = [new() { Joins = [new() { SetFunctionCall = " unnest(@Resource) ", Alias = "r\n" }] }] },
+                ],
+            };
+
+            Assert.IsFalse(V1DashboardController.ApplyToApi(dashboard, conf, SignalIdOf));
+
+            Assert.IsTrue(V1DashboardController.ApplyToApi(dashboard, new V1DashboardConf { Charts = [new() { Title = "Errors", Description = "Errors by service\n" }, new() { Title = "Event types" }] }, SignalIdOf));
+            Assert.AreEqual("Errors by service\n", dashboard.Charts[0].Description);
+        }
+
+        /// <summary>
+        /// A where or having clause of only whitespace clears it, as Seq would.
+        /// </summary>
+        [TestMethod]
+        public void WhitespaceOnlyClauseClearsIt()
+        {
+            var dashboard = Existing();
+            Assert.IsTrue(V1DashboardController.ApplyToApi(dashboard, new V1DashboardConf { Charts = [new() { Title = "Errors", Queries = [new() { Where = " \n", Having = "  " }] }, new() { Title = "Event types" }] }, SignalIdOf));
+            Assert.IsNull(dashboard.Charts[0].Queries[0].Where);
+            Assert.IsNull(dashboard.Charts[0].Queries[0].Having);
+        }
+
+        /// <summary>
         /// Every data source Seq has maps to one of the schema's and back.
         /// </summary>
         [TestMethod]

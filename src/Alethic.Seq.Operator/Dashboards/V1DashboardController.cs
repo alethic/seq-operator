@@ -24,6 +24,7 @@ using Newtonsoft.Json;
 
 using Seq.Api;
 using Seq.Api.Client;
+using Seq.Api.Model;
 using Seq.Api.Model.Dashboarding;
 using Seq.Api.Model.Shared;
 
@@ -38,7 +39,7 @@ namespace Alethic.Seq.Operator.Dashboards
     [EntityRbac(typeof(V1Instance), Verbs = RbacVerb.List | RbacVerb.Get)]
     [EntityRbac(typeof(V1Dashboard), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(V1Signal), Verbs = RbacVerb.List | RbacVerb.Get)]
-    [EntityRbac(typeof(V1Secret), Verbs = RbacVerb.All)]
+    [EntityRbac(typeof(V1Secret), Verbs = RbacVerb.List | RbacVerb.Get)]
     [EntityRbac(typeof(Eventsv1Event), Verbs = RbacVerb.All)]
     public partial class V1DashboardController :
         V1InstanceEntityController<V1Dashboard, V1DashboardSpec, V1DashboardStatus, V1DashboardConf, V1DashboardInfo>,
@@ -78,7 +79,7 @@ namespace Alethic.Seq.Operator.Dashboards
         {
             try
             {
-                return ToInfo(await api.Dashboards.FindAsync(id, cancellationToken: cancellationToken));
+                return ToInfo(await FindDashboardAsync(api, id, cancellationToken));
             }
             catch (SeqApiException e) when (e.StatusCode == HttpStatusCode.NotFound)
             {
@@ -126,12 +127,18 @@ namespace Alethic.Seq.Operator.Dashboards
             if (conf is null)
                 return;
 
-            var data = await api.Dashboards.FindAsync(id, cancellationToken: cancellationToken);
-            if (ApplyToApi(data, conf, await ResolveSignalsAsync(instance, entity, conf, cancellationToken)))
+            var signalIdOf = await ResolveSignalsAsync(instance, entity, conf, cancellationToken);
+            var data = await FindDashboardAsync(api, id, cancellationToken);
+            if (ApplyToApi(data, conf, signalIdOf))
             {
                 Logger.LogInformation("{EntityTypeName} updating Dashboard in Seq with id: {Id}", EntityTypeName, id);
                 await api.Dashboards.UpdateAsync(data, cancellationToken);
                 Logger.LogInformation("{EntityTypeName} successfully updated Dashboard in Seq with id: {Id}", EntityTypeName, id);
+
+                // a Seq that drops a field the spec sets, as one without a query's dataSource and joins does, would
+                // otherwise be rewritten on every reconcile without anything saying why
+                if (ApplyToApi(await FindDashboardAsync(api, id, cancellationToken), conf, signalIdOf))
+                    throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} could not be applied: Seq did not keep every field the spec sets. A query's dataSource and joins need a Seq version that supports them.");
             }
         }
 
@@ -139,8 +146,24 @@ namespace Alethic.Seq.Operator.Dashboards
         protected override async Task DeleteAsync(V1Instance instance, SeqConnection api, string id, CancellationToken cancellationToken)
         {
             Logger.LogInformation("{EntityTypeName} deleting Dashboard from Seq with ID: {Id} (reason: Kubernetes entity deleted)", EntityTypeName, id);
-            await api.Dashboards.RemoveAsync(await api.Dashboards.FindAsync(id, cancellationToken: cancellationToken), cancellationToken);
+            await api.Dashboards.RemoveAsync(await FindDashboardAsync(api, id, cancellationToken), cancellationToken);
             Logger.LogInformation("{EntityTypeName} successfully deleted Dashboard from Seq with ID: {Id}", EntityTypeName, id);
+        }
+
+        /// <summary>
+        /// Reads the dashboard with the given ID from Seq. Seq.Api's own <c>FindAsync</c> always asks for the full
+        /// dashboard with a <c>partial</c> parameter, which Seq 2025.2 and earlier do not accept, so the dashboard is
+        /// read through the item link with its ID alone, which every version accepts.
+        /// </summary>
+        /// <param name="api"></param>
+        /// <param name="id"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        static async Task<DashboardEntity> FindDashboardAsync(SeqConnection api, string id, CancellationToken cancellationToken)
+        {
+            var root = await api.Client.GetRootAsync(cancellationToken);
+            var group = await api.Client.GetAsync<ResourceGroup>(root, "DashboardsResources", cancellationToken: cancellationToken);
+            return await api.Client.GetAsync<DashboardEntity>(group, "Item", new Dictionary<string, object>() { ["id"] = id }, cancellationToken);
         }
 
         /// <summary>
@@ -396,7 +419,9 @@ namespace Alethic.Seq.Operator.Dashboards
         /// <returns></returns>
         internal static T Copy<T>(T source) where T : class
         {
-            return JsonConvert.DeserializeObject<T>(JsonConvert.SerializeObject(source)) ?? throw new InvalidOperationException($"Could not copy a {typeof(T).Name}.");
+            // explicit settings, so that defaults set globally for some other purpose cannot change what is copied
+            var settings = new JsonSerializerSettings();
+            return JsonConvert.DeserializeObject<T>(JsonConvert.SerializeObject(source, settings), settings) ?? throw new InvalidOperationException($"Could not copy a {typeof(T).Name}.");
         }
 
         /// <summary>
@@ -455,23 +480,25 @@ namespace Alethic.Seq.Operator.Dashboards
             if (source.Joins is { } joins)
                 query.Joins = joins.Select(i => i.ToApi()).ToList();
 
+            // Seq trims the query's expressions when it stores them, so they are trimmed here too: otherwise a value
+            // with surrounding whitespace, such as a YAML block scalar's trailing newline, would never compare equal
             if (source.Measurements is { } measurements)
-                query.Measurements = measurements.Select(i => new ColumnPart() { Value = i.Value, Label = i.Label }).ToList();
+                query.Measurements = measurements.Select(i => new ColumnPart() { Value = i.Value?.Trim(), Label = i.Label?.Trim() }).ToList();
 
             if (source.Where is { } where)
-                query.Where = EmptyToNull(where);
+                query.Where = EmptyToNull(where.Trim());
 
             if (source.SignalExpression is { } expression)
                 query.SignalExpression = expression.ToApi(signalIdOf);
 
             if (source.GroupBy is { } groupBy)
-                query.GroupBy = groupBy.ToList();
+                query.GroupBy = groupBy.Select(i => i.Trim()).ToList();
 
             if (source.Having is { } having)
-                query.Having = EmptyToNull(having);
+                query.Having = EmptyToNull(having.Trim());
 
             if (source.OrderBy is { } orderBy)
-                query.OrderBy = orderBy.ToList();
+                query.OrderBy = orderBy.Select(i => i.Trim()).ToList();
 
             if (source.Limit is int limit)
                 query.Limit = limit == 0 ? null : limit;

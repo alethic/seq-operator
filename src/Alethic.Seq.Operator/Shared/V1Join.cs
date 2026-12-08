@@ -15,7 +15,8 @@ namespace Alethic.Seq.Operator.Shared
     {
 
         /// <summary>
-        /// The kind of join. <c>Lateral</c>, the only kind Seq has, if not set.
+        /// The kind of join. In a spec, <c>Lateral</c>, the only kind Seq has, if not set. In status, not set for a kind
+        /// this schema does not know.
         /// </summary>
         [JsonPropertyName("kind")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -62,14 +63,14 @@ namespace Alethic.Seq.Operator.Shared
         }
 
         /// <summary>
-        /// Builds the join Seq uses.
+        /// Builds the join Seq uses, trimmed as Seq stores it, so that it compares equal to what Seq returns.
         /// </summary>
         /// <returns></returns>
         internal JoinPart ToApi() => new JoinPart()
         {
             Kind = ToApi(Kind ?? V1JoinKind.Lateral),
-            SetFunctionCall = SetFunctionCall,
-            Alias = Alias,
+            SetFunctionCall = SetFunctionCall?.Trim(),
+            Alias = Alias?.Trim(),
         };
 
         /// <summary>

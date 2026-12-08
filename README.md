@@ -594,13 +594,16 @@ spec:
 `signalExpression` works as it does on an Alert, and can be set on the dashboard, on a chart and on a query: each
 limits the events further. `charts` lists the charts in the order Seq shows them. Each chart is matched to the one
 Seq has with the same `title`, so it keeps its id in Seq, and any field the spec leaves out, when charts are added,
-removed, reordered or edited in Seq. A chart whose title Seq doesn't have is new and takes Seq's defaults: six
-columns wide and one row high, with a `Line` display. A chart's queries are matched to that chart's queries by
-position, in the same way. A chart therefore needs a `title`, and every measurement a `label` as well as a `value`.
+removed, reordered or edited in Seq. A chart whose title Seq doesn't have is new: six columns wide and one row high,
+with no queries unless the spec gives them. A chart's queries are matched to that chart's queries by position
+instead, and keep their ids and the fields the spec leaves out in the same way; a new query is drawn as a `Line`. A
+chart therefore needs a `title`. Every measurement needs a `label` as well as a `value`, which Seq requires.
 
 A query reads the log events and trace spans unless its `dataSource` is `Series`, Seq's metrics. `joins` adds
 lateral joins to its `from` clause, each a `setFunctionCall` such as `unnest(@Resource)` and the `alias` the rest of
-the query refers to its rows by; `kind` can be left out, since `Lateral` is the only kind Seq has.
+the query refers to its rows by; `kind` can be left out, since `Lateral` is the only kind Seq has. Seq 2025.2 and
+earlier have no place for `dataSource` and `joins`: a Dashboard that sets them reports an error there rather than
+rewriting the dashboard on every reconcile.
 
 `widthColumns` is in twelfths of the dashboard's width, from 1 to 12, and `heightRows` is at least 1. A query's
 `displayStyle.type` is one of `Line`, `Bar`, `Point`, `Value`, `Pie`, `Table` or `Heatmap`, and its `palette` one of

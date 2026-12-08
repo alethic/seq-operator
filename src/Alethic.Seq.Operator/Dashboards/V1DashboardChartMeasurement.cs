@@ -10,7 +10,7 @@ namespace Alethic.Seq.Operator.Dashboards
     {
 
         /// <summary>
-        /// The label of the measurement, shown in the chart's legend. Required by Seq.
+        /// The label of the measurement, shown in the chart's legend. Required: Seq refuses a measurement without one.
         /// </summary>
         [JsonPropertyName("label")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
