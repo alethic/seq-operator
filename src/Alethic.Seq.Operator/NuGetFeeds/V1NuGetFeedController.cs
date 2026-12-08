@@ -27,9 +27,14 @@ namespace Alethic.Seq.Operator.NuGetFeeds
 
     /// <summary>
     /// Reconciles <see cref="V1NuGetFeed"/> resources with NuGet feeds in the Seq instance each one references: creates
-    /// the feed or adopts the one Seq already has at the same location, applies the configuration to it, mirrors it in
-    /// the status, and deletes it from Seq when the resource is deleted.
+    /// the feed, applies the configuration to it, mirrors it in the status, and deletes it from Seq when the resource is
+    /// deleted.
     /// </summary>
+    /// <remarks>
+    /// A NuGetFeed never adopts a feed Seq already has, even one at the same location, since deleting the resource
+    /// would then delete a feed it did not create, such as Seq's own nuget.org feed. An App given no feed installs from
+    /// that one, so it needs no NuGetFeed.
+    /// </remarks>
     [EntityRbac(typeof(V1Instance), Verbs = RbacVerb.List | RbacVerb.Get)]
     [EntityRbac(typeof(V1NuGetFeed), Verbs = RbacVerb.All)]
     [EntityRbac(typeof(V1Secret), Verbs = RbacVerb.List | RbacVerb.Get)]
@@ -57,9 +62,6 @@ namespace Alethic.Seq.Operator.NuGetFeeds
         protected override string EntityTypeName => "NuGetFeed";
 
         /// <inheritdoc />
-        protected override Task<bool> CanAttachFromAsync(V1Instance instance, V1NuGetFeed entity, CancellationToken cancellationToken) => instance.CheckPermissionAsync(Lookup, entity, false, p => p.NuGetFeeds?.Attach, cancellationToken);
-
-        /// <inheritdoc />
         protected override Task<bool> CanCreateFromAsync(V1Instance instance, V1NuGetFeed entity, CancellationToken cancellationToken) => instance.CheckPermissionAsync(Lookup, entity, false, p => p.NuGetFeeds?.Create, cancellationToken);
 
         /// <summary>
@@ -71,17 +73,6 @@ namespace Alethic.Seq.Operator.NuGetFeeds
         internal static bool IsSameLocation(string? a, string? b)
         {
             return a is not null && b is not null && string.Equals(a.TrimEnd('/'), b.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
-        }
-
-        /// <inheritdoc />
-        protected override async Task<string?> FindAsync(V1NuGetFeed entity, SeqConnection api, V1NuGetFeedSpec spec, string defaultNamespace, CancellationToken cancellationToken)
-        {
-            // a feed is known by its location: adopt the one Seq already has rather than add a second
-            if (spec.Conf?.Location is not { } location)
-                return null;
-
-            var feeds = await api.Feeds.ListAsync(cancellationToken);
-            return feeds.FirstOrDefault(i => IsSameLocation(i.Location, location))?.Id;
         }
 
         /// <inheritdoc />
@@ -208,8 +199,7 @@ namespace Alethic.Seq.Operator.NuGetFeeds
                 changed = true;
             }
 
-            // a location that differs only in case or a trailing slash is the same feed, and Seq's form is kept: the
-            // feed may have been adopted by it
+            // a location that differs only in case or a trailing slash is the same feed, and Seq's form is kept
             if (conf.Location is not null && IsSameLocation(target.Location, conf.Location) == false)
             {
                 target.Location = conf.Location;

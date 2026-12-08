@@ -4,7 +4,8 @@ namespace Alethic.Seq.Operator.Instance
 {
 
     /// <summary>
-    /// Permissions on App resources in the namespaces an <see cref="InstancePermission"/> applies to.
+    /// Permissions on App resources in the namespaces an <see cref="InstancePermission"/> applies to. There is only
+    /// <c>create</c>: an App never adopts an app Seq already has.
     /// </summary>
     public class InstanceAppPermissions
     {
@@ -15,13 +16,6 @@ namespace Alethic.Seq.Operator.Instance
         [JsonPropertyName("create")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? Create { get; set; }
-
-        /// <summary>
-        /// Allowed to attach to existing apps.
-        /// </summary>
-        [JsonPropertyName("attach")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public bool? Attach { get; set; }
 
     }
 

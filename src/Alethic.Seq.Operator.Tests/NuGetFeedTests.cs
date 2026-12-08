@@ -47,7 +47,7 @@ namespace Alethic.Seq.Operator.Tests
         /// while another location is applied.
         /// </summary>
         [TestMethod]
-        public void AdoptedLocationKeepsSeqsForm()
+        public void EquivalentLocationKeepsSeqsForm()
         {
             var feed = Existing();
             Assert.IsFalse(V1NuGetFeedController.ApplyToApi(feed, new NuGetFeedConf { Location = "HTTPS://nuget.example.com/v3/index.json/" }, null, false));

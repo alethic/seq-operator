@@ -430,10 +430,10 @@ spec:
       key: password
 ```
 
-A NuGetFeed whose `location` matches a feed Seq already has adopts that feed rather than adding a second one, if
-the Instance permits attaching. Its password works like an AppInstance's sensitive settings. Deleting the NuGetFeed
-deletes the feed in Seq, an adopted one included; to keep Seq's own nuget.org feed, leave it out, since an App given
-no feed installs from it anyway.
+A NuGetFeed always creates its own feed in Seq, even when Seq already has one at the same `location`, and deleting
+the NuGetFeed deletes only that feed. Seq's own nuget.org feed needs no NuGetFeed: an App given no feed installs from
+it. Seq won't delete a feed an installed app still uses, so a NuGetFeed being deleted waits until no App uses its
+feed. Its password works like an AppInstance's sensitive settings.
 
 ### Alerts
 
@@ -517,9 +517,10 @@ By default an Instance accepts every kind of resource from its own namespace onl
 resource's namespace decides what it may do. `from` is one of `Same` (the default), `All`, `Selector` or `None`.
 Setting `spec.permissions` replaces the defaults entirely.
 
-Each entry takes `apiKeys`, `alerts`, `signals`, `retentionPolicies`, `nuGetFeeds`, `apps` and `appInstances`, each
-with `create` (create new objects in Seq) and `attach` (adopt existing ones). A kind an entry leaves out may do
-neither. Of the new kinds, only NuGetFeed ever adopts an existing object; Apps and AppInstances are always created.
+Each entry takes `apiKeys`, `alerts`, `signals` and `retentionPolicies`, each with `create` (create new objects in
+Seq) and `attach` (adopt existing ones), and `nuGetFeeds`, `apps` and `appInstances`, each with `create` only: those
+resources never adopt an object Seq already has, so there is nothing to attach to. A kind an entry leaves out may do
+nothing.
 `apiKeys` also controls what a key may be:
 
 | flag | controls | when not set |

@@ -29,7 +29,7 @@ namespace Alethic.Seq.Operator.Tests
         static V1Namespace Namespace(string name) => new() { Metadata = new V1ObjectMeta() { Name = name } };
 
         /// <summary>
-        /// The Instance's own namespace may create every kind, and attach Signals and NuGetFeeds.
+        /// The Instance's own namespace may create every kind, and attach Signals.
         /// </summary>
         [TestMethod]
         public void DefaultsAllowEveryKindInTheSameNamespace()
@@ -41,7 +41,6 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.Signals?.Create));
             Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.Signals?.Attach));
             Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.NuGetFeeds?.Create));
-            Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.NuGetFeeds?.Attach));
             Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.Apps?.Create));
             Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.AppInstances?.Create));
         }

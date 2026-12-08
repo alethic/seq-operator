@@ -141,7 +141,7 @@ namespace Alethic.Seq.Operator.Tests
                 Permissions =
                 [
                     new InstancePermission { Namespaces = new() { From = InstancePermissionNamespaceFrom.Same }, Alerts = new() { Create = true }, Apps = new() { Create = true } },
-                    new InstancePermission { Namespaces = new() { From = InstancePermissionNamespaceFrom.All }, Signals = new() { Attach = true }, AppInstances = new() { Attach = true } },
+                    new InstancePermission { Namespaces = new() { From = InstancePermissionNamespaceFrom.All }, Signals = new() { Attach = true }, AppInstances = new() { Create = true } },
                 ],
             },
             Status = new V1InstanceStatus { Conditions = [new V1EntityCondition { Type = "Ready", Status = "True" }] },

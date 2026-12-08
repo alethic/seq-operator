@@ -60,13 +60,18 @@ namespace Alethic.Seq.Operator
         }
 
         /// <summary>
-        /// Returns <c>true</c> if the given entity can attach to existing Seq objects in the given instance.
+        /// Returns <c>true</c> if the given entity can attach to existing Seq objects in the given instance. Only asked
+        /// when <see cref="FindAsync"/> finds one; a kind that never adopts an existing object keeps this default, which
+        /// permits nothing.
         /// </summary>
         /// <param name="instance"></param>
         /// <param name="entity"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        protected abstract Task<bool> CanAttachFromAsync(V1Instance instance, TEntity entity, CancellationToken cancellationToken);
+        protected virtual Task<bool> CanAttachFromAsync(V1Instance instance, TEntity entity, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(false);
+        }
 
         /// <summary>
         /// Returns <c>true</c> if the given entity can create new Seq objects in the given instance.

@@ -56,17 +56,14 @@ namespace Alethic.Seq.Operator.Instance
             },
             AppInstances = new InstanceAppInstancePermissions()
             {
-                Attach = true,
                 Create = true,
             },
             Apps = new InstanceAppPermissions()
             {
-                Attach = true,
                 Create = true,
             },
             NuGetFeeds = new InstanceNuGetFeedPermissions()
             {
-                Attach = true,
                 Create = true,
             },
             RetentionPolicies = new InstanceRetentionPolicyPermissions()

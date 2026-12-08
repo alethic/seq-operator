@@ -62,9 +62,6 @@ namespace Alethic.Seq.Operator.Apps
         protected override string EntityTypeName => "App";
 
         /// <inheritdoc />
-        protected override Task<bool> CanAttachFromAsync(V1Instance instance, V1App entity, CancellationToken cancellationToken) => instance.CheckPermissionAsync(Lookup, entity, false, p => p.Apps?.Attach, cancellationToken);
-
-        /// <inheritdoc />
         protected override Task<bool> CanCreateFromAsync(V1Instance instance, V1App entity, CancellationToken cancellationToken) => instance.CheckPermissionAsync(Lookup, entity, false, p => p.Apps?.Create, cancellationToken);
 
         /// <inheritdoc />
