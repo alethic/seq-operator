@@ -113,7 +113,10 @@ The operator then:
 1. Creates a Secret, `seq-operator-login`, with an `admin` username, a generated password and a separate
    generated first-run password.
 2. Creates a StatefulSet running Seq with a 32Gi volume, and a Service named after the Instance. Seq is reachable
-   in the cluster at `http://seq.logging.svc.cluster.local`.
+   in the cluster at `http://seq.logging.svc.cluster.local`. Inside the pod Seq listens on port 8080, named `ui`,
+   and on 5341 for ingestion only; the Service's port, 80 unless `service.port` says otherwise, leads to `ui`. The
+   operator builds the address from the cluster domain in its `Seq:Operator:ClusterDomain` setting (environment
+   variable `Seq__Operator__ClusterDomain`), which defaults to `cluster.local`.
 3. Logs in with the first-run password and changes it to the real one.
 4. Creates an ApiKey, `seq-operator`, and uses that key to manage the server from then on.
 
@@ -127,6 +130,12 @@ the Instance; the Secret goes with them.
 
 If the Secret is lost while the volume is kept, the passwords generated in its place can't sign in, and the Instance
 reports that the volume was set up with a different admin password. Restore the Secret, or delete the claim.
+
+`deployment.loginSecretRef` names a login Secret of your own instead, with `username` and `password` keys and,
+optionally, `firstRun`. Seq is set up on an empty volume with `firstRun` if the Secret has it, and with `password`
+if not. When the login Secret changes, the operator deletes the one it generated before only if the new one holds
+the same credentials, as it does when the operator creates it from the old one; otherwise the old Secret is kept,
+since its password may be the only one Seq's data volume accepts.
 
 The `deployment` section adjusts the deployment. It accepts the usual pod settings: `image`, `resources`,
 `env`, `affinity`, `nodeSelector`, `tolerations`, `topologySpreadConstraints`, `imagePullSecrets`, the three
@@ -162,6 +171,33 @@ reports a `DataVolumeShrink` warning event. A claim the storage class won't expa
 `persistence.storageClassName` applies only when the volume is created. The StatefulSet's volume claim template
 keeps the values it was created with, since Kubernetes allows no change to it.
 
+A probe given in `deployment` replaces the operator's own. Point it at the port named `ui`, or at 8080; Seq no longer
+listens on 80 inside the pod.
+
+Seq needs no privilege to listen on its ports, but by default it still runs as root, so that a data volume created by
+an earlier version, whose files root owns, stays writable. To run under the `restricted` Pod Security Standard, set
+`deployment.securityContext` (the container's) and `deployment.podSecurityContext` (the pod's). Each replaces the
+operator's default outright when set:
+
+```yaml
+spec:
+  deployment:
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: [ALL]
+```
+
+`fsGroup` makes the data volume writable by that group. On a new volume that is all Seq needs. On an existing one,
+check that the storage driver applies `fsGroup` to the files already there before switching away from root.
+
 ### Connecting to an existing Seq server
 
 Give an Instance a `remote` section to manage a server the operator didn't deploy. `remote.auth` lists the
@@ -171,7 +207,16 @@ ways to authenticate, tried in order:
 - `login` reads a Secret with `username` and `password` keys. If the password is rejected and the Secret also
   has a `firstRun` key, the operator logs in with that instead and changes the password to `password`.
 
-That second case bootstraps a fresh server. Start Seq with `SEQ_FIRSTRUN_ADMINPASSWORDHASH` set to the hash of
+An Instance with a `remote` section only ever connects to that server. If it can't, the Instance reports the failure;
+it never falls back to a Seq the operator deployed for it earlier.
+
+Adding `remote` to an Instance the operator deployed removes the deployment's StatefulSet, Service, ServiceAccount
+and the operator's ApiKey, and clears `status.deployment`. Seq's data volume (the PersistentVolumeClaim) and the
+login Secret are never deleted: they hold Seq's data and the only password that opens it. Remove `remote` again
+and the operator redeploys Seq on the same volume, with the same Secret. Delete the claim and the Secret yourself
+once the data is no longer needed.
+
+The `login` case bootstraps a fresh server. Start Seq with `SEQ_FIRSTRUN_ADMINPASSWORDHASH` set to the hash of
 the first-run password, and let the operator create its own API key:
 
 ```yaml
@@ -253,12 +298,21 @@ spec:
       automaticallyProvisionAuthenticatedUsers: true
 ```
 
-`auth` accepts one of `local`, `activeDirectory`, `entra` or `oidc`.
+`auth` accepts at most one of `local`, `activeDirectory`, `entra` or `oidc`; an Instance that sets more is rejected.
+An `auth` section that names none leaves Seq's authentication as it is: it never turns authentication off.
+`automaticallyProvisionAuthenticatedUsers` applies on its own. `oidc.scopes` is a list in the spec; Seq stores it
+as one comma-separated string.
 
 Give the OIDC client secret as `clientSecretRef`, and the Entra client key as `clientKeyRef`. Each is a key of a
 Secret in the Instance's namespace. The plain-text `clientSecret` and `clientKey` fields still work but are
 deprecated, since anyone who can read the Instance can read them; set one form or the other, not both. Either way,
 the Instance's status shows `<set>` in place of the value.
+
+Seq never returns the license text, the client secret or the client key, so the operator can't compare them with what
+Seq has. It sends each one when its source changes and records a hash of the source in `status.lastAppliedHashes`.
+For a Secret reference, a change means a new version of the Secret. A value changed in the Seq UI is overwritten only
+when the source changes. As in a pod spec, a `secretKeyRef`, `clientSecretRef` or `clientKeyRef` is required unless it
+sets `optional: true`. The Instance reports a missing Secret or key until it appears.
 
 ### API keys
 
@@ -737,6 +791,11 @@ the object was created in. Deleting by ID there would remove whatever unrelated 
 If the Instance itself is gone or being deleted, the operator tries once and then lets the resource go, leaving the
 object in Seq. Without the Instance it has no way to reach Seq, and holding on would leave the resource, and any
 namespace being deleted with it, stuck in `Terminating`. A deployed Instance takes its Seq server with it anyway.
+
+An Instance being deleted waits until every resource that uses it, and is itself being deleted, has finished, as
+when a whole namespace is deleted. That way those resources can still remove their objects from a remote Seq.
+Resources that use the Instance but aren't being deleted are not waited for. They stay in Kubernetes and their
+objects stay in Seq.
 
 ## Upgrading
 

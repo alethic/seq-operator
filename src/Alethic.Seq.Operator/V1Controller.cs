@@ -220,7 +220,7 @@ namespace Alethic.Seq.Operator
                 return default;
             }
 
-            if (secret.Data.TryGetValue("username", out var usernameBuf) == false)
+            if (secret.Data is null || secret.Data.TryGetValue("username", out var usernameBuf) == false)
             {
                 Logger.LogError("Instance {EntityNamespace}/{EntityName} has missing login username value on secret.", instance.Namespace(), instance.Name());
                 return default;
@@ -232,9 +232,36 @@ namespace Alethic.Seq.Operator
                 return default;
             }
 
-            // create connection
+            // create connection, disposed unless it is returned signed in
             var connection = new SeqConnection(endpoint);
+            try
+            {
+                var result = await SignInAsync(instance, connection, secret.Data, usernameBuf, passwordBuf, cancellationToken);
+                if (result.Connection is null)
+                    connection.Dispose();
 
+                return result;
+            }
+            catch
+            {
+                connection.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Signs <paramref name="connection"/> in with the login Secret's <c>password</c>, falling back to its
+        /// <c>firstRun</c> password and replacing it with <c>password</c> if that is what Seq accepts.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="connection"></param>
+        /// <param name="data"></param>
+        /// <param name="usernameBuf"></param>
+        /// <param name="passwordBuf"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task<LoginResult> SignInAsync(V1Instance instance, SeqConnection connection, System.Collections.Generic.IDictionary<string, byte[]> data, byte[] usernameBuf, byte[] passwordBuf, CancellationToken cancellationToken)
+        {
             // initiate login
             try
             {
@@ -257,7 +284,7 @@ namespace Alethic.Seq.Operator
                 // if we cannot authenticate with the primary password, we might have 'firstRun' password available
                 // if we authenticate with the firstRun password, we should be sure to change the password to the normal one as soon as we succeed
 
-                if (secret.Data.TryGetValue("firstRun", out var firstRunBuf) == false)
+                if (data.TryGetValue("firstRun", out var firstRunBuf) == false)
                 {
                     Logger.LogError(e, "Instance {InstanceNamespace}/{InstanceName} has was unable to authenticate with password, and firstRun was not present.", instance.Namespace(), instance.Name());
                     return new LoginResult(null, true);
@@ -349,7 +376,7 @@ namespace Alethic.Seq.Operator
                 return null;
             }
 
-            if (secret.Data.TryGetValue("token", out var tokenBuf) == false || tokenBuf.Length == 0)
+            if (secret.Data is null || secret.Data.TryGetValue("token", out var tokenBuf) == false || tokenBuf.Length == 0)
             {
                 Logger.LogError("Instance {InstanceNamespace}/{InstanceName} has missing token value on secret.", instance.Namespace(), instance.Name());
                 return null;
@@ -359,8 +386,20 @@ namespace Alethic.Seq.Operator
             var connection = new SeqConnection(endpoint, Encoding.UTF8.GetString(tokenBuf));
 
             // test that connection is usable
-            if (await TestConnectionAsync(connection, cancellationToken) == false)
+            bool usable;
+            try
             {
+                usable = await TestConnectionAsync(connection, cancellationToken);
+            }
+            catch
+            {
+                connection.Dispose();
+                throw;
+            }
+
+            if (usable == false)
+            {
+                connection.Dispose();
                 Logger.LogError("Instance {InstanceNamespace}/{InstanceName} was unable to authenticate with token.", instance.Namespace(), instance.Name());
                 return null;
             }
@@ -437,63 +476,52 @@ namespace Alethic.Seq.Operator
         /// <returns></returns>
         protected async Task<SeqConnection> GetInstanceConnectionAsync(V1Instance instance, CancellationToken cancellationToken)
         {
-            var connection = await Cache.GetOrCreateAsync(InstanceConnectionCache.Key(instance), async entry =>
+            return await InstanceConnectionCache.GetOrCreateAsync(Cache, instance, () => CreateInstanceConnectionAsync(instance, cancellationToken), cancellationToken);
+        }
+
+        /// <summary>
+        /// Creates a new <see cref="SeqConnection"/> for the specified instance: to the remote Seq it names, or else to
+        /// the Seq the operator deployed for it.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task<SeqConnection> CreateInstanceConnectionAsync(V1Instance instance, CancellationToken cancellationToken)
+        {
+            // An Instance naming a remote Seq is only ever connected to that Seq. Its status may still describe a
+            // deployment made before it named one; falling back to that would manage a Seq the Instance no longer
+            // means, silently, whenever the remote one could not be reached.
+            if (instance.Spec.Remote is not null)
+                return await CreateSeqConnectionAsync(instance, instance.Spec.Remote, cancellationToken)
+                    ?? throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not connect to remote Seq {instance.Spec.Remote.Endpoint}.");
+
+            // otherwise, the deployed instance
+            if (instance.Status.Deployment is { Endpoint: string endpoint } && string.IsNullOrWhiteSpace(endpoint) == false)
             {
-                // use specified remote connection(s) if present
-                if (instance.Spec.Remote is not null)
-                {
-                    // search for connection from available connection options
-                    var connection = await CreateSeqConnectionAsync(instance, instance.Spec.Remote, cancellationToken);
-                    if (connection is not null)
-                    {
-                        // cache connection for 1 minute
-                        entry.SetAbsoluteExpiration(TimeSpan.FromMinutes(1));
+                // override connection to deployed endpoint
+                if (instance.Spec.Deployment is { Endpoint: string alternateEndpoint } && string.IsNullOrWhiteSpace(alternateEndpoint) == false)
+                    endpoint = alternateEndpoint;
+
+                // a token is available from the deployment
+                if (instance.Status.Deployment.TokenSecretRef is { } tokenSecretRef)
+                    if (await CreateSeqTokenConnectionAsync(instance, endpoint, tokenSecretRef, cancellationToken) is { } connection)
                         return connection;
-                    }
-                }
 
-                // otherwise, fall back to deployed instance
-                if (instance.Status.Deployment is { Endpoint: string endpoint } && string.IsNullOrWhiteSpace(endpoint) == false)
+                // a login is available from the deployment
+                if (instance.Status.Deployment.LoginSecretRef is { } adminSecretRef)
                 {
-                    // override connection to deployed endpoint
-                    if (instance.Spec.Deployment is { Endpoint: string alternateEndpoint } && string.IsNullOrWhiteSpace(alternateEndpoint) == false)
-                        endpoint = alternateEndpoint;
+                    var login = await LoginAsync(instance, endpoint, adminSecretRef, cancellationToken);
+                    if (login.Connection is { } connection)
+                        return connection;
 
-                    // a token is available from the deployment
-                    if (instance.Status.Deployment.TokenSecretRef is { } tokenSecretRef)
-                    {
-                        var connection = await CreateSeqTokenConnectionAsync(instance, endpoint, tokenSecretRef, cancellationToken);
-                        if (connection is not null)
-                        {
-                            entry.SetAbsoluteExpiration(TimeSpan.FromMinutes(1));
-                            return connection;
-                        }
-                    }
-
-                    // a login is available from the deployment
-                    if (instance.Status.Deployment.LoginSecretRef is { } adminSecretRef)
-                    {
-                        var login = await LoginAsync(instance, endpoint, adminSecretRef, cancellationToken);
-                        if (login.Connection is { } connection)
-                        {
-                            entry.SetAbsoluteExpiration(TimeSpan.FromMinutes(1));
-                            return connection;
-                        }
-
-                        // Seq is up and has an admin password, but not one the Secret holds; retrying won't change
-                        // that, so say what has happened rather than that no connection could be had
-                        if (login.CredentialsRejected)
-                            throw new RetryException(LoginSecretOwnership.CredentialsRejectedMessage(instance, adminSecretRef));
-                    }
+                    // Seq is up and has an admin password, but not one the Secret holds; retrying won't change
+                    // that, so say what has happened rather than that no connection could be had
+                    if (login.CredentialsRejected)
+                        throw new RetryException(LoginSecretOwnership.CredentialsRejectedMessage(instance, adminSecretRef));
                 }
+            }
 
-                throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not retrieve connection.");
-            });
-
-            if (connection is null)
-                throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not retrieve connection.");
-
-            return connection;
+            throw new RetryException($"Instance {instance.Namespace()}/{instance.Name()} could not retrieve connection.");
         }
 
         /// <summary>

@@ -173,6 +173,21 @@ namespace Alethic.Seq.Operator.Instance
         public V1Probe? StartupProbe { get; set; }
 
         /// <summary>
+        /// Security context of the Seq container. Replaces the operator's default, which runs Seq as root so that it
+        /// can use a data volume created by an earlier version, entirely when set.
+        /// </summary>
+        [JsonPropertyName("securityContext")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public V1SecurityContext? SecurityContext { get; set; }
+
+        /// <summary>
+        /// Security context of the Seq pod. Unset by default.
+        /// </summary>
+        [JsonPropertyName("podSecurityContext")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public V1PodSecurityContext? PodSecurityContext { get; set; }
+
+        /// <summary>
         /// The Service through which Seq is reached.
         /// </summary>
         [JsonPropertyName("service")]

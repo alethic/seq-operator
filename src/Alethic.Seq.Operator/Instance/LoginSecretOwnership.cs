@@ -150,6 +150,36 @@ namespace Alethic.Seq.Operator.Instance
         }
 
         /// <summary>
+        /// Returns whether <paramref name="previous"/>, a login Secret the operator created for the Instance under
+        /// another name, can be deleted now that <paramref name="current"/> is the Instance's login Secret: only when
+        /// <paramref name="current"/> holds the same credentials, as it does when it was created from
+        /// <paramref name="previous"/>. Otherwise <paramref name="previous"/> may hold the only admin password Seq's
+        /// data volume accepts, for example when <paramref name="current"/> is a Secret the user supplied, and it is
+        /// kept.
+        /// </summary>
+        /// <param name="previous"></param>
+        /// <param name="current"></param>
+        /// <returns></returns>
+        public static bool CanRetire(V1Secret previous, V1Secret current)
+        {
+            // a Secret without a password never unlocked anything
+            if (previous.Data is null || previous.Data.TryGetValue("password", out var previousPassword) == false)
+                return true;
+
+            if (current.Data is null || current.Data.TryGetValue("password", out var currentPassword) == false)
+                return false;
+
+            if (previousPassword.AsSpan().SequenceEqual(currentPassword) == false)
+                return false;
+
+            // Seq may still hold the first-run password, if the operator never got to change it
+            if (previous.Data.TryGetValue("firstRun", out var previousFirstRun))
+                return current.Data.TryGetValue("firstRun", out var currentFirstRun) && previousFirstRun.AsSpan().SequenceEqual(currentFirstRun);
+
+            return true;
+        }
+
+        /// <summary>
         /// Explains a deployed Instance's login being refused. The operator sets the admin password itself, from the
         /// login Secret, when Seq first starts on an empty volume; if neither password is accepted, the volume was
         /// set up with another Secret's.

@@ -136,14 +136,14 @@ namespace Alethic.Seq.Operator
 
             var secret = await ResolveSecretAsync(secretKeySelector.Name, ns, cancellationToken);
             if (secret is null)
-                if (secretKeySelector.Optional == false)
+                if (secretKeySelector.Optional != true)
                     throw new InvalidOperationException($"Secret selector {secretKeySelector} could not be found.");
                 else
                     return null;
 
             secret.Data ??= new Dictionary<string, byte[]>();
             if (secret.Data.TryGetValue(secretKeySelector.Key, out var buf) == false)
-                if (secretKeySelector.Optional == false)
+                if (secretKeySelector.Optional != true)
                     throw new InvalidOperationException($"Secret selector {secretKeySelector} has missing key value on secret.");
                 else
                     return null;
