@@ -84,9 +84,9 @@ namespace Alethic.Seq.Operator.Signals
         }
 
         /// <inheritdoc />
-        protected override async Task<string?> ValidateUpdateAsync(V1Instance instance, V1Signal entity, V1SignalConf? conf, CancellationToken cancellationToken)
+        protected override Task<string?> ValidateUpdateAsync(V1Instance instance, V1Signal entity, V1SignalConf? conf, CancellationToken cancellationToken)
         {
-            return null;
+            return Task.FromResult(Validate(conf));
         }
 
         /// <inheritdoc />
@@ -106,13 +106,13 @@ namespace Alethic.Seq.Operator.Signals
         /// <inheritdoc />
         protected override async Task UpdateAsync(V1Instance instance, V1Signal entity, SeqConnection api, string id, V1SignalInfo? info, V1SignalConf? conf, string defaultNamespace, CancellationToken cancellationToken)
         {
-            Logger.LogInformation("{EntityTypeName} updating Signal in Seq with id: {Id}", EntityTypeName, id);
-
             var data = await api.Signals.FindAsync(id, cancellationToken: cancellationToken);
             if (ApplyToApi(data, conf))
+            {
+                Logger.LogInformation("{EntityTypeName} updating Signal in Seq with id: {Id}", EntityTypeName, id);
                 await api.Signals.UpdateAsync(data, cancellationToken);
-
-            Logger.LogInformation("{EntityTypeName} successfully updated Signal in Seq with id: {Id}", EntityTypeName, id);
+                Logger.LogInformation("{EntityTypeName} successfully updated Signal in Seq with id: {Id}", EntityTypeName, id);
+            }
         }
 
         /// <inheritdoc />
@@ -165,12 +165,14 @@ namespace Alethic.Seq.Operator.Signals
         };
 
         /// <summary>
-        /// Creates an <see cref="SignalEntity"/> for creating or updating.
+        /// Applies the configuration to a <see cref="SignalEntity"/> for creating or updating, and returns whether that
+        /// changes it. Fields the configuration leaves out are left as they are; <c>filters</c> and <c>columns</c>
+        /// replace what Seq has when they are set.
         /// </summary>
         /// <param name="target"></param>
         /// <param name="conf"></param>
         /// <returns></returns>
-        bool ApplyToApi(SignalEntity target, V1SignalConf? conf)
+        internal static bool ApplyToApi(SignalEntity target, V1SignalConf? conf)
         {
             var changed = false;
 
@@ -208,56 +210,21 @@ namespace Alethic.Seq.Operator.Signals
             }
 
             if (conf.Filters is { } filters)
-                changed |= ApplyToApi(target.Filters, filters);
+            {
+                var desired = ToApi(target.Filters, filters);
+                if (desired.Count != target.Filters.Count || desired.Zip(target.Filters).Any(i => AreEqual(i.First, i.Second) == false))
+                {
+                    target.Filters = desired;
+                    changed = true;
+                }
+            }
 
             if (conf.Columns is { } columns)
-                changed |= ApplyToApi(target.Columns, columns);
-
-            return changed;
-        }
-
-        /// <summary>
-        /// Applies the source filters to the target filter list.
-        /// </summary>
-        /// <param name="target"></param>
-        /// <param name="source"></param>
-        /// <exception cref="NotImplementedException"></exception>
-        bool ApplyToApi(List<DescriptiveFilterPart> target, IList<V1DescriptiveFilter> source)
-        {
-            var changed = false;
-
-            // apply each source item in order
-            for (int i = 0; i < source.Count; i++)
             {
-                var src = source[i];
-                var dst = i < target.Count ? target[i] : null;
-                if (dst is null)
+                var desired = columns.Select(i => new SignalColumnPart() { Expression = i.Expression }).ToList();
+                if (desired.Count != target.Columns.Count || desired.Zip(target.Columns).Any(i => i.First.Expression != i.Second.Expression))
                 {
-                    target.Add(dst = new DescriptiveFilterPart());
-                    changed = true;
-                }
-
-                if (src.Description is not null && dst.Description != src.Description)
-                {
-                    dst.Description = src.Description;
-                    changed = true;
-                }
-
-                if (src.DescriptionIsExcluded is not null && dst.DescriptionIsExcluded != src.DescriptionIsExcluded)
-                {
-                    dst.DescriptionIsExcluded = (bool)src.DescriptionIsExcluded;
-                    changed = true;
-                }
-
-                if (src.Filter is not null && dst.Filter != src.Filter)
-                {
-                    dst.Filter = src.Filter;
-                    changed = true;
-                }
-
-                if (src.FilterNonStrict is not null && dst.FilterNonStrict != src.FilterNonStrict)
-                {
-                    dst.FilterNonStrict = src.FilterNonStrict;
+                    target.Columns = desired;
                     changed = true;
                 }
             }
@@ -266,34 +233,85 @@ namespace Alethic.Seq.Operator.Signals
         }
 
         /// <summary>
-        /// Applies the source columns to the target columns list.
+        /// Returns why the configuration cannot be applied, or <c>null</c> if it can.
         /// </summary>
-        /// <param name="target"></param>
-        /// <param name="source"></param>
-        /// <exception cref="NotImplementedException"></exception>
-        bool ApplyToApi(List<SignalColumnPart> target, IList<V1SignalColumn> source)
+        /// <param name="conf"></param>
+        /// <returns></returns>
+        internal static string? Validate(V1SignalConf? conf)
         {
-            var changed = false;
+            // Seq fails with a server error for a filter without one, however it is otherwise written
+            if (conf?.Filters is { } filters)
+                for (var i = 0; i < filters.Count; i++)
+                    if (string.IsNullOrWhiteSpace(filters[i]?.Filter))
+                        return $"filters[{i}] has no filter";
 
-            // apply each source item in order
-            for (int i = 0; i < source.Count; i++)
+            if (conf?.Columns is { } columns)
+                for (var i = 0; i < columns.Count; i++)
+                    if (string.IsNullOrWhiteSpace(columns[i]?.Expression))
+                        return $"columns[{i}] has no expression";
+
+            return null;
+        }
+
+        /// <summary>
+        /// Builds the filters <paramref name="source"/> asks for. Each takes the place of the filter Seq has with the
+        /// same expression: the one in the same position if it has it, or else the first such one not already taken.
+        /// The fields the source leaves out keep that filter's values, so reordering filters loses nothing.
+        /// </summary>
+        /// <param name="target">The filters Seq has.</param>
+        /// <param name="source">The filters the configuration gives, each with a filter.</param>
+        /// <returns></returns>
+        static List<DescriptiveFilterPart> ToApi(IReadOnlyList<DescriptiveFilterPart> target, IList<V1DescriptiveFilter> source)
+        {
+            var taken = new bool[target.Count];
+            var matched = new DescriptiveFilterPart?[source.Count];
+
+            for (var i = 0; i < source.Count && i < target.Count; i++)
             {
-                var src = source[i];
-                var dst = i < target.Count ? target[i] : null;
-                if (dst is null)
+                if (target[i].Filter == source[i].Filter)
                 {
-                    target.Add(dst = new SignalColumnPart());
-                    changed = true;
-                }
-
-                if (src.Expression is not null && dst.Expression != src.Expression)
-                {
-                    dst.Expression = src.Expression;
-                    changed = true;
+                    matched[i] = target[i];
+                    taken[i] = true;
                 }
             }
 
-            return changed;
+            for (var i = 0; i < source.Count; i++)
+            {
+                if (matched[i] is not null)
+                    continue;
+
+                for (var j = 0; j < target.Count; j++)
+                {
+                    if (taken[j] == false && target[j].Filter == source[i].Filter)
+                    {
+                        matched[i] = target[j];
+                        taken[j] = true;
+                        break;
+                    }
+                }
+            }
+
+            return source.Select((src, i) => new DescriptiveFilterPart()
+            {
+                Filter = src.Filter,
+                FilterNonStrict = src.FilterNonStrict ?? matched[i]?.FilterNonStrict,
+                Description = src.Description ?? matched[i]?.Description,
+                DescriptionIsExcluded = src.DescriptionIsExcluded ?? matched[i]?.DescriptionIsExcluded ?? false,
+            }).ToList();
+        }
+
+        /// <summary>
+        /// Returns whether two filters are the same.
+        /// </summary>
+        /// <param name="a"></param>
+        /// <param name="b"></param>
+        /// <returns></returns>
+        static bool AreEqual(DescriptiveFilterPart a, DescriptiveFilterPart b)
+        {
+            return a.Filter == b.Filter
+                && a.FilterNonStrict == b.FilterNonStrict
+                && a.Description == b.Description
+                && a.DescriptionIsExcluded == b.DescriptionIsExcluded;
         }
 
         /// <summary>
@@ -302,7 +320,7 @@ namespace Alethic.Seq.Operator.Signals
         /// <param name="grouping"></param>
         /// <returns></returns>
         /// <exception cref="NotImplementedException"></exception>
-        global::Seq.Api.Model.Signals.SignalGrouping ToApi(V1SignalGrouping grouping)
+        static global::Seq.Api.Model.Signals.SignalGrouping ToApi(V1SignalGrouping grouping)
         {
             return grouping switch
             {

@@ -16,6 +16,10 @@ namespace Alethic.Seq.Operator.AppInstances
         public string? Id { get; set; }
 
         /// <inheritdoc />
+        [JsonPropertyName("instanceUid")]
+        public string? InstanceUid { get; set; }
+
+        /// <inheritdoc />
         [JsonPropertyName("info")]
         public V1AppInstanceInfo? Info { get; set; }
 

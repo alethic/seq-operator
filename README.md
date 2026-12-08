@@ -91,7 +91,9 @@ All resources are in the `seq.k8s.datalust.co/v1` API group.
 | `Dashboard` | `seqdashboard` | A shared Seq dashboard and its charts. |
 
 Everything other than `Instance` points at an Instance with `spec.instanceRef`, and puts the settings it
-manages under `spec.conf`.
+manages under `spec.conf`. A resource stays with the Instance it was created in: once its object exists in Seq,
+pointing `instanceRef` at another Instance is refused, with the reason in its status. Delete the resource and create
+it again instead; to remove its object from the first Instance too, set `instanceRef` back before deleting it.
 
 ### Deploying Seq
 
@@ -264,6 +266,12 @@ An ApiKey creates a Seq API key and writes it to a Secret with two keys: `endpoi
 `token`, the API key. The Secret is named by `secretRef`, or `<name>-seq-apikey` if that's omitted, and must be in
 the ApiKey's namespace.
 
+If that Secret already exists and the operator didn't create it, it's yours, and the operator never writes to it or
+deletes it. It must hold a `token`, which the key is created with; Seq only shows a token when the key is created, so
+one Seq generated would be lost. If `secretRef` changes to name another Secret, the operator copies the token across
+and deletes the Secret it created before. When the new Secret is your own and holds a different token, the old one
+is kept instead, with a warning in the operator's log, so the key's token is never lost.
+
 ```yaml
 apiVersion: seq.k8s.datalust.co/v1
 kind: ApiKey
@@ -360,6 +368,10 @@ spec:
   conf:
     retentionTime: "30.00:00:00"
 ```
+
+`filters` and `columns` replace what Seq has when they're set; an empty list clears them. Each filter needs a
+`filter`, and each column an `expression`. A filter's `description` and `descriptionIsExcluded`, if left out, are kept
+from the filter Seq has with the same `filter`, wherever it sits in the list.
 
 `retentionTime` is a .NET `TimeSpan`, written `d.hh:mm:ss`.
 
@@ -547,6 +559,8 @@ removed or reordered. The status shows an override's value only where some chann
 `30s`, `5m`, `1h30m` or `24h`. There is no unit for days, and a bare number such as `60` is rejected rather than read
 as days. Status writes them the same way, such as `5m0s`. `select`, `groupBy`,
 `notificationProperties` and `notificationChannels` replace what Seq has when they're set; an empty list clears it.
+Seq trims `where`, `having` and the values and labels in `select` and `groupBy`, so the operator trims them too
+before comparing them with what Seq has.
 The alert's status shows it as Seq has it, with its signals written in Seq's own notation (`,` for "and", `~` for
 "or").
 
@@ -706,11 +720,19 @@ spec:
 The first entry keeps the Instance's own namespace fully privileged. Without it, listing other namespaces would
 take that away.
 
+The permissions are checked on every reconcile, not only when the object is first created or adopted. If an
+Instance stops permitting a namespace to create or attach a kind, that namespace's resources of that kind go to
+`Ready=False` and are no longer applied to Seq, and deleting one leaves its object in Seq.
+
 ### Deletion
 
 Each resource carries a finalizer. Deleting any resource other than an Instance deletes the matching object in
 Seq: an App is uninstalled. If Seq can't be reached, the operator keeps retrying, so a brief outage doesn't leave objects
 behind in Seq.
+
+The operator also lets the resource go without deleting its object, and logs a warning, if the Instance no longer
+permits the resource's namespace to use it (see above), or if `instanceRef` names a different Instance from the one
+the object was created in. Deleting by ID there would remove whatever unrelated object has that ID.
 
 If the Instance itself is gone or being deleted, the operator tries once and then lets the resource go, leaving the
 object in Seq. Without the Instance it has no way to reach Seq, and holding on would leave the resource, and any
@@ -862,7 +884,6 @@ the fields `kubectl apply` set on the CRDs. Fresh installs don't need this.
 
 ## Limitations
 
-- **Signals**: filters and columns removed from the spec are not removed from Seq.
 - **Persistence** (`deployment.persistence`) can't be changed once an Instance is deployed, since Kubernetes
   doesn't allow a StatefulSet's volume claims to change.
 - **Namespace selectors** support `matchLabels` but not `matchExpressions`.

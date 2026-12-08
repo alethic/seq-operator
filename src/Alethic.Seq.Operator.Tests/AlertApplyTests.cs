@@ -157,6 +157,31 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
+        /// Seq trims the where and having clauses and the group by and select columns, so padded ones that otherwise
+        /// match what Seq has change nothing, and a where clause of only whitespace clears Seq's.
+        /// </summary>
+        [TestMethod]
+        public void PaddedExpressionsMatchSeqsTrimmedOnes()
+        {
+            var alert = Existing();
+            var conf = new V1AlertConf
+            {
+                Where = "  Application = 'orders' ",
+                GroupBy = [new() { Value = " Environment ", Label = "env " }],
+                Select = [new() { Value = " count(*)", Label = "count  " }],
+                Having = "count > 0\n",
+            };
+
+            Assert.IsFalse(V1AlertController.ApplyToApi(alert, conf, null, null, false));
+
+            conf.Where = "   ";
+            conf.Having = " count > 1 ";
+            Assert.IsTrue(V1AlertController.ApplyToApi(alert, conf, null, null, false));
+            Assert.IsNull(alert.Where);
+            Assert.AreEqual("count > 1", alert.Having);
+        }
+
+        /// <summary>
         /// An empty where clause clears the one Seq has, and is reported as a change.
         /// </summary>
         [TestMethod]

@@ -14,6 +14,12 @@
         /// </summary>
         string? Id { get; set; }
 
+        /// <summary>
+        /// The UID of the Instance whose Seq holds the object <see cref="Id"/> names. An ID means nothing to any other
+        /// Seq server, so the operator refuses to use it once <c>spec.instanceRef</c> names a different Instance.
+        /// </summary>
+        string? InstanceUid { get; set; }
+
     }
 
 }

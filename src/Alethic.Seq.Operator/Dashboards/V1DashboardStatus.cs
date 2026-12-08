@@ -16,6 +16,10 @@ namespace Alethic.Seq.Operator.Dashboards
         [JsonPropertyName("id")]
         public string? Id { get; set; }
 
+        /// <inheritdoc />
+        [JsonPropertyName("instanceUid")]
+        public string? InstanceUid { get; set; }
+
         /// <summary>
         /// The dashboard as Seq last reported it.
         /// </summary>

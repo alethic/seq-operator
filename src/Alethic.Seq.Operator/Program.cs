@@ -2,6 +2,7 @@ using System.Threading.Tasks;
 
 using Alethic.Seq.Operator.Options;
 
+using KubeOps.Abstractions.Builder;
 using KubeOps.Operator;
 
 using Microsoft.AspNetCore.Builder;
@@ -36,6 +37,13 @@ namespace Alethic.Seq.Operator
                 // retired identifiers that stay registered only so entities already carrying them can drain. Finalizer
                 // attachment is owned by V1Controller instead; see EntityFinalizers.
                 s.AutoAttachFinalizers = false;
+
+                // only one replica reconciles at a time; the others wait to take over. KubeOps names the lease
+                // "<Name>-leader", seq-operator-leader, in the operator's own namespace; the default name is shared
+                // by every KubeOps operator, which would then elect one leader between them. Conversion webhooks are
+                // served by every replica regardless.
+                s.Name = "seq-operator";
+                s.LeaderElectionType = LeaderElectionType.Single;
             }).RegisterComponents();
 
             builder.Services.AddMemoryCache();

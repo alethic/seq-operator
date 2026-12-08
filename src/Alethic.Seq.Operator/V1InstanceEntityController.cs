@@ -83,6 +83,36 @@ namespace Alethic.Seq.Operator
         protected abstract Task<bool> CanCreateFromAsync(V1Instance instance, TEntity entity, CancellationToken cancellationToken);
 
         /// <summary>
+        /// Returns <c>true</c> if the namespace of the given entity may still use the object it is linked to in the given
+        /// instance: if it may create objects there, or attach to existing ones.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="entity"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task<bool> IsPermittedAsync(V1Instance instance, TEntity entity, CancellationToken cancellationToken)
+        {
+            return await CanCreateFromAsync(instance, entity, cancellationToken) || await CanAttachFromAsync(instance, entity, cancellationToken);
+        }
+
+        /// <summary>
+        /// Returns why the object a resource is linked to may not be used with the Instance it now references, or
+        /// <c>null</c> if it may: the object was created in, or adopted from, the Instance with UID
+        /// <paramref name="recordedUid"/>, and an ID means nothing to any other Seq server. A resource that has no UID
+        /// recorded predates the record, and is taken to be in <paramref name="currentUid"/>.
+        /// </summary>
+        /// <param name="recordedUid">The UID recorded in the resource's status.</param>
+        /// <param name="currentUid">The UID of the Instance the resource now references.</param>
+        /// <returns></returns>
+        internal static string? CheckInstanceUid(string? recordedUid, string? currentUid)
+        {
+            if (string.IsNullOrEmpty(recordedUid) || recordedUid == currentUid)
+                return null;
+
+            return $"its object in Seq belongs to the Instance with UID {recordedUid}, not the one spec.instanceRef now names (UID {currentUid}); an object cannot move between Instances, so delete the resource and create it again instead (to remove the object from the old Instance too, set spec.instanceRef back before deleting)";
+        }
+
+        /// <summary>
         /// Gets the <typeparamref name="TInfo"/> for the entity with the given <paramref name="id"/> or returns <c>null</c>.
         /// </summary>
         /// <param name="entity"></param>
@@ -299,10 +329,20 @@ namespace Alethic.Seq.Operator
 
             try
             {
-                // ensure we hold a reference to the tenant
-                var md = entity.EnsureMetadata();
-                var an = md.EnsureAnnotations();
-                an["seq.k8s.datalust.co/instance-uid"] = instance.Uid();
+                // an object already linked must still be in this Instance, and the namespace must still be allowed to
+                // use it: the ID is otherwise used to update, and in the end delete, whatever object it names
+                if (string.IsNullOrWhiteSpace(entity.Status.Id) == false)
+                {
+                    if (CheckInstanceUid(entity.Status.InstanceUid, instance.Uid()) is string mismatch)
+                        throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: {mismatch}");
+
+                    if (await IsPermittedAsync(instance, entity, cancellationToken) == false)
+                        throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: referenced Seq instance does not permit creating from this namespace.");
+
+                    // earlier releases did not record the Instance; take the one the ID has been used with until now
+                    if (string.IsNullOrEmpty(entity.Status.InstanceUid))
+                        entity.Status.InstanceUid = instance.Uid();
+                }
 
                 // we have not resolved a remote entity
                 if (string.IsNullOrWhiteSpace(entity.Status.Id))
@@ -329,6 +369,7 @@ namespace Alethic.Seq.Operator
                         // the ID is the only link to what was just created, and most kinds cannot be found again without it,
                         // so save it now; if that fails, remove the object rather than let the retry create a second one
                         entity.Status.Id = id;
+                        entity.Status.InstanceUid = instance.Uid();
                         try
                         {
                             entity = await Kube.UpdateStatusAsync(entity, cancellationToken);
@@ -345,6 +386,7 @@ namespace Alethic.Seq.Operator
                             throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: referenced Seq instance does not permit attaching from this namespace.");
 
                         entity.Status.Id = entityId;
+                        entity.Status.InstanceUid = instance.Uid();
                         Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} found with {Id}", EntityTypeName, entity.Namespace(), entity.Name(), entity.Status.Id);
 
                         // save the status
@@ -364,6 +406,7 @@ namespace Alethic.Seq.Operator
                     // no matching remote entity that correlates directly with ID, reset and retry to go back to Find/Create
                     Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} not found in Seq, clearing status and scheduling recreation", EntityTypeName, entity.Namespace(), entity.Name());
                     entity.Status.Id = null;
+                    entity.Status.InstanceUid = null;
                     entity.Status.Info = null;
                     entity = await Kube.UpdateStatusAsync(entity, cancellationToken);
                     throw new RetryException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} has missing API object, invalidating.");
@@ -450,6 +493,20 @@ namespace Alethic.Seq.Operator
 
                 instanceDeleting = instance.Metadata.DeletionTimestamp is not null;
 
+                // an ID means nothing to any other Seq server: deleting by it would remove some other object
+                if (string.IsNullOrEmpty(entity.Status.InstanceUid) == false && entity.Status.InstanceUid != instance.Uid())
+                {
+                    Logger.LogWarning("{EntityTypeName} {EntityNamespace}/{EntityName} was linked to {Id} in the Instance with UID {RecordedUid}, but spec.instanceRef now names {InstanceNamespace}/{InstanceName} (UID {InstanceUid}), skipping delete (it is left in the original Instance).", EntityTypeName, entity.Namespace(), entity.Name(), entity.Status.Id, entity.Status.InstanceUid, instance.Namespace(), instance.Name(), instance.Uid());
+                    return ReconciliationResult<TEntity>.Success(entity);
+                }
+
+                // the namespace must still be allowed to use the Instance; otherwise the ID is not its to delete
+                if (await IsPermittedAsync(instance, entity, cancellationToken) == false)
+                {
+                    Logger.LogWarning("{EntityTypeName} {EntityNamespace}/{EntityName} references Seq instance {InstanceNamespace}/{InstanceName}, which no longer permits creating from or attaching from this namespace, skipping delete of {Id} (it is left in Seq).", EntityTypeName, entity.Namespace(), entity.Name(), instance.Namespace(), instance.Name(), entity.Status.Id);
+                    return ReconciliationResult<TEntity>.Success(entity);
+                }
+
                 var api = await GetInstanceConnectionAsync(instance, cancellationToken);
                 if (api is null)
                     throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} failed to retrieve API client.");
@@ -483,33 +540,14 @@ namespace Alethic.Seq.Operator
             }
             catch (RetryException e)
             {
-                try
-                {
-                    Logger.LogError("Retry hit deleting {EntityTypeName} {EntityNamespace}/{EntityName}: {Messge}", EntityTypeName, entity.Namespace(), entity.Name(), e.Message);
-                    await DeletingWarningAsync(entity, "Retry", e.Message, cancellationToken);
-                }
-                catch (Exception e2)
-                {
-                    Logger.LogCritical(e2, "Unexpected exception creating event.");
-                }
-
-                var interval = Options.Reconciliation.RetryInterval;
-                Logger.LogInformation("Rescheduling delete after {TimeSpan}.", interval);
-                return ReconciliationResult<TEntity>.Failure(entity, e.Message, e, interval);
+                Logger.LogError("Retry hit deleting {EntityTypeName} {EntityNamespace}/{EntityName}: {Message}", EntityTypeName, entity.Namespace(), entity.Name(), e.Message);
+                return await RetryAfterFailureAsync(entity, "Deleting", "Retry", e, cancellationToken);
             }
             catch (Exception e)
             {
-                try
-                {
-                    Logger.LogError(e, "Unexpected exception deleting {EntityTypeName} {EntityNamespace}/{EntityName}.", EntityTypeName, entity.Namespace(), entity.Name());
-                    await DeletingWarningAsync(entity, "Unknown", e.Message, cancellationToken);
-                }
-                catch (Exception e2)
-                {
-                    Logger.LogCritical(e2, "Unexpected exception creating event.");
-                }
-
-                throw;
+                // returned rather than thrown, so the delete is retried for as long as it fails rather than dropped
+                Logger.LogError(e, "Unexpected exception deleting {EntityTypeName} {EntityNamespace}/{EntityName}.", EntityTypeName, entity.Namespace(), entity.Name());
+                return await RetryAfterFailureAsync(entity, "Deleting", "Unknown", e, cancellationToken);
             }
         }
 

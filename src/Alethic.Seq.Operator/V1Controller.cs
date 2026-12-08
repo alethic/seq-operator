@@ -105,9 +105,10 @@ namespace Alethic.Seq.Operator
 
     /// <summary>
     /// Base of the operator's controllers. Brings the entity's finalizers up to date, keeps its <c>Ready</c> and
-    /// <c>Healthy</c> conditions, records a Kubernetes event for each reconcile, and schedules the next reconcile after
-    /// <see cref="ReconciliationOptions.Interval"/> on success or <see cref="ReconciliationOptions.RetryInterval"/> on
-    /// failure. Also opens and caches connections to Seq instances, by API key token or by login.
+    /// <c>Healthy</c> conditions, records a Kubernetes event when it becomes ready or fails in a new way, and schedules
+    /// the next reconcile after <see cref="ReconciliationOptions.Interval"/> on success or
+    /// <see cref="ReconciliationOptions.RetryInterval"/> on failure. Also opens and caches connections to Seq instances,
+    /// by API key token or by login.
     /// </summary>
     /// <typeparam name="TEntity">The resource type.</typeparam>
     /// <typeparam name="TSpec">The type of the resource's spec.</typeparam>
@@ -642,11 +643,14 @@ namespace Alethic.Seq.Operator
 
                 // does the actual work of reconciling
                 entity = await Reconcile(entity, cancellationToken);
-                await ReconcileSuccessAsync(entity, cancellationToken);
+
+                // an event only when the resource becomes ready, not on every periodic reconcile
+                if (IsBecomingReady(entity.Status.Conditions.FirstOrDefault(i => i.Type == "Ready")))
+                    await ReconcileSuccessAsync(entity, cancellationToken);
 
                 // update conditions
-                entity = await UpdateStatusAsync(entity, "Ready", "True", null, null, cancellationToken);
-                entity = await UpdateStatusAsync(entity, "Healthy", "True", null, null, cancellationToken);
+                entity = await UpdateConditionAsync(entity, "Ready", "True", null, null, cancellationToken);
+                entity = await UpdateConditionAsync(entity, "Healthy", "True", null, null, cancellationToken);
 
                 // schedule periodic reconciliation to detect external changes (e.g., manual deletion from Seq)
                 var interval = Options.Reconciliation.Interval;
@@ -655,71 +659,109 @@ namespace Alethic.Seq.Operator
             }
             catch (SeqApiException e)
             {
-                try
-                {
-                    Logger.LogError("Seq error hit reconciling {EntityTypeName} {EntityNamespace}/{EntityName}: {Message}", EntityTypeName, entity.Namespace(), entity.Name(), e.Message);
-                    await ReconcileWarningAsync(entity, "Retry", e.Message, cancellationToken);
-
-                    // update conditions
-                    entity = await UpdateStatusAsync(entity, "Ready", "False", e.Message, null, cancellationToken);
-                    entity = await UpdateStatusAsync(entity, "Healthy", "False", e.Message, null, cancellationToken);
-                }
-                catch (Exception e2)
-                {
-                    Logger.LogCritical(e2, "Unexpected exception creating event.");
-                }
-
-                var interval = Options.Reconciliation.RetryInterval;
-                Logger.LogDebug("{EntityTypeName} {Namespace}/{Name} rescheduling next reconciliation in {IntervalSeconds}s", EntityTypeName, entity.Namespace(), entity.Name(), interval.TotalSeconds);
-                return ReconciliationResult<TEntity>.Failure(entity, e.Message, e, interval);
+                Logger.LogError("Seq error hit reconciling {EntityTypeName} {EntityNamespace}/{EntityName}: {Message}", EntityTypeName, entity.Namespace(), entity.Name(), e.Message);
+                return await RetryAfterFailureAsync(entity, "Reconcile", "Retry", e, cancellationToken);
             }
             catch (RetryException e)
             {
-                try
-                {
-                    Logger.LogError("Retry hit reconciling {EntityTypeName} {EntityNamespace}/{EntityName}: {Message}", EntityTypeName, entity.Namespace(), entity.Name(), e.Message);
-                    await ReconcileWarningAsync(entity, "Retry", e.Message, cancellationToken);
-
-                    // update conditions
-                    entity = await UpdateStatusAsync(entity, "Ready", "False", e.Message, null, cancellationToken);
-                    entity = await UpdateStatusAsync(entity, "Healthy", "False", e.Message, null, cancellationToken);
-                }
-                catch (Exception e2)
-                {
-                    Logger.LogCritical(e2, "Unexpected exception creating event.");
-                }
-
-                var interval = Options.Reconciliation.RetryInterval;
-                Logger.LogDebug("{EntityTypeName} {Namespace}/{Name} rescheduling next reconciliation in {IntervalSeconds}s", EntityTypeName, entity.Namespace(), entity.Name(), interval.TotalSeconds);
-                return ReconciliationResult<TEntity>.Failure(entity, e.Message, e, interval);
+                Logger.LogError("Retry hit reconciling {EntityTypeName} {EntityNamespace}/{EntityName}: {Message}", EntityTypeName, entity.Namespace(), entity.Name(), e.Message);
+                return await RetryAfterFailureAsync(entity, "Reconcile", "Retry", e, cancellationToken);
             }
             catch (Exception e)
             {
-                try
-                {
-                    Logger.LogError(e, "Unexpected exception reconciling {EntityTypeName} {EntityNamespace}/{EntityName}: {Message}", EntityTypeName, entity.Namespace(), entity.Name(), e.Message);
-                    await ReconcileWarningAsync(entity, "Error", e.Message, cancellationToken);
-
-                    // update conditions
-                    entity = await UpdateStatusAsync(entity, "Ready", "False", e.Message, null, cancellationToken);
-                    entity = await UpdateStatusAsync(entity, "Healthy", "False", e.Message, null, cancellationToken);
-                }
-                catch (Exception e2)
-                {
-                    Logger.LogCritical(e2, "Unexpected exception creating event.");
-                }
-
-                var interval = Options.Reconciliation.RetryInterval;
-                Logger.LogDebug("{EntityTypeName} {Namespace}/{Name} rescheduling next reconciliation in {IntervalSeconds}s", EntityTypeName, entity.Namespace(), entity.Name(), interval.TotalSeconds);
-                return ReconciliationResult<TEntity>.Failure(entity, e.Message, e, interval);
+                Logger.LogError(e, "Unexpected exception reconciling {EntityTypeName} {EntityNamespace}/{EntityName}: {Message}", EntityTypeName, entity.Namespace(), entity.Name(), e.Message);
+                return await RetryAfterFailureAsync(entity, "Reconcile", "Error", e, cancellationToken);
             }
+        }
+
+        /// <summary>
+        /// Reports a failed attempt to reconcile or delete the entity, and returns the result that schedules the next
+        /// attempt after <see cref="ReconciliationOptions.RetryInterval"/>.
+        /// </summary>
+        /// <remarks>
+        /// The failure is returned rather than thrown: KubeOps requeues a returned result after the delay it asks for,
+        /// every time, but retries a thrown exception only a few times, with a doubling delay, and then drops the entity
+        /// until it next changes. A Seq outage must not leave a resource unreconciled, or stuck in <c>Terminating</c>.
+        /// </remarks>
+        /// <param name="entity"></param>
+        /// <param name="action">The event action: <c>Reconcile</c> or <c>Deleting</c>.</param>
+        /// <param name="reason">The event reason.</param>
+        /// <param name="exception"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        protected async Task<ReconciliationResult<TEntity>> RetryAfterFailureAsync(TEntity entity, string action, string reason, Exception exception, CancellationToken cancellationToken)
+        {
+            try
+            {
+                entity = await ReportFailureAsync(entity, action, reason, exception.Message, cancellationToken);
+            }
+            catch (Exception e2)
+            {
+                Logger.LogCritical(e2, "Unexpected exception reporting failure of {EntityTypeName} {EntityNamespace}/{EntityName}.", EntityTypeName, entity.Namespace(), entity.Name());
+            }
+
+            var interval = Options.Reconciliation.RetryInterval;
+            Logger.LogDebug("{EntityTypeName} {Namespace}/{Name} rescheduling next attempt in {IntervalSeconds}s", EntityTypeName, entity.Namespace(), entity.Name(), interval.TotalSeconds);
+            return ReconciliationResult<TEntity>.Failure(entity, exception.Message, exception, interval);
+        }
+
+        /// <summary>
+        /// Shows a failure in the entity's <c>Ready</c> and <c>Healthy</c> conditions, and records a Warning event for it
+        /// only if <c>Ready</c> does not already show the same failure, so one that persists is reported once rather
+        /// than on every retry. Returns the entity as last written.
+        /// </summary>
+        /// <param name="entity"></param>
+        /// <param name="action"></param>
+        /// <param name="reason"></param>
+        /// <param name="message"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task<TEntity> ReportFailureAsync(TEntity entity, string action, string reason, string message, CancellationToken cancellationToken)
+        {
+            // the attempt may have written the status before it failed, leaving this copy out of date
+            entity = await Kube.GetAsync<TEntity>(entity.Name(), entity.Namespace(), cancellationToken) ?? entity;
+
+            if (IsNewFailure(entity.Status.Conditions.FirstOrDefault(i => i.Type == "Ready"), message))
+            {
+                if (action == "Deleting")
+                    await DeletingWarningAsync(entity, reason, message, cancellationToken);
+                else
+                    await ReconcileWarningAsync(entity, reason, message, cancellationToken);
+            }
+
+            entity = await UpdateConditionAsync(entity, "Ready", "False", message, null, cancellationToken);
+            entity = await UpdateConditionAsync(entity, "Healthy", "False", message, null, cancellationToken);
+            return entity;
+        }
+
+        /// <summary>
+        /// Returns whether a successful reconcile changes the <c>Ready</c> condition, last shown as
+        /// <paramref name="ready"/>, to <c>True</c>, which is when it is worth an event.
+        /// </summary>
+        /// <param name="ready"></param>
+        /// <returns></returns>
+        internal static bool IsBecomingReady(V1EntityCondition? ready)
+        {
+            return ready?.Status != "True";
+        }
+
+        /// <summary>
+        /// Returns whether a failure with <paramref name="message"/> is news, given the <c>Ready</c> condition last shown
+        /// as <paramref name="ready"/>: whether the condition does not already show that failure.
+        /// </summary>
+        /// <param name="ready"></param>
+        /// <param name="message"></param>
+        /// <returns></returns>
+        internal static bool IsNewFailure(V1EntityCondition? ready, string message)
+        {
+            return ready is null || ready.Status != "False" || ready.Error != message;
         }
 
         /// <inheritdoc />
         public abstract Task<ReconciliationResult<TEntity>> DeletedAsync(TEntity entity, CancellationToken cancellationToken);
 
         /// <summary>
-        /// Updates the specified status type.
+        /// Updates the specified condition, writing the status only if that changes it.
         /// </summary>
         /// <param name="entity"></param>
         /// <param name="type"></param>
@@ -727,9 +769,12 @@ namespace Alethic.Seq.Operator
         /// <param name="error"></param>
         /// <param name="message"></param>
         /// <param name="cancellationToken"></param>
-        async Task<TEntity> UpdateStatusAsync(TEntity entity, string type, string status, string? error, string? message, CancellationToken cancellationToken)
+        async Task<TEntity> UpdateConditionAsync(TEntity entity, string type, string status, string? error, string? message, CancellationToken cancellationToken)
         {
             var condition = entity.Status.Conditions.FirstOrDefault(i => i.Type == type);
+            if (condition is not null && condition.Status == status && condition.Error == error && condition.Message == message)
+                return entity;
+
             if (condition is null)
                 entity.Status.Conditions.Add(condition = new V1EntityCondition());
 
