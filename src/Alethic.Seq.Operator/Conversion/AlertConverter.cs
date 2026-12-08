@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.Versioning;
 
 using Alethic.Seq.Operator.Alerts;
+using Alethic.Seq.Operator.Shared;
 
 using KubeOps.Operator.Web.Webhooks.Conversion;
 
@@ -46,7 +48,7 @@ namespace Alethic.Seq.Operator.Conversion
                     Select = info.Select,
                     Having = info.Having,
                     NotificationLevel = info.NotificationLevel,
-                    NotificationProperties = info.NotificationProperties,
+                    NotificationProperties = info.NotificationProperties?.ToDictionary(i => i.Key, i => EventPropertyValues.FromText(i.Value)),
                     SuppressionTime = info.SuppressionTime,
                 } : null;
                 result.Status.Conditions = from.Status?.Conditions ?? [];
@@ -73,7 +75,7 @@ namespace Alethic.Seq.Operator.Conversion
                     Select = info.Select,
                     Having = info.Having,
                     NotificationLevel = info.NotificationLevel,
-                    NotificationProperties = info.NotificationProperties,
+                    NotificationProperties = info.NotificationProperties?.ToDictionary(i => i.Key, i => EventPropertyValues.ToText(i.Value)),
                     SuppressionTime = info.SuppressionTime,
                 } : null;
                 result.Status.Conditions = to.Status?.Conditions ?? [];

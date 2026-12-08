@@ -121,7 +121,7 @@ namespace Alethic.Seq.Operator.Tests
         [TestMethod]
         public void EmptyListsAreValid()
         {
-            var conf = new AlertConf { GroupBy = [], Select = [], NotificationChannels = [], NotificationProperties = new Dictionary<string, string?>() };
+            var conf = new AlertConf { GroupBy = [], Select = [], NotificationChannels = [], NotificationProperties = new Dictionary<string, System.Text.Json.Nodes.JsonNode?>() };
             Assert.IsNull(conf.Validate());
         }
 

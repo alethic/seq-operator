@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Nodes;
 
 using Alethic.Seq.Operator.Alerts;
 using Alethic.Seq.Operator.Shared;
@@ -96,7 +97,7 @@ namespace Alethic.Seq.Operator.Tests
                 Select = [new() { Value = "count(*)", Label = "count" }],
                 Having = "count > 0",
                 NotificationLevel = Alethic.Seq.Operator.Shared.LogEventLevel.Warning,
-                NotificationProperties = new Dictionary<string, string?> { ["Team"] = "payments" },
+                NotificationProperties = new Dictionary<string, JsonNode?> { ["Team"] = "payments" },
                 NotificationChannels = [new() { AppInstanceRef = new() { Id = "appinstance-1" }, Message = "Errors!", IncludeContributingEvents = true, IncludedContributingEventLimit = 10, AppSettingOverrides = [new() { Name = "To", Value = "ops@example.com" }, new() { Name = "Password", Value = "s3cret" }] }],
                 SuppressionTime = "01:00:00",
             };
@@ -201,15 +202,16 @@ namespace Alethic.Seq.Operator.Tests
             {
                 Select = [new() { Value = "count(*)", Label = "count" }, new() { Value = "max(Elapsed)", Label = "slowest" }],
                 GroupBy = [],
-                NotificationProperties = new Dictionary<string, string?> { ["Severity"] = "high" },
+                NotificationProperties = new Dictionary<string, JsonNode?> { ["Severity"] = "high", ["Level"] = 3, ["Pager"] = new JsonObject { ["Escalate"] = true } },
             };
 
             Assert.IsTrue(V1AlertController.ApplyToApi(alert, conf, null, null, false));
             Assert.AreEqual(2, alert.Select.Count);
             Assert.AreEqual("slowest", alert.Select[1].Label);
             Assert.AreEqual(0, alert.GroupBy.Count);
-            Assert.AreEqual(1, alert.NotificationProperties.Count);
+            Assert.AreEqual(3, alert.NotificationProperties.Count);
             Assert.AreEqual("Severity", alert.NotificationProperties[0].Name);
+            Assert.AreEqual("{\"Escalate\":true}", Newtonsoft.Json.JsonConvert.SerializeObject(alert.NotificationProperties[2].Value));
         }
 
         /// <summary>
@@ -319,7 +321,7 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// Status info keeps only the first value of a repeated notification property and gives other values as text,
+        /// Status info keeps only the first value of a repeated notification property and keeps each value's JSON type,
         /// renders the signal expression and time grouping, and redacts overrides read from a Secret and those Seq does
         /// not return.
         /// </summary>
@@ -332,8 +334,8 @@ namespace Alethic.Seq.Operator.Tests
 
             var info = V1AlertController.ToInfo(alert, channels);
             Assert.AreEqual(2, info.NotificationProperties!.Count);
-            Assert.AreEqual("payments", info.NotificationProperties["Team"]);
-            Assert.AreEqual("3", info.NotificationProperties["Count"]);
+            Assert.AreEqual("\"payments\"", info.NotificationProperties["Team"]!.ToJsonString());
+            Assert.AreEqual("3", info.NotificationProperties["Count"]!.ToJsonString());
             Assert.AreEqual("signal-1", info.SignalExpression);
             Assert.AreEqual("00:01:00", info.TimeGrouping);
             Assert.AreEqual("channel-1", info.NotificationChannels![0].Id);

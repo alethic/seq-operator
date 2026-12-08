@@ -1,8 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 using Alethic.Seq.Operator.Shared;
+
+using KubeOps.Abstractions.Entities.Attributes;
 
 namespace Alethic.Seq.Operator.Alerts
 {
@@ -92,11 +95,13 @@ namespace Alethic.Seq.Operator.Alerts
         public LogEventLevel? NotificationLevel { get; set; }
 
         /// <summary>
-        /// Properties attached to the notifications the alert sends.
+        /// Properties attached to the notifications the alert sends, by name. A value may be any JSON value: a string,
+        /// number, boolean, null, object or array.
         /// </summary>
         [JsonPropertyName("notificationProperties")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public IDictionary<string, string?>? NotificationProperties { get; set; }
+        [PreserveUnknownFields]
+        public IDictionary<string, JsonNode?>? NotificationProperties { get; set; }
 
         /// <summary>
         /// The Seq apps that receive the alert's notifications.

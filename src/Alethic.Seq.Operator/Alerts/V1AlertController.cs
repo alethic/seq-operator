@@ -213,7 +213,7 @@ namespace Alethic.Seq.Operator.Alerts
                 Select = source.Select.Select(i => new AlertSelectColumn() { Label = i.Label, Value = i.Value, }).ToList(),
                 Having = source.Having,
                 NotificationLevel = SeqApiMapping.ToInfo(source.NotificationLevel),
-                NotificationProperties = SeqApiMapping.ToDictionary(source.NotificationProperties),
+                NotificationProperties = EventPropertyValues.ToDictionary(source.NotificationProperties),
                 NotificationChannels = source.NotificationChannels.Select(i => ToInfo(i, plainValues)).ToList(),
                 SuppressionTime = SeqApiMapping.ToInfo(source.SuppressionTime),
             };
@@ -336,9 +336,9 @@ namespace Alethic.Seq.Operator.Alerts
                 changed = true;
             }
 
-            if (conf.NotificationProperties is { } properties && AreEqual(SeqApiMapping.ToDictionary(target.NotificationProperties), properties) == false)
+            if (conf.NotificationProperties is { } properties && EventPropertyValues.AreEqual(EventPropertyValues.ToDictionary(target.NotificationProperties), properties) == false)
             {
-                target.NotificationProperties = properties.Select(i => new EventPropertyPart(i.Key, i.Value)).ToList();
+                target.NotificationProperties = EventPropertyValues.ToApi(properties);
                 changed = true;
             }
 
@@ -463,17 +463,6 @@ namespace Alethic.Seq.Operator.Alerts
                 && desired.IncludeContributingEvents == actual.IncludeContributingEvents
                 && desired.IncludedContributingEventLimit == actual.IncludedContributingEventLimit
                 && AppSettingValues.AreEqual(ToNullable(actual.NotificationAppSettingOverrides), ToNullable(desired.NotificationAppSettingOverrides));
-        }
-
-        /// <summary>
-        /// Returns whether two dictionaries hold the same entries.
-        /// </summary>
-        /// <param name="a"></param>
-        /// <param name="b"></param>
-        /// <returns></returns>
-        static bool AreEqual(IDictionary<string, string?> a, IDictionary<string, string?> b)
-        {
-            return a.Count == b.Count && a.All(i => b.TryGetValue(i.Key, out var value) && value == i.Value);
         }
 
     }

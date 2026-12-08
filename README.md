@@ -501,6 +501,10 @@ The operands of a `union` or `intersection` can themselves be a `union` or `inte
 expression can be an "and" of "or"s, as above, or an "or" of "and"s. `signalExpression: {}` means no signals.
 AppInstance's `streamedSignalExpression` works the same way.
 
+`notificationProperties` are attached to every notification the alert sends, for apps to route or label on. A value
+can be any JSON value, not just a string: `Count: 3`, `Paging: true` or a nested object all reach Seq with their
+types.
+
 `notificationChannels` lists the app instances that receive the alert's notifications. Each gives one in
 `appInstanceRef`, by AppInstance resource `name` or by the `id` of an app instance already in Seq.
 `appSettingOverrides` takes the same entries as an AppInstance's `settings`, Secrets included, and only works for
