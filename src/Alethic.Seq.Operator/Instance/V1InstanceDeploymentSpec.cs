@@ -20,6 +20,14 @@ namespace Alethic.Seq.Operator.Instance
         public string? Endpoint { get; set; }
 
         /// <summary>
+        /// The address people reach Seq at, such as its public URL, which Seq uses in the links it builds and for
+        /// sign-in redirects. Defaults to the Service's address in the cluster.
+        /// </summary>
+        [JsonPropertyName("canonicalUri")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? CanonicalUri { get; set; }
+
+        /// <summary>
         /// Secret to use for the 'admin' login.
         /// </summary>
         [JsonPropertyName("loginSecretRef")]
