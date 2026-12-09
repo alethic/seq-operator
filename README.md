@@ -144,7 +144,7 @@ since its password may be the only one Seq's data volume accepts.
 
 The `deployment` section adjusts the deployment. It accepts the usual pod settings: `image`, `resources`,
 `env`, `affinity`, `nodeSelector`, `tolerations`, `topologySpreadConstraints`, `imagePullSecrets`, the three
-probe types, `annotations` and `labels`. It also takes `persistence` and `service`:
+probe types, `annotations` and `labels`. It also takes `persistence`, `service` and `canonicalUri`:
 
 ```yaml
 apiVersion: seq.k8s.datalust.co/v1
@@ -164,7 +164,13 @@ spec:
       capacity: 100Gi
     service:
       type: LoadBalancer
+    canonicalUri: https://seq.example.com/
 ```
+
+`canonicalUri` is the address people reach Seq at, which Seq uses in the links it builds, in alert notifications for
+example, and to send people back after signing in with Entra ID. It defaults to the Service's address in the cluster;
+set it when Seq is published at another address, through an ingress or gateway. The operator still reaches Seq at the
+Service.
 
 Pin `image` to a specific Seq version. The default, `datalust/seq:latest`, can upgrade Seq whenever the pod is
 rescheduled.

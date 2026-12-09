@@ -134,6 +134,18 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
+        /// A canonical URI given on the deployment replaces the Service's address.
+        /// </summary>
+        [TestMethod]
+        public void CanonicalUriIsTheOneGiven()
+        {
+            var container = Container(Controller(), new V1InstanceDeploymentSpec() { CanonicalUri = "https://seq.example.com/" });
+
+            Assert.AreEqual("https://seq.example.com/", Env(container, "SEQ_API_CANONICALURI"));
+            Assert.AreEqual(1, container.Env.Count(i => i.Name == "SEQ_API_CANONICALURI"));
+        }
+
+        /// <summary>
         /// The Service's port, whatever it is, leads to the container's UI port.
         /// </summary>
         [TestMethod]

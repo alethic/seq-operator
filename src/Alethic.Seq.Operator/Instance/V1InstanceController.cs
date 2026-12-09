@@ -714,7 +714,7 @@ namespace Alethic.Seq.Operator.Instance
             container.Env ??= new List<V1EnvVar>();
             container.Env.Clear();
             container.Env.Add(new V1EnvVar() { Name = "ACCEPT_EULA", Value = "Y" });
-            container.Env.Add(new V1EnvVar() { Name = "SEQ_API_CANONICALURI", Value = InstanceSettings.ServiceEndpoint(service.Name(), service.Namespace(), Options.ClusterDomain, ServicePort(deployment)) });
+            container.Env.Add(new V1EnvVar() { Name = "SEQ_API_CANONICALURI", Value = deployment.CanonicalUri ?? InstanceSettings.ServiceEndpoint(service.Name(), service.Namespace(), Options.ClusterDomain, ServicePort(deployment)) });
             container.Env.Add(new V1EnvVar() { Name = "SEQ_API_LISTENURIS", Value = $"http://localhost:{ContainerUiPort},http://localhost:{ContainerIngestionPort}" });
             container.Env.Add(new V1EnvVar() { Name = "SEQ_FIRSTRUN_ADMINUSERNAME", ValueFrom = new V1EnvVarSource() { SecretKeyRef = new V1SecretKeySelector() { Key = "username", Name = adminSecret.Name(), Optional = false } } });
 
