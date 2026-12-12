@@ -296,22 +296,6 @@ namespace Alethic.Seq.Operator.Instance
         internal const int ContainerIngestionPort = 5341;
 
         /// <summary>
-        /// Name of the pod volume holding the ServiceAccount token projected for workload identity.
-        /// </summary>
-        internal const string WorkloadIdentityVolumeName = "workload-identity-token";
-
-        /// <summary>
-        /// Folder the workload identity token is mounted in: where the Azure Workload Identity webhook puts it, so that
-        /// anything written for that finds it too.
-        /// </summary>
-        internal const string WorkloadIdentityMountPath = "/var/run/secrets/azure/tokens";
-
-        /// <summary>
-        /// Name of the workload identity token's file in <see cref="WorkloadIdentityMountPath"/>.
-        /// </summary>
-        internal const string WorkloadIdentityTokenFileName = "azure-identity-token";
-
-        /// <summary>
         /// Queries for the deployment object of the specified type and component name.
         /// </summary>
         /// <typeparam name="T"></typeparam>
@@ -740,10 +724,6 @@ namespace Alethic.Seq.Operator.Instance
             if ((LoginSecretValue(adminSecret, "firstRun") ?? LoginSecretValue(adminSecret, "password")) is { } firstRun)
                 container.Env.Add(new V1EnvVar() { Name = "SEQ_FIRSTRUN_ADMINPASSWORDHASH", Value = CalculatePasswordHash(instance, firstRun) });
 
-            // Seq reads a federated token from the file this names, for Entra ID's SignedAssertionFile credential type
-            if (deployment.WorkloadIdentity is not null)
-                container.Env.Add(new V1EnvVar() { Name = "AZURE_FEDERATED_TOKEN_FILE", Value = $"{WorkloadIdentityMountPath}/{WorkloadIdentityTokenFileName}" });
-
             if (deployment.Env is { Count: > 0 } env)
                 foreach (var i in env)
                     container.Env.Add(i);
@@ -768,38 +748,6 @@ namespace Alethic.Seq.Operator.Instance
             container.VolumeMounts ??= new List<V1VolumeMount>(0);
             container.VolumeMounts.Clear();
             container.VolumeMounts.Add(new V1VolumeMount() { MountPath = "/data", Name = LoginSecretOwnership.DataVolumeClaimTemplateName });
-
-            // The ServiceAccount's token for workload identity, projected for the audience the identity provider
-            // expects. The kubelet replaces it before it expires, and Seq reads it afresh at each sign-in.
-            template.Spec.Volumes = template.Spec.Volumes?.Where(i => i.Name != WorkloadIdentityVolumeName).ToList();
-            if (deployment.WorkloadIdentity is { } workloadIdentity)
-            {
-                template.Spec.Volumes ??= new List<V1Volume>();
-                template.Spec.Volumes.Add(new V1Volume()
-                {
-                    Name = WorkloadIdentityVolumeName,
-                    Projected = new V1ProjectedVolumeSource()
-                    {
-                        Sources = new List<V1VolumeProjection>()
-                        {
-                            new V1VolumeProjection()
-                            {
-                                ServiceAccountToken = new V1ServiceAccountTokenProjection()
-                                {
-                                    Audience = workloadIdentity.Audience ?? V1InstanceDeploymentWorkloadIdentitySpec.DefaultAudience,
-                                    ExpirationSeconds = workloadIdentity.ExpirationSeconds ?? V1InstanceDeploymentWorkloadIdentitySpec.DefaultExpirationSeconds,
-                                    Path = WorkloadIdentityTokenFileName,
-                                },
-                            },
-                        },
-                    },
-                });
-
-                container.VolumeMounts.Add(new V1VolumeMount() { MountPath = WorkloadIdentityMountPath, Name = WorkloadIdentityVolumeName, ReadOnlyProperty = true });
-            }
-
-            if (template.Spec.Volumes is { Count: 0 })
-                template.Spec.Volumes = null;
 
             // A probe given on the deployment replaces ours outright rather than merging into it. Merging would let a
             // caller set one field and silently inherit the rest of ours, so the probe they read back would be neither
@@ -976,7 +924,7 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="resource"></param>
         /// <param name="entity"></param>
         /// <returns></returns>
-        T ApplyDeploymentResource<T>(V1Instance instance, V1InstanceDeploymentSpec deployment, string resource, T entity)
+        internal T ApplyDeploymentResource<T>(V1Instance instance, V1InstanceDeploymentSpec deployment, string resource, T entity)
             where T : IMetadata<V1ObjectMeta>
         {
             var m = entity.EnsureMetadata();
@@ -991,6 +939,19 @@ namespace Alethic.Seq.Operator.Instance
             // apply deployment annotations
             if (deployment.Annotations is { } deploymentAnnotations)
                 foreach (var kvp in deploymentAnnotations)
+                    a[kvp.Key] = kvp.Value;
+
+            // apply the labels and annotations meant for this object alone
+            if (resource == "service-account" && deployment.ServiceAccountAnnotations is { } serviceAccountAnnotations)
+                foreach (var kvp in serviceAccountAnnotations)
+                    a[kvp.Key] = kvp.Value;
+
+            if (resource == "pod" && deployment.PodLabels is { } podLabels)
+                foreach (var kvp in podLabels)
+                    l[kvp.Key] = kvp.Value;
+
+            if (resource == "pod" && deployment.PodAnnotations is { } podAnnotations)
+                foreach (var kvp in podAnnotations)
                     a[kvp.Key] = kvp.Value;
 
             // apply component labels

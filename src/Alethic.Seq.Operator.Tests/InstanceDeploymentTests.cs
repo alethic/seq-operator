@@ -146,80 +146,83 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// Workload identity projects the ServiceAccount's token for Entra ID's audience, for an hour, and names its file
-        /// in <c>AZURE_FEDERATED_TOKEN_FILE</c>.
+        /// Pod labels and annotations go on the pod alone, beside the deployment's own, which every object gets.
         /// </summary>
         [TestMethod]
-        public void WorkloadIdentityProjectsTheToken()
+        public void PodLabelsAndAnnotationsGoOnThePod()
         {
-            V1PodSpec? pod = null;
-            var container = Container(Controller(), new V1InstanceDeploymentSpec() { WorkloadIdentity = new V1InstanceDeploymentWorkloadIdentitySpec() }, inspect: i => pod = i);
+            var deployment = new V1InstanceDeploymentSpec()
+            {
+                Labels = new Dictionary<string, string>() { ["team"] = "logging" },
+                PodLabels = new Dictionary<string, string>() { ["azure.workload.identity/use"] = "true" },
+                PodAnnotations = new Dictionary<string, string>() { ["azure.workload.identity/service-account-token-expiration"] = "3600" },
+            };
 
-            var volume = pod!.Volumes.Single(i => i.Name == "workload-identity-token");
-            var token = volume.Projected.Sources.Single().ServiceAccountToken;
-            Assert.AreEqual("api://AzureADTokenExchange", token.Audience);
-            Assert.AreEqual(3600, token.ExpirationSeconds);
-            Assert.AreEqual("azure-identity-token", token.Path);
-
-            var mount = container.VolumeMounts.Single(i => i.Name == "workload-identity-token");
-            Assert.AreEqual("/var/run/secrets/azure/tokens", mount.MountPath);
-            Assert.IsTrue(mount.ReadOnlyProperty);
-
-            Assert.AreEqual("/var/run/secrets/azure/tokens/azure-identity-token", Env(container, "AZURE_FEDERATED_TOKEN_FILE"));
-        }
-
-        /// <summary>
-        /// The audience and lifetime of the token are the ones given.
-        /// </summary>
-        [TestMethod]
-        public void WorkloadIdentityTakesTheAudienceAndLifetimeGiven()
-        {
-            V1PodSpec? pod = null;
-            Container(Controller(), new V1InstanceDeploymentSpec() { WorkloadIdentity = new V1InstanceDeploymentWorkloadIdentitySpec() { Audience = "sts.example.com", ExpirationSeconds = 7200 } }, inspect: i => pod = i);
-
-            var token = pod!.Volumes.Single().Projected.Sources.Single().ServiceAccountToken;
-            Assert.AreEqual("sts.example.com", token.Audience);
-            Assert.AreEqual(7200, token.ExpirationSeconds);
-        }
-
-        /// <summary>
-        /// Without workload identity, the pod has no token volume and no <c>AZURE_FEDERATED_TOKEN_FILE</c>.
-        /// </summary>
-        [TestMethod]
-        public void NoWorkloadIdentityNoToken()
-        {
-            V1PodSpec? pod = null;
-            var container = Container(Controller(), new V1InstanceDeploymentSpec(), inspect: i => pod = i);
-
-            Assert.IsNull(pod!.Volumes);
-            Assert.IsFalse(container.VolumeMounts.Any(i => i.Name == "workload-identity-token"));
-            Assert.IsNull(Env(container, "AZURE_FEDERATED_TOKEN_FILE"));
-        }
-
-        /// <summary>
-        /// Applying workload identity again keeps one token volume, and taking it away removes the volume, its mount
-        /// and the variable.
-        /// </summary>
-        [TestMethod]
-        public void WorkloadIdentityIsReappliedAndRemoved()
-        {
             var controller = Controller();
-            var instance = Instance();
-            var service = V1InstanceController.ApplyDeploymentService(instance, new V1InstanceDeploymentSpec(), new V1Service() { Metadata = new V1ObjectMeta() { NamespaceProperty = "logging", Name = "seq" } });
-            var secret = LoginSecret(("username", "admin"), ("password", "p"), ("firstRun", "f"));
-            var account = new V1ServiceAccount() { Metadata = new V1ObjectMeta() { NamespaceProperty = "logging", Name = "seq-server" } };
-            var set = new V1StatefulSet() { Metadata = new V1ObjectMeta() { NamespaceProperty = "logging", Name = "seq-server" } };
-            var withIdentity = new V1InstanceDeploymentSpec() { WorkloadIdentity = new V1InstanceDeploymentWorkloadIdentitySpec() };
+            var pod = controller.ApplyDeploymentResource(Instance(), deployment, "pod", new V1PodTemplateSpec());
+            Assert.AreEqual("true", pod.Metadata.Labels["azure.workload.identity/use"]);
+            Assert.AreEqual("logging", pod.Metadata.Labels["team"]);
+            Assert.AreEqual("3600", pod.Metadata.Annotations["azure.workload.identity/service-account-token-expiration"]);
 
-            controller.ApplyDeploymentStatefulSet(instance, withIdentity, set, secret, account, service);
-            controller.ApplyDeploymentStatefulSet(instance, withIdentity, set, secret, account, service);
-            Assert.AreEqual(1, set.Spec.Template.Spec.Volumes.Count(i => i.Name == "workload-identity-token"));
+            var service = controller.ApplyDeploymentResource(Instance(), deployment, "service", new V1Service());
+            Assert.IsFalse(service.Metadata.Labels.ContainsKey("azure.workload.identity/use"));
+            Assert.IsFalse(service.Metadata.Annotations.ContainsKey("azure.workload.identity/service-account-token-expiration"));
+            Assert.AreEqual("logging", service.Metadata.Labels["team"]);
+        }
 
-            controller.ApplyDeploymentStatefulSet(instance, new V1InstanceDeploymentSpec(), set, secret, account, service);
-            var container = set.Spec.Template.Spec.Containers.Single(i => i.Name == "seq");
-            Assert.IsNull(set.Spec.Template.Spec.Volumes);
-            Assert.IsFalse(container.VolumeMounts.Any(i => i.Name == "workload-identity-token"));
-            Assert.IsNull(Env(container, "AZURE_FEDERATED_TOKEN_FILE"));
+        /// <summary>
+        /// A pod label can't replace the labels the StatefulSet selects the pod by.
+        /// </summary>
+        [TestMethod]
+        public void PodLabelsKeepTheSelectorLabels()
+        {
+            var deployment = new V1InstanceDeploymentSpec()
+            {
+                PodLabels = new Dictionary<string, string>() { ["seq.k8s.datalust.co/instance"] = "other", ["seq.k8s.datalust.co/resource"] = "other" },
+            };
+
+            var pod = Controller().ApplyDeploymentResource(Instance(), deployment, "pod", new V1PodTemplateSpec());
+            Assert.AreEqual("seq", pod.Metadata.Labels["seq.k8s.datalust.co/instance"]);
+            Assert.AreEqual("pod", pod.Metadata.Labels["seq.k8s.datalust.co/resource"]);
+        }
+
+        /// <summary>
+        /// ServiceAccount annotations go on the ServiceAccount alone.
+        /// </summary>
+        [TestMethod]
+        public void ServiceAccountAnnotationsGoOnTheServiceAccount()
+        {
+            var deployment = new V1InstanceDeploymentSpec()
+            {
+                ServiceAccountAnnotations = new Dictionary<string, string>() { ["azure.workload.identity/client-id"] = "00000000-0000-0000-0000-000000000001" },
+            };
+
+            var controller = Controller();
+            var account = controller.ApplyDeploymentResource(Instance(), deployment, "service-account", new V1ServiceAccount());
+            Assert.AreEqual("00000000-0000-0000-0000-000000000001", account.Metadata.Annotations["azure.workload.identity/client-id"]);
+
+            var pod = controller.ApplyDeploymentResource(Instance(), deployment, "pod", new V1PodTemplateSpec());
+            Assert.IsFalse(pod.Metadata.Annotations.ContainsKey("azure.workload.identity/client-id"));
+        }
+
+        /// <summary>
+        /// The pod labels reach the StatefulSet's pod template.
+        /// </summary>
+        [TestMethod]
+        public void PodLabelsReachThePodTemplate()
+        {
+            var deployment = new V1InstanceDeploymentSpec() { PodLabels = new Dictionary<string, string>() { ["azure.workload.identity/use"] = "true" } };
+            var service = V1InstanceController.ApplyDeploymentService(Instance(), deployment, new V1Service() { Metadata = new V1ObjectMeta() { NamespaceProperty = "logging", Name = "seq" } });
+            var set = Controller().ApplyDeploymentStatefulSet(
+                Instance(),
+                deployment,
+                new V1StatefulSet() { Metadata = new V1ObjectMeta() { NamespaceProperty = "logging", Name = "seq-server" } },
+                LoginSecret(("username", "admin"), ("password", "p"), ("firstRun", "f")),
+                new V1ServiceAccount() { Metadata = new V1ObjectMeta() { NamespaceProperty = "logging", Name = "seq-server" } },
+                service);
+
+            Assert.AreEqual("true", set.Spec.Template.Metadata.Labels["azure.workload.identity/use"]);
+            Assert.IsFalse(set.Metadata.Labels?.ContainsKey("azure.workload.identity/use") ?? false);
         }
 
         /// <summary>

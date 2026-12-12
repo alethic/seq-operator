@@ -144,8 +144,7 @@ since its password may be the only one Seq's data volume accepts.
 
 The `deployment` section adjusts the deployment. It accepts the usual pod settings: `image`, `resources`,
 `env`, `affinity`, `nodeSelector`, `tolerations`, `topologySpreadConstraints`, `imagePullSecrets`, the three
-probe types, `annotations` and `labels`. It also takes `persistence`, `service`, `canonicalUri` and
-`workloadIdentity`:
+probe types, `annotations` and `labels`. It also takes `persistence`, `service` and `canonicalUri`:
 
 ```yaml
 apiVersion: seq.k8s.datalust.co/v1
@@ -214,20 +213,25 @@ it without it, whatever port it listens on. The `restricted` standard allows add
 `fsGroup` makes the data volume writable by that group. On a new volume that is all Seq needs. On an existing one,
 check that the storage driver applies `fsGroup` to the files already there before switching away from root.
 
-#### Signing in to Entra ID without a client secret
+#### Workload identity
 
-Seq 2026.2 and later can prove who it is to Entra ID with a federated token instead of a client secret.
-`deployment.workloadIdentity` gives the Seq pod its ServiceAccount's token, projected for Entra ID's audience,
-`api://AzureADTokenExchange`, and sets `AZURE_FEDERATED_TOKEN_FILE` to its file. The kubelet replaces the token before
-it expires, and Seq reads it again at each sign-in. With `credentialType: SignedAssertionFile`, Seq sends that token in
-place of the client secret, so no client key is given:
+`deployment.labels` and `deployment.annotations` go on every object the operator creates for the Instance.
+`deployment.serviceAccountAnnotations` goes on the ServiceAccount alone, and `deployment.podLabels` and
+`deployment.podAnnotations` on the Seq pod alone. A pod label can't replace the labels the operator selects the pod by.
+
+These are what workload identity implementations read: they tie the pod's ServiceAccount to an identity by an
+annotation, and some pick the pods to act on by a label. Seq 2026.2 and later can sign in to Entra ID with the
+federated token Azure Workload Identity gives a pod, instead of a client secret. With its webhook on the cluster:
 
 ```yaml
 spec:
   deployment:
     image: datalust/seq:2026.2
     canonicalUri: https://seq.example.com/
-    workloadIdentity: {}
+    serviceAccountAnnotations:
+      azure.workload.identity/client-id: 00000000-0000-0000-0000-000000000000
+    podLabels:
+      azure.workload.identity/use: "true"
   conf:
     auth:
       entra:
@@ -236,17 +240,19 @@ spec:
         credentialType: SignedAssertionFile
 ```
 
-The app registration then needs a federated identity credential for the pod's ServiceAccount:
+The webhook mounts a token for the pod's ServiceAccount and sets `AZURE_FEDERATED_TOKEN_FILE` to it, and Seq sends
+that token in place of the client secret, so no client key is given. The app registration needs a federated identity
+credential for the ServiceAccount:
 
-- **Issuer:** the cluster's service account issuer, which Entra ID must be able to reach.
+- **Issuer:** the cluster's service account issuer.
 - **Subject:** `system:serviceaccount:<namespace>:<serviceAccountName>`, where the ServiceAccount is
   `<instance name>-server` unless `deployment.serviceAccountName` names another.
 - **Audience:** `api://AzureADTokenExchange`.
 
-This needs nothing from the cluster but that issuer, so it works on any cluster, not only on AKS. Don't also label the
-pod for the Azure Workload Identity webhook: it would mount a token of its own and set `AZURE_FEDERATED_TOKEN_FILE` a
-second time. `workloadIdentity.audience` gives a token for another audience, and `workloadIdentity.expirationSeconds`
-sets how long each token lasts: an hour by default, and at least 600 seconds.
+Any other way of giving the pod a token in a file named by `AZURE_FEDERATED_TOKEN_FILE` works as well.
+
+Labels and annotations removed from the Instance stay on the objects that already have them; the operator adds them,
+and doesn't take them away.
 
 ### Connecting to an existing Seq server
 
@@ -360,7 +366,7 @@ Seq's whole map of preferences for new users.
 | `credentialType` | What Seq presents |
 | --- | --- |
 | `ClientSecret` | The client key, `clientKeyRef`. Seq's default |
-| `SignedAssertionFile` | The token in the file `AZURE_FEDERATED_TOKEN_FILE` names, such as the one `deployment.workloadIdentity` gives a deployed Seq |
+| `SignedAssertionFile` | The token in the file `AZURE_FEDERATED_TOKEN_FILE` names, such as the one Azure Workload Identity gives a pod |
 | `SignedAssertionFromManagedIdentity` | A token for the managed identity `managedIdentityClientId` names, or the system-assigned identity without it |
 | `CertificateFile` | A client certificate from the Seq server's certificates folder |
 | `CertificateThumbprint`, `CertificateSubject` | A client certificate from the Windows certificate store, found by `clientCertificateThumbprint` or `clientCertificateSubject` |

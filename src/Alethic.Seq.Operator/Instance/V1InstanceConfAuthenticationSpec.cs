@@ -74,8 +74,8 @@ namespace Alethic.Seq.Operator.Instance
             /// <summary>
             /// How Seq proves who it is to Entra ID: <c>ClientSecret</c>, the client key, which is Seq's default;
             /// <c>SignedAssertionFile</c>, a signed token read from the file named by the
-            /// <c>AZURE_FEDERATED_TOKEN_FILE</c> environment variable, such as the one
-            /// <see cref="V1InstanceDeploymentSpec.WorkloadIdentity"/> gives a deployed Seq;
+            /// <c>AZURE_FEDERATED_TOKEN_FILE</c> environment variable, such as the one the Azure Workload Identity
+            /// webhook gives a pod;
             /// <c>SignedAssertionFromManagedIdentity</c>, a token for the managed identity named by
             /// <see cref="ManagedIdentityClientId"/>; <c>CertificateFile</c>, a client certificate from the Seq server's
             /// certificates folder; or <c>CertificateThumbprint</c> or <c>CertificateSubject</c>, a client certificate
