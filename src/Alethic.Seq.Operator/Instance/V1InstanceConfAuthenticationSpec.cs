@@ -184,7 +184,7 @@ namespace Alethic.Seq.Operator.Instance
             public string? MetadataAddress { get; set; }
 
             /// <summary>
-            /// Where the provider sends people after they sign out of Seq. Needs Seq 2026.2 or later.
+            /// Where the provider sends people after they sign out of Seq.
             /// </summary>
             [JsonPropertyName("endSessionRedirectUri")]
             [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

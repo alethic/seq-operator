@@ -109,7 +109,7 @@ namespace Alethic.Seq.Operator.Instance
         public string[]? NewUserShowDashboardIds { get; set; }
 
         /// <summary>
-        /// The IDs of the shared metrics views in a new user's workspace. Needs Seq 2026.2 or later.
+        /// The IDs of the shared metrics views in a new user's workspace. Needs Seq 2026.1 or later.
         /// </summary>
         [JsonPropertyName("newUserShowViewIds")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -137,14 +137,14 @@ namespace Alethic.Seq.Operator.Instance
         public long? RawPayloadMaximumContentLength { get; set; }
 
         /// <summary>
-        /// How far back, in seconds, a search looks by default. Needs Seq 2026.2 or later.
+        /// How far back, in seconds, a search looks by default.
         /// </summary>
         [JsonPropertyName("searchDurationSeconds")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public long? SearchDurationSeconds { get; set; }
 
         /// <summary>
-        /// The expression that names the service an event or span belongs to. Needs Seq 2026.2 or later.
+        /// The expression that names the service an event or span belongs to.
         /// </summary>
         [JsonPropertyName("serviceNameExpression")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
