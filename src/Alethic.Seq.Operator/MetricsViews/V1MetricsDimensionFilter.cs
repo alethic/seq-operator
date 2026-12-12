@@ -27,11 +27,14 @@ namespace Alethic.Seq.Operator.MetricsViews
         public V1MetricsDimensionFilterOperator? Operator { get; set; }
 
         /// <summary>
-        /// The value samples are included or excluded by: a string, such as <c>GET</c>, or an integer, such as
-        /// <c>500</c>, for a numeric dimension. Text that is all digits is sent as a number. Not used with <c>Has</c>.
+        /// The value samples are included or excluded by, sent to Seq as it is written: an integer, such as <c>500</c>,
+        /// for a numeric dimension, and a string, such as <c>GET</c> or <c>"500"</c>, for a text one. Required with
+        /// <c>Include</c> and <c>Exclude</c>; not used with <c>Has</c>. Set an integer in code with
+        /// <see cref="V1MetricsDimensionValue.Integer"/>.
         /// </summary>
         [JsonPropertyName("value")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonConverter(typeof(V1MetricsDimensionValue.JsonConverter))]
         public IntOrString? Value { get; set; }
 
         /// <summary>
@@ -52,6 +55,9 @@ namespace Alethic.Seq.Operator.MetricsViews
 
                 if (string.IsNullOrWhiteSpace(filter.Accessor))
                     return $"{path}[{i}].accessor is required";
+
+                if (filter.Operator != V1MetricsDimensionFilterOperator.Has && filter.Value?.Value is null)
+                    return $"{path}[{i}].value is required unless operator is Has";
             }
 
             return null;

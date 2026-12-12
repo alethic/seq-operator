@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 using Alethic.Seq.Operator.Instance;
 using Alethic.Seq.Operator.Options;
@@ -305,6 +308,40 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(V1InstanceController.IsDeletingReference(Signal("apps", null, true, Finalizer), new V1InstanceReference() { Name = "seq" }, Instance()));
             Assert.IsFalse(V1InstanceController.IsDeletingReference(Signal("logging", null, true, Finalizer), new V1InstanceReference() { Name = "other" }, Instance()));
             Assert.IsFalse(V1InstanceController.IsDeletingReference(Signal("logging", null, true, Finalizer), null, Instance()));
+        }
+
+        /// <summary>
+        /// Every kind that references an Instance is waited for, so that none can lose its object in Seq because the
+        /// Instance went first. Found by reflection, so that a new kind can't be left out.
+        /// </summary>
+        [TestMethod]
+        public async Task WaitsForEveryKind()
+        {
+            var kinds = typeof(V1InstanceController).Assembly.GetTypes()
+                .Where(i => i.IsAbstract == false && i.GetCustomAttribute<k8s.Models.KubernetesEntityAttribute>() is { ApiVersion: "v1" })
+                .Where(i => i.GetProperty("Spec")?.PropertyType.GetProperty("InstanceRef")?.PropertyType == typeof(V1InstanceReference))
+                .ToList();
+            Assert.IsTrue(kinds.Count >= 13, $"only {kinds.Count} kinds found");
+
+            // one of each kind, being deleted, held by the operator's finalizer, referencing logging/seq
+            object Deleting(Type type)
+            {
+                var entity = (IKubernetesObject<V1ObjectMeta>)Activator.CreateInstance(type)!;
+                entity.Metadata = new V1ObjectMeta() { NamespaceProperty = "logging", Name = "x", DeletionTimestamp = DateTime.UtcNow, Finalizers = [$"seq.k8s.datalust.co/{type.Name.ToLowerInvariant()}finalizer"] };
+                var specProperty = type.GetProperty("Spec")!;
+                var spec = specProperty.GetValue(entity) ?? Activator.CreateInstance(specProperty.PropertyType)!;
+                specProperty.PropertyType.GetProperty("InstanceRef")!.SetValue(spec, new V1InstanceReference() { Name = "seq" });
+                specProperty.SetValue(entity, spec);
+                return entity;
+            }
+
+            var kube = FakeKubernetesClient.Create(list: (type, ns) => kinds.Contains(type) ? [Deleting(type)] : []);
+            var cache = new MemoryCache(new MemoryCacheOptions());
+            var controller = new V1InstanceController(kube, cache, new LookupService(kube, cache), Microsoft.Extensions.Options.Options.Create(new OperatorOptions()), NullLogger<V1InstanceController>.Instance);
+
+            var waited = await controller.ListDeletingReferencesAsync(Instance(), CancellationToken.None);
+            foreach (var kind in kinds)
+                CollectionAssert.Contains(waited, $"{kind.GetCustomAttribute<k8s.Models.KubernetesEntityAttribute>()!.Kind} logging/x", $"{kind.Name} is not waited for");
         }
 
     }

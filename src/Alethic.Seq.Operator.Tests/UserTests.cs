@@ -58,7 +58,7 @@ namespace Alethic.Seq.Operator.Tests
             var user = Existing();
             user.RoleIds = ["role-ro", "role-rw"];
             var conf = new V1UserConf { Username = "alice", DisplayName = "Alice", Roles = ["User (read/write)", "role-ro"], MustChangePassword = false };
-            Assert.IsFalse(V1UserController.ApplyToApi(user, conf, ["role-rw", "role-ro"], null, false));
+            Assert.IsFalse(V1UserController.ApplyToApi(user, conf, ["role-rw", "role-ro"], null, false, creating: false));
             Assert.IsNull(user.NewPassword);
         }
 
@@ -79,7 +79,7 @@ namespace Alethic.Seq.Operator.Tests
                 AuthenticationProvider = "Microsoft Entra ID",
                 AuthenticationProviderUniqueIdentifier = "0000-1111",
             };
-            Assert.IsTrue(V1UserController.ApplyToApi(user, conf, ["role-administrator"], "s3cret", false));
+            Assert.IsTrue(V1UserController.ApplyToApi(user, conf, ["role-administrator"], "s3cret", false, creating: true));
             Assert.IsNull(user.DisplayName);
             Assert.AreEqual("alice@example.com", user.EmailAddress);
             CollectionAssert.AreEquivalent(new[] { "role-administrator" }, new List<string>(user.RoleIds));
@@ -88,8 +88,50 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual("0000-1111", user.AuthenticationProviderUniqueIdentifier);
             Assert.IsNull(user.NewPassword);
 
-            Assert.IsTrue(V1UserController.ApplyToApi(user, new V1UserConf(), null, "s3cret", true));
+            Assert.IsTrue(V1UserController.ApplyToApi(user, new V1UserConf(), null, "s3cret", true, creating: false));
             Assert.AreEqual("s3cret", user.NewPassword);
+        }
+
+        /// <summary>
+        /// <c>mustChangePassword</c> is applied when the user is created and along with a password, but not otherwise:
+        /// Seq clears it once the user changes their password, and setting it again would make them change it again.
+        /// </summary>
+        [TestMethod]
+        public void MustChangePasswordIsNotEnforcedAgain()
+        {
+            var conf = new V1UserConf { MustChangePassword = true };
+
+            var user = Existing();
+            user.MustChangePassword = false;
+            Assert.IsFalse(V1UserController.ApplyToApi(user, conf, null, "s3cret", false, creating: false));
+            Assert.IsFalse(user.MustChangePassword);
+
+            Assert.IsTrue(V1UserController.ApplyToApi(user, conf, null, "n3w", true, creating: false));
+            Assert.IsTrue(user.MustChangePassword);
+
+            user = Existing();
+            user.MustChangePassword = false;
+            Assert.IsTrue(V1UserController.ApplyToApi(user, conf, null, null, false, creating: true));
+            Assert.IsTrue(user.MustChangePassword);
+        }
+
+        /// <summary>
+        /// A view filter whose filter changes drops the text it was typed as, unless the spec gives new text.
+        /// </summary>
+        [TestMethod]
+        public void ChangedViewFilterDropsItsOldText()
+        {
+            var user = Existing();
+            user.ViewFilter = new global::Seq.Api.Model.Shared.DescriptiveFilterPart { Filter = "Application = 'orders'", FilterNonStrict = "orders" };
+
+            Assert.IsFalse(V1UserController.ApplyToApi(user, new V1UserConf { ViewFilter = new V1DescriptiveFilter { Filter = "Application = 'orders'" } }, null, null, false, creating: false));
+            Assert.AreEqual("orders", user.ViewFilter.FilterNonStrict);
+
+            Assert.IsTrue(V1UserController.ApplyToApi(user, new V1UserConf { ViewFilter = new V1DescriptiveFilter { Filter = "Application = 'payments'" } }, null, null, false, creating: false));
+            Assert.IsNull(user.ViewFilter.FilterNonStrict);
+
+            Assert.IsTrue(V1UserController.ApplyToApi(user, new V1UserConf { ViewFilter = new V1DescriptiveFilter { Filter = "Application = 'shipping'", FilterNonStrict = "shipping" } }, null, null, false, creating: false));
+            Assert.AreEqual("shipping", user.ViewFilter.FilterNonStrict);
         }
 
         /// <summary>
@@ -99,10 +141,10 @@ namespace Alethic.Seq.Operator.Tests
         public void ViewFilterIsAppliedOrRemoved()
         {
             var user = Existing();
-            Assert.IsTrue(V1UserController.ApplyToApi(user, new V1UserConf { ViewFilter = new V1DescriptiveFilter { Filter = "Application = 'orders'" } }, null, null, false));
+            Assert.IsTrue(V1UserController.ApplyToApi(user, new V1UserConf { ViewFilter = new V1DescriptiveFilter { Filter = "Application = 'orders'" } }, null, null, false, creating: false));
             Assert.AreEqual("Application = 'orders'", user.ViewFilter?.Filter);
-            Assert.IsFalse(V1UserController.ApplyToApi(user, new V1UserConf { ViewFilter = new V1DescriptiveFilter { Filter = "Application = 'orders'" } }, null, null, false));
-            Assert.IsTrue(V1UserController.ApplyToApi(user, new V1UserConf { ViewFilter = new V1DescriptiveFilter { Filter = "" } }, null, null, false));
+            Assert.IsFalse(V1UserController.ApplyToApi(user, new V1UserConf { ViewFilter = new V1DescriptiveFilter { Filter = "Application = 'orders'" } }, null, null, false, creating: false));
+            Assert.IsTrue(V1UserController.ApplyToApi(user, new V1UserConf { ViewFilter = new V1DescriptiveFilter { Filter = "" } }, null, null, false, creating: false));
             Assert.IsNull(user.ViewFilter);
         }
 

@@ -1,8 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net;
-using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -315,9 +315,19 @@ namespace Alethic.Seq.Operator.MetricsViews
         static StandaloneMetricPart ToApi(V1MetricsViewPinnedMetric source, StandaloneMetricPart? existing)
         {
             var metric = source.Metric!;
-            var kind = metric.Kind ?? existing?.Metric?.Kind;
+            var kind = ToApiKind(metric.Kind) ?? existing?.Metric?.Kind;
             var unit = metric.Unit ?? existing?.Metric?.Unit;
-            var sameDefinition = existing?.Metric is { } e && e.Kind == kind && e.Unit == unit;
+            var groupKeyExpressions = source.GroupKeyExpressions?.ToList() ?? existing?.GroupKeyExpressions ?? [];
+            var nonGroupingCondition = source.NonGroupingCondition ?? existing?.NonGroupingCondition;
+
+            // the condition Seq works out for a pinned metric, and the group key it is indexed by, follow from its kind,
+            // unit, group key expressions and non-grouping condition: when any of them changes, they are left out for
+            // Seq to work out again
+            var sameDefinition = existing?.Metric is { } e
+                && e.Kind == kind
+                && e.Unit == unit
+                && (existing.GroupKeyExpressions ?? []).SequenceEqual(groupKeyExpressions)
+                && existing.NonGroupingCondition == nonGroupingCondition;
 
             return new StandaloneMetricPart()
             {
@@ -331,8 +341,8 @@ namespace Alethic.Seq.Operator.MetricsViews
                     GroupKey = sameDefinition ? existing!.Metric.GroupKey : [],
                     Condition = sameDefinition ? existing!.Metric.Condition : null,
                 },
-                GroupKeyExpressions = source.GroupKeyExpressions?.ToList() ?? existing?.GroupKeyExpressions ?? [],
-                NonGroupingCondition = source.NonGroupingCondition ?? existing?.NonGroupingCondition,
+                GroupKeyExpressions = groupKeyExpressions,
+                NonGroupingCondition = nonGroupingCondition,
                 UseLogarithmicScale = source.UseLogarithmicScale ?? existing?.UseLogarithmicScale ?? false,
                 ShowZero = source.ShowZero ?? existing?.ShowZero ?? false,
                 AggregationPreference = source.AggregationPreference is { } preference ? ToApi(preference) : existing?.AggregationPreference,
@@ -340,6 +350,21 @@ namespace Alethic.Seq.Operator.MetricsViews
                 DisplayGroupKeyExpressions = source.DisplayGroupKeyExpressions?.ToList() ?? existing?.DisplayGroupKeyExpressions ?? [],
                 DisplayDimensionFilters = source.DisplayDimensionFilters?.Select(ToApi).ToList() ?? existing?.DisplayDimensionFilters ?? [],
             };
+        }
+
+        /// <summary>
+        /// Writes the kind of a metric as Seq does: <c>Sum</c>, <c>Gauge</c> or <c>Histogram</c>, in any case, take
+        /// Seq's case, and any other kind is left as it is.
+        /// </summary>
+        /// <param name="kind"></param>
+        /// <returns></returns>
+        internal static string? ToApiKind(string? kind)
+        {
+            foreach (var known in (string[])["Sum", "Gauge", "Histogram"])
+                if (string.Equals(kind, known, StringComparison.OrdinalIgnoreCase))
+                    return known;
+
+            return kind;
         }
 
         /// <summary>
@@ -355,7 +380,7 @@ namespace Alethic.Seq.Operator.MetricsViews
         };
 
         /// <summary>
-        /// Translates the value of a dimension filter, as Seq returns it, to a string or integer. A value of any other
+        /// Translates the value of a dimension filter, as Seq returns it, to an integer or a string. A value of any other
         /// kind shows as its JSON.
         /// </summary>
         /// <param name="value"></param>
@@ -364,14 +389,14 @@ namespace Alethic.Seq.Operator.MetricsViews
         {
             null => null,
             string s => s,
-            long l => l,
-            int i => i,
+            long l => V1MetricsDimensionValue.Integer(l),
+            int i => V1MetricsDimensionValue.Integer(i),
             _ => EventPropertyValues.FromApi(value)?.ToJsonString(),
         };
 
         /// <summary>
-        /// Translates the value of a dimension filter to one Seq's API writes as JSON: an integer if it is all digits,
-        /// and otherwise a string.
+        /// Translates the value of a dimension filter to one Seq's API writes as it was written: an integer stays an
+        /// integer, and a string stays a string, digits and all.
         /// </summary>
         /// <param name="value"></param>
         /// <returns></returns>
@@ -380,7 +405,7 @@ namespace Alethic.Seq.Operator.MetricsViews
             if (value?.Value is not { } text)
                 return null;
 
-            return long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? number : text;
+            return V1MetricsDimensionValue.IsInteger(value) ? long.Parse(text, CultureInfo.InvariantCulture) : text;
         }
 
         /// <summary>
@@ -417,8 +442,9 @@ namespace Alethic.Seq.Operator.MetricsViews
         /// <returns></returns>
         static bool AreEqual(StandaloneMetricPart a, StandaloneMetricPart b)
         {
+            // Seq leaves out a name that is the accessor
             return a.Metric?.Accessor == b.Metric?.Accessor
-                && a.Metric?.Name == b.Metric?.Name
+                && (a.Metric?.Name ?? a.Metric?.Accessor) == (b.Metric?.Name ?? b.Metric?.Accessor)
                 && a.Metric?.Kind == b.Metric?.Kind
                 && a.Metric?.Unit == b.Metric?.Unit
                 && a.Metric?.Description == b.Metric?.Description

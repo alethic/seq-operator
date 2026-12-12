@@ -113,7 +113,7 @@ namespace Alethic.Seq.Operator.Users
             {
                 var roleIds = conf.Roles is { } roles ? await ResolveRolesAsync(api, roles, cancellationToken) : null;
                 var (password, passwordHash) = await ResolvePasswordAsync(entity, conf, cancellationToken);
-                ApplyToApi(data, conf, roleIds, password, passwordHash is not null);
+                ApplyToApi(data, conf, roleIds, password, passwordHash is not null, creating: true);
                 hash = passwordHash;
             }
 
@@ -134,7 +134,7 @@ namespace Alethic.Seq.Operator.Users
             var roleIds = conf.Roles is { } roles ? await ResolveRolesAsync(api, roles, cancellationToken) : null;
             var (password, hash) = await ResolvePasswordAsync(entity, conf, cancellationToken);
             var data = await api.Users.FindAsync(id, cancellationToken);
-            if (ApplyToApi(data, conf, roleIds, password, hash is not null && hash != entity.Status.LastAppliedHash))
+            if (ApplyToApi(data, conf, roleIds, password, hash is not null && hash != entity.Status.LastAppliedHash, creating: false))
             {
                 Logger.LogInformation("{EntityTypeName} updating user in Seq with id: {Id}", EntityTypeName, id);
                 await api.Users.UpdateAsync(data, cancellationToken);
@@ -244,16 +244,19 @@ namespace Alethic.Seq.Operator.Users
         /// Applies <paramref name="conf"/> to <paramref name="target"/>, and returns whether anything changed. Fields the
         /// configuration leaves out are left as they are. <paramref name="roleIds"/> are the resolved
         /// <see cref="V1UserConf.Roles"/>, used only if the configuration sets them. Seq never returns the password, so it
-        /// is sent only when <paramref name="sendPassword"/> says it has changed since it was last sent. Deactivation is
-        /// not applied here: Seq has endpoints of its own for it.
+        /// is sent only when <paramref name="sendPassword"/> says it has changed since it was last sent. Seq clears
+        /// <see cref="V1UserConf.MustChangePassword"/> once the user changes their password, so it is applied only when the
+        /// user is created and along with a password: applied every time, it would make the user change their password
+        /// again and again. Deactivation is not applied here: Seq has endpoints of its own for it.
         /// </summary>
         /// <param name="target"></param>
         /// <param name="conf"></param>
         /// <param name="roleIds"></param>
         /// <param name="password"></param>
         /// <param name="sendPassword"></param>
+        /// <param name="creating">Whether <paramref name="target"/> is a new user, about to be created.</param>
         /// <returns></returns>
-        internal static bool ApplyToApi(UserEntity target, V1UserConf conf, IReadOnlyCollection<string>? roleIds, string? password, bool sendPassword)
+        internal static bool ApplyToApi(UserEntity target, V1UserConf conf, IReadOnlyCollection<string>? roleIds, string? password, bool sendPassword, bool creating)
         {
             var changed = false;
 
@@ -287,7 +290,7 @@ namespace Alethic.Seq.Operator.Users
                 }
             }
 
-            if (conf.MustChangePassword is bool mustChangePassword && target.MustChangePassword != mustChangePassword)
+            if ((creating || sendPassword) && conf.MustChangePassword is bool mustChangePassword && target.MustChangePassword != mustChangePassword)
             {
                 target.MustChangePassword = mustChangePassword;
                 changed = true;
