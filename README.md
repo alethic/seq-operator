@@ -8,8 +8,9 @@ It can:
 - **Deploy Seq** into the cluster as a StatefulSet with persistent storage, bootstrap its admin account and
   issue itself a management API key.
 - **Manage an existing Seq server**, inside or outside the cluster, given a login or an API key.
-- **Configure Seq declaratively**: server settings, authentication providers, licensing, API keys, signals,
-  retention policies, alerts, and the Seq apps and feeds that alerts notify through.
+- **Configure Seq declaratively**: server settings, authentication providers, licensing, users, API keys, signals,
+  retention policies, expression indexes, alerts, dashboards, SQL queries, metrics views and workspaces, and the Seq
+  apps and feeds that alerts notify through.
 - **Hand API keys to workloads** as Kubernetes Secrets containing the Seq endpoint and token.
 
 > [!NOTE]
@@ -90,6 +91,11 @@ All resources are in the `seq.k8s.datalust.co/v1` API group.
 | `App` | `seqapp` | A Seq app: a package installed from a feed. |
 | `AppInstance` | `seqappinstance` | A configured instance of a Seq app, such as one that sends email. |
 | `Dashboard` | `seqdashboard` | A shared Seq dashboard and its charts. |
+| `SqlQuery` | `seqsqlquery` | A shared, saved Seq SQL query. |
+| `MetricsView` | `seqmetricsview` | A shared Seq metrics view: a saved layout of the metrics explorer. |
+| `Workspace` | `seqworkspace` | A shared Seq workspace: a set of signals, queries, dashboards and metrics views. |
+| `ExpressionIndex` | `seqexpressionindex` | A Seq index on an expression, to speed up searches that use it. |
+| `User` | `sequser` | A Seq user account. |
 
 Everything other than `Instance` points at an Instance with `spec.instanceRef`, and puts the settings it
 manages under `spec.conf`. A resource records in `status.server` which Seq server its object is on: the endpoint of a
@@ -502,7 +508,34 @@ spec:
 `filter`, and each column an `expression`. A filter's `description` and `descriptionIsExcluded`, if left out, are kept
 from the filter Seq has with the same `filter`, wherever it sits in the list.
 
-`retentionTime` is a .NET `TimeSpan`, written `d.hh:mm:ss`.
+`isIndexSuppressed: true` tells Seq to keep no index for the signal, which saves the storage and work of maintaining
+one for a signal that is rarely searched; `false` indexes it again.
+
+`retentionTime` is a .NET `TimeSpan`, written `d.hh:mm:ss`. A policy deletes everything older than that, unless
+`removedSignalExpression` limits it to the events that match. This keeps debug events for a week, where they would
+otherwise be kept as long as the rest:
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: RetentionPolicy
+metadata:
+  name: debug-seven-days
+  namespace: logging
+spec:
+  instanceRef:
+    name: seq
+  conf:
+    retentionTime: "7.00:00:00"
+    removedSignalExpression:
+      signalRef:
+        name: debug
+```
+
+`removedSignalExpression` is written as an Alert's `signalExpression` is (see [Alerts](#alerts)), and
+`removedSignalExpression: {}` removes it, so that the policy applies to every event again. `dataSource` is what the
+policy deletes from: `Stream`, the log events and trace spans, which is Seq's default, or `Series`, the metrics. Seq
+only takes a signal expression for `Stream`, so a `Series` policy must set `removedSignalExpression: {}` if it had one,
+or it reports an error. The status shows the expression in Seq's own notation, as an Alert's does.
 
 ### Apps and app instances
 
@@ -672,6 +705,11 @@ The operands of a `union` or `intersection` can themselves be a `union` or `inte
 expression can be an "and" of "or"s, as above, or an "or" of "and"s. `signalExpression: {}` means no signals.
 AppInstance's `streamedSignalExpression` works the same way.
 
+`dataSource` is what the alert's query reads: `Stream`, the log events and trace spans, which is Seq's default, or
+`Series`, the metrics. `joins` adds lateral joins to its `from` clause, each a `setFunctionCall` such as
+`unnest(@Resource)` and an `alias`, as a Dashboard query's do (see [Dashboards](#dashboards)). A Seq version without
+them drops them; the Alert then reports an error rather than rewriting the alert on every reconcile.
+
 `notificationProperties` are attached to every notification the alert sends, for apps to route or label on. A value
 can be any JSON value, not just a string: `Count: 3`, `Paging: true` or a nested object all reach Seq with their
 types.
@@ -686,7 +724,7 @@ removed or reordered. The status shows an override's value only where some chann
 
 `timeGrouping` and `suppressionTime` are durations, written the way Kubernetes writes them (Go's `time.Duration`):
 `30s`, `5m`, `1h30m` or `24h`. There is no unit for days, and a bare number such as `60` is rejected rather than read
-as days. Status writes them the same way, such as `5m0s`. `select`, `groupBy`,
+as days. Status writes them the same way, such as `5m0s`. `select`, `groupBy`, `joins`,
 `notificationProperties` and `notificationChannels` replace what Seq has when they're set; an empty list clears it.
 Seq trims `where`, `having` and the values and labels in `select` and `groupBy`, so the operator trims them too
 before comparing them with what Seq has.
@@ -783,6 +821,181 @@ rewriting the dashboard on every reconcile.
 `description` clears it, and `limit: 0` leaves the row limit to Seq. The dashboard's status shows it as Seq has it,
 with each chart's and query's id.
 
+### SQL queries
+
+A SqlQuery saves a shared SQL query in Seq, where it can be run from the query editor and added to a workspace.
+`title` and `sql` are required.
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: SqlQuery
+metadata:
+  name: errors-by-application
+  namespace: logging
+spec:
+  instanceRef:
+    name: seq
+  conf:
+    title: Errors by application
+    description: Error count per application over the selected range
+    sql: select count(*) from stream where @Level = 'Error' group by Application
+```
+
+`protected: true` stops users who aren't administrators from changing the query in Seq.
+
+### Metrics views
+
+A MetricsView saves a shared view of Seq's metrics explorer: which metrics are pinned, how they are grouped, and
+which series are shown. Only `title` is required.
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: MetricsView
+metadata:
+  name: http
+  namespace: logging
+spec:
+  instanceRef:
+    name: seq
+  conf:
+    title: HTTP servers
+    groupKeyExpressions:
+    - service.name
+    dimensionFilters:
+    - accessor: http.response.status_code
+      operator: Include
+      value: 500
+    - accessor: deployment.environment
+      operator: Has
+    pinnedMetrics:
+    - metric:
+        accessor: http.server.request.duration
+        kind: Histogram
+        unit: s
+      aggregationPreference: Max
+      showZero: true
+```
+
+`groupKeyExpressions` and `filters` apply to the whole view. A `dimensionFilters` entry keeps (`Include`) or drops
+(`Exclude`) the series whose dimension `accessor` has `value`, which may be a number or text, or keeps those that
+have the dimension at all (`Has`, which takes no value).
+
+Each of `pinnedMetrics` names its metric by `accessor`, with the `kind` and `unit` it is recorded with. The metric's
+`name` defaults to its accessor. Pinned metrics are matched to the ones Seq has by accessor, so a pinned metric
+keeps any field the spec leaves out, and the condition and group key Seq works out for it, as long as its `kind`
+and `unit` stay the same. A pinned metric can also set its own `groupKeyExpressions`, `nonGroupingCondition`,
+`useLogarithmicScale`, `showZero` and `aggregationPreference` (`Total`, `Sum`, `BucketSum`, `Min`, `Mean`, `Max` or
+`Percentiles`), and the `displayExpressionFilters`,
+`displayGroupKeyExpressions` and `displayDimensionFilters` it is drawn with.
+
+`groupKeyExpressions`, `filters`, `dimensionFilters` and `pinnedMetrics` replace what Seq has when they're set; an
+empty list clears it. `protected` works as on a SqlQuery.
+
+### Workspaces
+
+A Workspace groups signals, SQL queries, dashboards and metrics views, so a team finds its own in one place in Seq.
+Only `title` is required.
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: Workspace
+metadata:
+  name: orders
+  namespace: logging
+spec:
+  instanceRef:
+    name: seq
+  conf:
+    title: Orders
+    description: Everything the orders team watches
+    defaultSignalExpression:
+      signalRef:
+        name: orders
+    content:
+      signalRefs:
+      - name: orders
+      - id: signal-m33301
+      sqlQueryRefs:
+      - name: errors-by-application
+      dashboardRefs:
+      - name: orders
+      metricsViewRefs:
+      - name: http
+```
+
+Each entry in `content` gives a resource by `name`, or an object already in Seq by `id`. Each list replaces what the
+workspace has when it's set, and an empty list clears it; a list left out is not changed. A resource the workspace
+names must have been created in Seq first, so a new Workspace waits, with the reason in its status, until they are.
+`defaultSignalExpression`, the signals selected when the workspace is opened, is written as an Alert's
+`signalExpression` is, and `defaultSignalExpression: {}` clears it. `protected` works as on a SqlQuery.
+
+### Expression indexes
+
+An ExpressionIndex asks Seq to index an expression, so that searches filtering on it don't have to read every
+event. `expression` is required.
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: ExpressionIndex
+metadata:
+  name: order-id
+  namespace: logging
+spec:
+  instanceRef:
+    name: seq
+  conf:
+    expression: OrderId
+    description: Order lookups from the support tools
+```
+
+Seq can't change an index once it is made, so any change to `conf` replaces it: an index for a new expression is
+built before the old one is removed, while a new `description` for the same expression removes the old index first,
+as Seq allows only one index per expression. Seq builds a new index in the background. Seq also refuses a second
+index for an expression it already indexes, so an ExpressionIndex for one of those reports an error.
+
+### Users
+
+A User creates a Seq user account. `username` is required.
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: User
+metadata:
+  name: alice
+  namespace: logging
+spec:
+  instanceRef:
+    name: seq
+  conf:
+    username: alice
+    displayName: Alice Example
+    emailAddress: alice@example.com
+    roles:
+    - User (read-only)
+    passwordRef:
+      name: alice-seq
+      key: password
+    mustChangePassword: true
+```
+
+`roles` gives each role by its title, such as `Administrator`, `User (read/write/ingest)` or `User (read-only)`, or by
+its id, such as `role-ro`; the roles a user has but the list doesn't name are taken away. A role Seq doesn't have is
+reported in the status, with the roles it does have.
+
+`passwordRef` gives the password the user signs in with when Seq uses its own authentication. Seq never returns it,
+so, as with an AppInstance's sensitive settings, the operator sends it when the Secret changes, and otherwise leaves
+it alone, so a user can change it in Seq. `mustChangePassword` is set by Seq for a new user unless the spec says
+otherwise. Where Seq signs users in through another provider, `authenticationProvider` and
+`authenticationProviderUniqueIdentifier` link the user to their identity there.
+
+`viewFilter` is a filter applied to everything the user searches and queries; one with an empty `filter` removes it.
+`deactivated: true` stops the user signing in, ends their sessions and stops the API keys they own from working,
+while keeping the account; `false` reactivates it. Deleting the User deletes the account.
+
+A User always creates its own account, and never adopts one Seq already has with the same username. Seq's free
+license allows a single user, so on a Seq without a license that allows more, a User
+reports Seq's licensing error.
+
 ### Which namespaces may use an Instance
 
 By default an Instance accepts every kind of resource from its own namespace only. To change this, set
@@ -793,9 +1006,13 @@ resource's namespace decides what it may do. `from` is one of `Same` (the defaul
 Setting `spec.permissions` replaces the defaults entirely.
 
 Each entry takes `apiKeys`, `alerts`, `signals` and `retentionPolicies`, each with `create` (create new objects in
-Seq) and `attach` (adopt existing ones), and `nuGetFeeds`, `apps`, `appInstances` and `dashboards`, each with
-`create` only: those resources never adopt an object Seq already has, so there is nothing to attach to. A kind an
-entry leaves out may do nothing.
+Seq) and `attach` (adopt existing ones), and `nuGetFeeds`, `apps`, `appInstances`, `dashboards`, `sqlQueries`,
+`metricsViews`, `workspaces`, `expressionIndexes` and `users`, each with `create` only: those resources never adopt an
+object Seq already has, so there is nothing to attach to. A kind an entry leaves out may do nothing.
+
+A namespace allowed `users` can create a user with any role, `Administrator` included, so allow it only where you
+would give out administrator access. The defaults allow it from the Instance's own namespace only, as for every
+kind.
 `apiKeys` also controls what a key may be:
 
 | flag | controls | when not set |
@@ -874,6 +1091,23 @@ objects stay in Seq.
 
 ## Upgrading
 
+### SQL queries, metrics views, workspaces, expression indexes and users
+
+This release adds the `SqlQuery`, `MetricsView`, `Workspace`, `ExpressionIndex` and `User` kinds, and fields to
+three existing kinds: `dataSource` and `removedSignalExpression` on RetentionPolicies, and `dataSource` and `joins`
+on Alerts. A Signal's `isIndexSuppressed` is now written to Seq; before, it was accepted and ignored, so check any
+Signal that sets it before upgrading.
+
+- If you manage the CRDs yourself (`crds.enabled: false`), apply the new and changed CRDs before upgrading the
+  operator.
+- An Instance that sets `spec.permissions` must add `sqlQueries`, `metricsViews`, `workspaces`, `expressionIndexes`
+  and `users` to the entries that should use them; the defaults only apply when `spec.permissions` is not set. Like
+  the other permissions only `v1` has, they are lost if an Instance is written through `v1alpha1`.
+- RetentionPolicies now convert between `v1` and `v1alpha1` through the conversion webhook, as Alerts and Instances
+  do (see below), since `v1alpha1` has no place for the new fields. A RetentionPolicy written through `v1alpha1`
+  loses them. If you manage the CRDs yourself, point the `retentionpolicys` CRD at the webhook as well, with the path
+  `/convert/seq.k8s.datalust.co/retentionpolicys`.
+
 ### Chart RBAC and defaults
 
 - The chart's ClusterRoles are now named after the release, so that two releases no longer claim the same ones:
@@ -910,7 +1144,8 @@ defaults only apply when `spec.permissions` is not set.
 `v1alpha1` keeps the schema it was released with. `v1` Alerts gain the whole alert definition, and `v1` Instances
 gain the `nuGetFeeds`, `apps` and `appInstances` permissions, none of which `v1alpha1` has a place for. The API server
 therefore converts these two kinds between versions through a conversion webhook the operator serves. The other kinds
-still have identical schemas and need none.
+still have identical schemas and need none. (RetentionPolicies have since gained one too; see
+[SQL queries, metrics views, workspaces, expression indexes and users](#sql-queries-metrics-views-workspaces-expression-indexes-and-users).)
 
 - Nothing changes for clients of `v1`, the operator included.
 - An Alert's status shows `timeGrouping` and `suppressionTime` as durations such as `5m0s` through `v1`, and as

@@ -46,6 +46,22 @@ namespace Alethic.Seq.Operator.Alerts
         public bool? Disabled { get; set; }
 
         /// <summary>
+        /// The storage the alert queries: <c>Stream</c>, the log events and trace spans, which is Seq's default, or
+        /// <c>Series</c>, the metrics.
+        /// </summary>
+        [JsonPropertyName("dataSource")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public V1DataSource? DataSource { get; set; }
+
+        /// <summary>
+        /// Lateral joins applied to the data source, such as to <c>unnest(@Resource)</c>. A list that is set replaces
+        /// the joins Seq has; an empty list clears them.
+        /// </summary>
+        [JsonPropertyName("joins")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IList<V1Join>? Joins { get; set; }
+
+        /// <summary>
         /// The signals limiting the events the alert considers. <c>{}</c> means no signals.
         /// </summary>
         [JsonPropertyName("signalExpression")]
@@ -135,6 +151,9 @@ namespace Alethic.Seq.Operator.Alerts
 
             if (SignalExpression?.Validate("signalExpression") is string signalMessage)
                 return signalMessage;
+
+            if (V1Join.Validate(Joins, "joins") is string joinMessage)
+                return joinMessage;
 
             if (GroupBy is not null)
                 for (var i = 0; i < GroupBy.Count; i++)

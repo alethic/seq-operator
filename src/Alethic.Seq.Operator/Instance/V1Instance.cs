@@ -66,6 +66,14 @@ namespace Alethic.Seq.Operator.Instance
             {
                 Create = true,
             },
+            ExpressionIndexes = new V1InstanceExpressionIndexPermissions()
+            {
+                Create = true,
+            },
+            MetricsViews = new V1InstanceMetricsViewPermissions()
+            {
+                Create = true,
+            },
             NuGetFeeds = new V1InstanceNuGetFeedPermissions()
             {
                 Create = true,
@@ -78,6 +86,18 @@ namespace Alethic.Seq.Operator.Instance
             Signals = new V1InstanceSignalPermissions()
             {
                 Attach = true,
+                Create = true,
+            },
+            SqlQueries = new V1InstanceSqlQueryPermissions()
+            {
+                Create = true,
+            },
+            Users = new V1InstanceUserPermissions()
+            {
+                Create = true,
+            },
+            Workspaces = new V1InstanceWorkspacePermissions()
+            {
                 Create = true,
             },
         };

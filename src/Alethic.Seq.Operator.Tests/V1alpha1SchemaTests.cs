@@ -39,7 +39,7 @@ namespace Alethic.Seq.Operator.Tests
             yield return (typeof(V1alpha1Alert), typeof(V1Alert), false);
             yield return (typeof(V1alpha1ApiKey), typeof(V1ApiKey), true);
             yield return (typeof(V1alpha1Instance), typeof(V1Instance), false);
-            yield return (typeof(V1alpha1RetentionPolicy), typeof(V1RetentionPolicy), true);
+            yield return (typeof(V1alpha1RetentionPolicy), typeof(V1RetentionPolicy), false);
             yield return (typeof(V1alpha1Signal), typeof(V1Signal), true);
         }
 

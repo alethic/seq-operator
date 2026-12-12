@@ -31,9 +31,9 @@
          document in the crds.enabled guard. CRDs shipped in the chart's crds/ directory are installed once and never
          updated by 'helm upgrade'; as templates they follow the release like every other resource.
 
-         A CRD that converts through the operator's webhook (Alerts and Instances, whose v1alpha1 is frozen) also has its
-         webhook pointed at the chart's Service and given the CA of the certificate the chart generates; see the
-         "selfsignedcerts" helper. -->
+         A CRD that converts through the operator's webhook (Alerts, Instances and RetentionPolicies, whose v1alpha1 is
+         frozen) also has its webhook pointed at the chart's Service and given the CA of the certificate the chart
+         generates; see the "selfsignedcerts" helper. -->
     <UsingTask TaskName="RewriteCrd" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
         <ParameterGroup>
             <Source ParameterType="System.String" Required="true" />

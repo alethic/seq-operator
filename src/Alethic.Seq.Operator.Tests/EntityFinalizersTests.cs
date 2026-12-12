@@ -7,11 +7,16 @@ using Alethic.Seq.Operator.ApiKey;
 using Alethic.Seq.Operator.AppInstances;
 using Alethic.Seq.Operator.Apps;
 using Alethic.Seq.Operator.Dashboards;
+using Alethic.Seq.Operator.ExpressionIndexes;
 using Alethic.Seq.Operator.Finalizers;
 using Alethic.Seq.Operator.Instance;
+using Alethic.Seq.Operator.MetricsViews;
 using Alethic.Seq.Operator.NuGetFeeds;
 using Alethic.Seq.Operator.RetentionPolicy;
 using Alethic.Seq.Operator.Signals;
+using Alethic.Seq.Operator.SqlQueries;
+using Alethic.Seq.Operator.Users;
+using Alethic.Seq.Operator.Workspaces;
 
 using KubeOps.Abstractions.Reconciliation.Finalizer;
 
@@ -55,10 +60,15 @@ namespace Alethic.Seq.Operator.Tests
             yield return (typeof(V1App), "seq.k8s.datalust.co/appfinalizer");
             yield return (typeof(V1AppInstance), "seq.k8s.datalust.co/appinstancefinalizer");
             yield return (typeof(V1Dashboard), "seq.k8s.datalust.co/dashboardfinalizer");
+            yield return (typeof(V1ExpressionIndex), "seq.k8s.datalust.co/expressionindexfinalizer");
             yield return (typeof(V1Instance), "seq.k8s.datalust.co/instancefinalizer");
+            yield return (typeof(V1MetricsView), "seq.k8s.datalust.co/metricsviewfinalizer");
             yield return (typeof(V1NuGetFeed), "seq.k8s.datalust.co/nugetfeedfinalizer");
             yield return (typeof(V1RetentionPolicy), "seq.k8s.datalust.co/retentionpolicyfinalizer");
             yield return (typeof(V1Signal), "seq.k8s.datalust.co/signalfinalizer");
+            yield return (typeof(V1SqlQuery), "seq.k8s.datalust.co/sqlqueryfinalizer");
+            yield return (typeof(V1User), "seq.k8s.datalust.co/userfinalizer");
+            yield return (typeof(V1Workspace), "seq.k8s.datalust.co/workspacefinalizer");
         }
 
         /// <summary>

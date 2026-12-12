@@ -36,8 +36,8 @@ namespace Alethic.Seq.Operator.Signals
         public string? ExplicitGroupName { get; set; }
 
         /// <summary>
-        /// If <c>true</c>, the signal has no backing index. The operator does not write this field to Seq, so setting it
-        /// has no effect.
+        /// If <c>true</c>, Seq keeps no index for the signal, which saves the storage and work of maintaining one for a
+        /// signal that is rarely searched.
         /// </summary>
         [JsonPropertyName("isIndexSuppressed")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

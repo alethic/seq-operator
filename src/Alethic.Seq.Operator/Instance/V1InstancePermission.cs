@@ -46,6 +46,18 @@ namespace Alethic.Seq.Operator.Instance
         public V1InstanceDashboardPermissions? Dashboards { get; set; }
 
         /// <summary>
+        /// Permissions to apply to expression indexes.
+        /// </summary>
+        [JsonPropertyName("expressionIndexes")]
+        public V1InstanceExpressionIndexPermissions? ExpressionIndexes { get; set; }
+
+        /// <summary>
+        /// Permissions to apply to metrics views.
+        /// </summary>
+        [JsonPropertyName("metricsViews")]
+        public V1InstanceMetricsViewPermissions? MetricsViews { get; set; }
+
+        /// <summary>
         /// Permissions to apply to NuGet feeds.
         /// </summary>
         [JsonPropertyName("nuGetFeeds")]
@@ -62,6 +74,24 @@ namespace Alethic.Seq.Operator.Instance
         /// </summary>
         [JsonPropertyName("signals")]
         public V1InstanceSignalPermissions? Signals { get; set; }
+
+        /// <summary>
+        /// Permissions to apply to SQL queries.
+        /// </summary>
+        [JsonPropertyName("sqlQueries")]
+        public V1InstanceSqlQueryPermissions? SqlQueries { get; set; }
+
+        /// <summary>
+        /// Permissions to apply to users.
+        /// </summary>
+        [JsonPropertyName("users")]
+        public V1InstanceUserPermissions? Users { get; set; }
+
+        /// <summary>
+        /// Permissions to apply to workspaces.
+        /// </summary>
+        [JsonPropertyName("workspaces")]
+        public V1InstanceWorkspacePermissions? Workspaces { get; set; }
 
     }
 
