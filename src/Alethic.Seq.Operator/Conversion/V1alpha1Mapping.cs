@@ -11,8 +11,8 @@ namespace Alethic.Seq.Operator.Conversion
 {
 
     /// <summary>
-    /// Maps the frozen v1alpha1 types of Alerts and Instances to their v1 types and back, field by field. Each pair has
-    /// the same fields; v1 may grow, so a v1 value v1alpha1 has no place for throws.
+    /// Maps the frozen v1alpha1 types of Alerts, Instances and RetentionPolicies to their v1 types and back, field by
+    /// field. Each pair has the same fields; v1 may grow, so a v1 value v1alpha1 has no place for throws.
     /// </summary>
     static class V1alpha1Mapping
     {

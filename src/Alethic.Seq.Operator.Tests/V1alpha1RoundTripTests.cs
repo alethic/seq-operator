@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using Alethic.Seq.Operator.Alerts;
 using Alethic.Seq.Operator.Conversion;
 using Alethic.Seq.Operator.Instance;
+using Alethic.Seq.Operator.RetentionPolicy;
 
 using k8s;
 using k8s.Models;
@@ -19,7 +20,7 @@ namespace Alethic.Seq.Operator.Tests
 {
 
     /// <summary>
-    /// Fills every field of a v1alpha1 Alert and Instance, converts each to v1 and back, and checks nothing was lost,
+    /// Fills every field of a v1alpha1 Alert, Instance and RetentionPolicy, converts each to v1 and back, and checks nothing was lost,
     /// so the field-by-field mapping misses no field.
     /// </summary>
     [TestClass]
@@ -118,6 +119,23 @@ namespace Alethic.Seq.Operator.Tests
 
             var converter = new InstanceConverter.V1alpha1ToV1();
             AssertSameJson(instance, converter.Revert(converter.Convert(instance)));
+        }
+
+        /// <summary>
+        /// Every field of a v1alpha1 RetentionPolicy survives a conversion to v1 and back.
+        /// </summary>
+        [TestMethod]
+        public void RetentionPolicyKeepsEveryField()
+        {
+            var policy = new V1alpha1RetentionPolicy
+            {
+                Metadata = new V1ObjectMeta { Name = "thirty-days" },
+                Spec = (V1alpha1RetentionPolicySpec)Fill(typeof(V1alpha1RetentionPolicySpec), "Spec")!,
+                Status = (V1alpha1RetentionPolicyStatus)Fill(typeof(V1alpha1RetentionPolicyStatus), "Status")!,
+            };
+
+            var converter = new RetentionPolicyConverter.V1alpha1ToV1();
+            AssertSameJson(policy, converter.Revert(converter.Convert(policy)));
         }
 
     }

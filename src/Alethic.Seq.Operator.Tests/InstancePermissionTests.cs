@@ -44,6 +44,11 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.Apps?.Create));
             Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.AppInstances?.Create));
             Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.Dashboards?.Create));
+            Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.SqlQueries?.Create));
+            Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.Workspaces?.Create));
+            Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.ExpressionIndexes?.Create));
+            Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.MetricsViews?.Create));
+            Assert.IsTrue(Instance.CheckPermission(ns, false, p => p.Users?.Create));
         }
 
         /// <summary>
@@ -58,6 +63,11 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.Apps?.Create));
             Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.AppInstances?.Create));
             Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.Dashboards?.Create));
+            Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.SqlQueries?.Create));
+            Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.Workspaces?.Create));
+            Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.ExpressionIndexes?.Create));
+            Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.MetricsViews?.Create));
+            Assert.IsFalse(Instance.CheckPermission(ns, false, p => p.Users?.Create));
         }
 
     }

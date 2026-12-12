@@ -7,11 +7,16 @@ using Alethic.Seq.Operator.ApiKey;
 using Alethic.Seq.Operator.AppInstances;
 using Alethic.Seq.Operator.Apps;
 using Alethic.Seq.Operator.Dashboards;
+using Alethic.Seq.Operator.ExpressionIndexes;
 using Alethic.Seq.Operator.Finalizers.Legacy;
 using Alethic.Seq.Operator.Instance;
+using Alethic.Seq.Operator.MetricsViews;
 using Alethic.Seq.Operator.NuGetFeeds;
 using Alethic.Seq.Operator.RetentionPolicy;
 using Alethic.Seq.Operator.Signals;
+using Alethic.Seq.Operator.SqlQueries;
+using Alethic.Seq.Operator.Users;
+using Alethic.Seq.Operator.Workspaces;
 
 using k8s;
 using k8s.Models;
@@ -73,13 +78,18 @@ namespace Alethic.Seq.Operator.Finalizers
             [typeof(V1App)] = Register<AppFinalizer>(),
             [typeof(V1AppInstance)] = Register<AppInstanceFinalizer>(),
             [typeof(V1Dashboard)] = Register<DashboardFinalizer>(),
+            [typeof(V1ExpressionIndex)] = Register<ExpressionIndexFinalizer>(),
             [typeof(V1Instance)] = Register<InstanceFinalizer>(
                 Identifier<Legacy.V1alpha1InstanceFinalizer>()),
+            [typeof(V1MetricsView)] = Register<MetricsViewFinalizer>(),
             [typeof(V1NuGetFeed)] = Register<NuGetFeedFinalizer>(),
             [typeof(V1RetentionPolicy)] = Register<RetentionPolicyFinalizer>(
                 Identifier<Legacy.V1alpha1RetentionPolicyFinalizer>()),
             [typeof(V1Signal)] = Register<SignalFinalizer>(
                 Identifier<Legacy.V1alpha1SignalFinalizer>()),
+            [typeof(V1SqlQuery)] = Register<SqlQueryFinalizer>(),
+            [typeof(V1User)] = Register<UserFinalizer>(),
+            [typeof(V1Workspace)] = Register<WorkspaceFinalizer>(),
         };
 
         /// <summary>

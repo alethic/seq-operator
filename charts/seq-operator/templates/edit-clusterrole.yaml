@@ -24,6 +24,11 @@ rules:
   - apps
   - appinstances
   - dashboards
+  - sqlqueries
+  - workspaces
+  - expressionindexes
+  - metricsviews
+  - users
   verbs:
   - get
   - list

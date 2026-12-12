@@ -126,7 +126,7 @@ spec:
           ports:
             - name: https
               containerPort: 8443
-          # the API server converts v1alpha1 Alerts and Instances through this port, so only route to it once it listens
+          # the API server converts v1alpha1 Alerts, Instances and RetentionPolicies through this port, so only route to it once it listens
           readinessProbe:
             tcpSocket:
               port: https

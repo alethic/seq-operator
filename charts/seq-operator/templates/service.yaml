@@ -1,4 +1,4 @@
-# The API server reaches the conversion webhook for Alerts and Instances through this Service.
+# The API server reaches the conversion webhook for Alerts, Instances and RetentionPolicies through this Service.
 apiVersion: v1
 kind: Service
 metadata:

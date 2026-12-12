@@ -21,6 +21,11 @@ rules:
   - apps
   - appinstances
   - dashboards
+  - sqlqueries
+  - workspaces
+  - expressionindexes
+  - metricsviews
+  - users
   verbs:
   - '*'
 - apiGroups:
@@ -174,6 +179,46 @@ rules:
   - seq.k8s.datalust.co
   resources:
   - dashboards/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - seq.k8s.datalust.co
+  resources:
+  - sqlqueries/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - seq.k8s.datalust.co
+  resources:
+  - workspaces/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - seq.k8s.datalust.co
+  resources:
+  - expressionindexes/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - seq.k8s.datalust.co
+  resources:
+  - metricsviews/status
+  verbs:
+  - get
+  - update
+  - patch
+- apiGroups:
+  - seq.k8s.datalust.co
+  resources:
+  - users/status
   verbs:
   - get
   - update

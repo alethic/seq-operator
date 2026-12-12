@@ -52,6 +52,21 @@ namespace Alethic.Seq.Operator.Alerts
         public bool? Disabled { get; set; }
 
         /// <summary>
+        /// The storage the alert queries: <c>Stream</c>, the log events and trace spans, or <c>Series</c>, the
+        /// metrics.
+        /// </summary>
+        [JsonPropertyName("dataSource")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public V1DataSource? DataSource { get; set; }
+
+        /// <summary>
+        /// Lateral joins applied to the data source, such as to <c>unnest(@Resource)</c>.
+        /// </summary>
+        [JsonPropertyName("joins")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IList<V1Join>? Joins { get; set; }
+
+        /// <summary>
         /// The signals limiting the events the alert considers, in Seq's notation: <c>,</c> is an intersection and
         /// <c>~</c> a union.
         /// </summary>

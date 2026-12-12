@@ -393,6 +393,58 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(AppSettingValues.Redacted, V1AlertController.ToInfo(alert, null).NotificationChannels![0].AppSettingOverrides!["To"]);
         }
 
+        /// <summary>
+        /// An alert's data source and joins are applied when the conf sets them, an unchanged set is no change, an empty
+        /// list clears the joins, and status shows them.
+        /// </summary>
+        [TestMethod]
+        public void DataSourceAndJoinsAreApplied()
+        {
+            var alert = Existing();
+            var conf = new V1AlertConf() { DataSource = V1DataSource.Series, Joins = [new V1Join() { SetFunctionCall = " unnest(@Resource) ", Alias = "r" }] };
+            Assert.IsTrue(V1AlertController.ApplyToApi(alert, conf, null, null, false));
+            Assert.AreEqual(DataSource.Series, alert.DataSource);
+            Assert.AreEqual(JoinKind.Lateral, alert.Joins[0].Kind);
+            Assert.AreEqual("unnest(@Resource)", alert.Joins[0].SetFunctionCall);
+            Assert.IsFalse(V1AlertController.ApplyToApi(alert, conf, null, null, false));
+
+            var info = V1AlertController.ToInfo(alert, null);
+            Assert.AreEqual(V1DataSource.Series, info.DataSource);
+            Assert.AreEqual("r", info.Joins![0].Alias);
+
+            Assert.IsTrue(V1AlertController.ApplyToApi(alert, new V1AlertConf() { Joins = [] }, null, null, false));
+            Assert.AreEqual(0, alert.Joins.Count);
+            Assert.AreEqual(DataSource.Series, alert.DataSource);
+        }
+
+        /// <summary>
+        /// An alert Seq read back without the data source or joins the conf sets, as a Seq version without them returns
+        /// it, did not keep them; one with them, or a conf that sets neither, did.
+        /// </summary>
+        [TestMethod]
+        public void DroppedDataSourceAndJoinsAreDetected()
+        {
+            var conf = new V1AlertConf() { DataSource = V1DataSource.Series, Joins = [new V1Join() { SetFunctionCall = "unnest(@Resource)", Alias = "r" }] };
+            var applied = Existing();
+            V1AlertController.ApplyToApi(applied, conf, null, null, false);
+            Assert.IsTrue(V1AlertController.KeepsDataSourceAndJoins(applied, conf));
+
+            Assert.IsFalse(V1AlertController.KeepsDataSourceAndJoins(Existing(), conf));
+            Assert.IsFalse(V1AlertController.KeepsDataSourceAndJoins(Existing(), new V1AlertConf() { DataSource = V1DataSource.Series }));
+            Assert.IsTrue(V1AlertController.KeepsDataSourceAndJoins(Existing(), new V1AlertConf()));
+        }
+
+        /// <summary>
+        /// A join without a set function call or an alias is refused.
+        /// </summary>
+        [TestMethod]
+        public void IncompleteJoinIsRefused()
+        {
+            Assert.IsNull(new V1AlertConf() { Joins = [new V1Join() { SetFunctionCall = "unnest(@Resource)", Alias = "r" }] }.Validate());
+            Assert.IsNotNull(new V1AlertConf() { Joins = [new V1Join() { Alias = "r" }] }.Validate());
+            Assert.IsNotNull(new V1AlertConf() { Joins = [new V1Join() { SetFunctionCall = "unnest(@Resource)" }] }.Validate());
+        }
+
     }
 
 }

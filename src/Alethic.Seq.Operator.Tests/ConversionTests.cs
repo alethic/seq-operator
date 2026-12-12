@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Alethic.Seq.Operator.Alerts;
 using Alethic.Seq.Operator.Conversion;
 using Alethic.Seq.Operator.Instance;
+using Alethic.Seq.Operator.RetentionPolicy;
 using Alethic.Seq.Operator.Shared;
 
 using k8s;
@@ -18,8 +19,8 @@ namespace Alethic.Seq.Operator.Tests
 {
 
     /// <summary>
-    /// Covers the conversion of Alerts and Instances between v1 and the frozen v1alpha1, both field by field and
-    /// through the conversion webhook.
+    /// Covers the conversion of Alerts, Instances and RetentionPolicies between v1 and the frozen v1alpha1, both field by
+    /// field and through the conversion webhook.
     /// </summary>
     [TestClass]
     [RequiresPreviewFeatures]
@@ -140,8 +141,8 @@ namespace Alethic.Seq.Operator.Tests
                 Remote = new V1InstanceRemoteSpec { Endpoint = "http://seq" },
                 Permissions =
                 [
-                    new V1InstancePermission { Namespaces = new() { From = V1InstancePermissionNamespaceFrom.Same }, Alerts = new() { Create = true }, Apps = new() { Create = true }, Dashboards = new() { Create = true } },
-                    new V1InstancePermission { Namespaces = new() { From = V1InstancePermissionNamespaceFrom.All }, Signals = new() { Attach = true }, AppInstances = new() { Create = true } },
+                    new V1InstancePermission { Namespaces = new() { From = V1InstancePermissionNamespaceFrom.Same }, Alerts = new() { Create = true }, Apps = new() { Create = true }, Dashboards = new() { Create = true }, SqlQueries = new() { Create = true }, Users = new() { Create = true } },
+                    new V1InstancePermission { Namespaces = new() { From = V1InstancePermissionNamespaceFrom.All }, Signals = new() { Attach = true }, AppInstances = new() { Create = true }, Workspaces = new() { Create = true }, ExpressionIndexes = new() { Create = true }, MetricsViews = new() { Create = true } },
                 ],
             },
             Status = new V1InstanceStatus { Conditions = [new V1EntityCondition { Type = "Ready", Status = "True" }] },
@@ -164,8 +165,8 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// v1alpha1 permissions have no place for nuGetFeeds, apps, appInstances and dashboards, so an Instance written
-        /// back through v1alpha1 loses them.
+        /// v1alpha1 permissions have no place for nuGetFeeds, apps, appInstances, dashboards, sqlQueries, workspaces,
+        /// expressionIndexes, metricsViews and users, so an Instance written back through v1alpha1 loses them.
         /// </summary>
         [TestMethod]
         public void InstanceWrittenThroughV1alpha1LosesTheNewPermissions()
@@ -175,6 +176,11 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNull(instance.Spec.Permissions[0].Apps);
             Assert.IsNull(instance.Spec.Permissions[1].AppInstances);
             Assert.IsNull(instance.Spec.Permissions[0].Dashboards);
+            Assert.IsNull(instance.Spec.Permissions[0].SqlQueries);
+            Assert.IsNull(instance.Spec.Permissions[0].Users);
+            Assert.IsNull(instance.Spec.Permissions[1].Workspaces);
+            Assert.IsNull(instance.Spec.Permissions[1].ExpressionIndexes);
+            Assert.IsNull(instance.Spec.Permissions[1].MetricsViews);
         }
 
         /// <summary>
@@ -209,6 +215,41 @@ namespace Alethic.Seq.Operator.Tests
             Assert.AreEqual(desired, converted["apiVersion"]!.GetValue<string>(), response.ToJsonString());
             Assert.AreEqual("Alert", converted["kind"]!.GetValue<string>());
             Assert.AreEqual("Errors", converted["spec"]!["conf"]!["title"]!.GetValue<string>());
+        }
+
+        /// <summary>
+        /// Converts RetentionPolicies between v1alpha1 and v1.
+        /// </summary>
+        static readonly RetentionPolicyConverter.V1alpha1ToV1 RetentionPolicies = new();
+
+        /// <summary>
+        /// A v1 RetentionPolicy goes to v1alpha1 with its retention time, and comes back without the data source and
+        /// signal expression v1alpha1 has no place for.
+        /// </summary>
+        [TestMethod]
+        public void RetentionPolicyWrittenThroughV1alpha1LosesWhatOnlyV1Has()
+        {
+            var policy = new V1RetentionPolicy
+            {
+                Metadata = new V1ObjectMeta { Name = "debug", NamespaceProperty = "logging" },
+                Spec = new V1RetentionPolicySpec
+                {
+                    InstanceRef = new V1InstanceReference { Name = "seq" },
+                    Conf = new V1RetentionPolicyConf { RetentionTime = "1.00:00:00", DataSource = V1DataSource.Stream, RemovedSignalExpression = new() { SignalRef = new() { Name = "debug" } } },
+                },
+                Status = new V1RetentionPolicyStatus { Id = "retentionpolicy-1", Info = new V1RetentionPolicyInfo { RetentionTime = "1.00:00:00", DataSource = V1DataSource.Stream, RemovedSignalExpression = "signal-1" } },
+            };
+
+            var reverted = RetentionPolicies.Revert(policy);
+            Assert.AreEqual("1.00:00:00", reverted.Spec.Conf!.RetentionTime);
+            Assert.AreEqual("seq", reverted.Spec.InstanceRef!.Name);
+            Assert.AreEqual("retentionpolicy-1", reverted.Status.Id);
+
+            var converted = RetentionPolicies.Convert(reverted);
+            Assert.AreEqual("1.00:00:00", converted.Spec.Conf!.RetentionTime);
+            Assert.IsNull(converted.Spec.Conf.DataSource);
+            Assert.IsNull(converted.Spec.Conf.RemovedSignalExpression);
+            Assert.IsNull(converted.Status.Info!.RemovedSignalExpression);
         }
 
     }

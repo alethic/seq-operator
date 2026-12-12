@@ -197,6 +197,12 @@ namespace Alethic.Seq.Operator.Signals
                 changed = true;
             }
 
+            if (conf.IsIndexSuppressed is bool isIndexSuppressed && target.IsIndexSuppressed != isIndexSuppressed)
+            {
+                target.IsIndexSuppressed = isIndexSuppressed;
+                changed = true;
+            }
+
             if (conf.IsProtected is not null && target.IsProtected != conf.IsProtected)
             {
                 target.IsProtected = (bool)conf.IsProtected;
@@ -211,8 +217,8 @@ namespace Alethic.Seq.Operator.Signals
 
             if (conf.Filters is { } filters)
             {
-                var desired = ToApi(target.Filters, filters);
-                if (desired.Count != target.Filters.Count || desired.Zip(target.Filters).Any(i => AreEqual(i.First, i.Second) == false))
+                var desired = DescriptiveFilters.ToApi(target.Filters, filters);
+                if (DescriptiveFilters.AreEqual(desired, target.Filters) == false)
                 {
                     target.Filters = desired;
                     changed = true;
@@ -251,67 +257,6 @@ namespace Alethic.Seq.Operator.Signals
                         return $"columns[{i}] has no expression";
 
             return null;
-        }
-
-        /// <summary>
-        /// Builds the filters <paramref name="source"/> asks for. Each takes the place of the filter Seq has with the
-        /// same expression: the one in the same position if it has it, or else the first such one not already taken.
-        /// The fields the source leaves out keep that filter's values, so reordering filters loses nothing.
-        /// </summary>
-        /// <param name="target">The filters Seq has.</param>
-        /// <param name="source">The filters the configuration gives, each with a filter.</param>
-        /// <returns></returns>
-        static List<DescriptiveFilterPart> ToApi(IReadOnlyList<DescriptiveFilterPart> target, IList<V1DescriptiveFilter> source)
-        {
-            var taken = new bool[target.Count];
-            var matched = new DescriptiveFilterPart?[source.Count];
-
-            for (var i = 0; i < source.Count && i < target.Count; i++)
-            {
-                if (target[i].Filter == source[i].Filter)
-                {
-                    matched[i] = target[i];
-                    taken[i] = true;
-                }
-            }
-
-            for (var i = 0; i < source.Count; i++)
-            {
-                if (matched[i] is not null)
-                    continue;
-
-                for (var j = 0; j < target.Count; j++)
-                {
-                    if (taken[j] == false && target[j].Filter == source[i].Filter)
-                    {
-                        matched[i] = target[j];
-                        taken[j] = true;
-                        break;
-                    }
-                }
-            }
-
-            return source.Select((src, i) => new DescriptiveFilterPart()
-            {
-                Filter = src.Filter,
-                FilterNonStrict = src.FilterNonStrict ?? matched[i]?.FilterNonStrict,
-                Description = src.Description ?? matched[i]?.Description,
-                DescriptionIsExcluded = src.DescriptionIsExcluded ?? matched[i]?.DescriptionIsExcluded ?? false,
-            }).ToList();
-        }
-
-        /// <summary>
-        /// Returns whether two filters are the same.
-        /// </summary>
-        /// <param name="a"></param>
-        /// <param name="b"></param>
-        /// <returns></returns>
-        static bool AreEqual(DescriptiveFilterPart a, DescriptiveFilterPart b)
-        {
-            return a.Filter == b.Filter
-                && a.FilterNonStrict == b.FilterNonStrict
-                && a.Description == b.Description
-                && a.DescriptionIsExcluded == b.DescriptionIsExcluded;
         }
 
         /// <summary>

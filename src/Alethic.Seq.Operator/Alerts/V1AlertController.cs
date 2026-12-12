@@ -139,6 +139,11 @@ namespace Alethic.Seq.Operator.Alerts
                 Logger.LogInformation("{EntityTypeName} updating Alert in Seq with id: {Id}", EntityTypeName, id);
                 await api.Alerts.UpdateAsync(data, cancellationToken);
                 Logger.LogInformation("{EntityTypeName} successfully updated Alert in Seq with id: {Id}", EntityTypeName, id);
+
+                // a Seq without an alert's dataSource and joins drops them, and the alert would otherwise be rewritten
+                // on every reconcile without anything saying why
+                if ((conf.DataSource is not null || conf.Joins is not null) && KeepsDataSourceAndJoins(await api.Alerts.FindAsync(id, cancellationToken), conf) == false)
+                    throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} could not be applied: Seq did not keep the alert's dataSource and joins. They need a Seq version that supports them.");
             }
 
             if (result.Hash is not null)
@@ -206,6 +211,8 @@ namespace Alethic.Seq.Operator.Alerts
                 OwnerId = source.OwnerId,
                 Protected = source.IsProtected,
                 Disabled = source.IsDisabled,
+                DataSource = SeqApiMapping.ToInfo(source.DataSource),
+                Joins = (source.Joins ?? []).Select(V1Join.ToInfo).ToList(),
                 SignalExpression = SignalExpressions.ToInfo(source.SignalExpression),
                 Where = source.Where,
                 GroupBy = source.GroupBy.Select(i => new V1AlertGroupingColumn() { Label = i.Label, Value = i.Value, CaseInsensitive = i.IsCaseInsensitive }).ToList(),
@@ -247,6 +254,24 @@ namespace Alethic.Seq.Operator.Alerts
         }
 
         /// <summary>
+        /// Returns whether <paramref name="actual"/>, the alert as Seq has it after an update, kept the data source and
+        /// joins <paramref name="conf"/> sets. A Seq version without them drops them.
+        /// </summary>
+        /// <param name="actual"></param>
+        /// <param name="conf"></param>
+        /// <returns></returns>
+        internal static bool KeepsDataSourceAndJoins(AlertEntity actual, V1AlertConf conf)
+        {
+            if (conf.DataSource is V1DataSource dataSource && actual.DataSource != SeqApiMapping.ToApi(dataSource))
+                return false;
+
+            if (conf.Joins is { } joins && V1Join.AreEqual(joins.Select(i => i.ToApi()).ToList(), actual.Joins) == false)
+                return false;
+
+            return true;
+        }
+
+        /// <summary>
         /// Applies <paramref name="conf"/> to <paramref name="target"/>, and returns whether anything changed. Fields the
         /// configuration leaves out are left as they are. <paramref name="signal"/> is the resolved
         /// <see cref="V1AlertConf.SignalExpression"/>, and <paramref name="channels"/> the resolved
@@ -284,6 +309,22 @@ namespace Alethic.Seq.Operator.Alerts
             {
                 target.IsDisabled = isDisabled;
                 changed = true;
+            }
+
+            if (conf.DataSource is V1DataSource dataSource && target.DataSource != SeqApiMapping.ToApi(dataSource))
+            {
+                target.DataSource = SeqApiMapping.ToApi(dataSource);
+                changed = true;
+            }
+
+            if (conf.Joins is { } joins)
+            {
+                var desired = joins.Select(i => i.ToApi()).ToList();
+                if (V1Join.AreEqual(desired, target.Joins) == false)
+                {
+                    target.Joins = desired;
+                    changed = true;
+                }
             }
 
             if (conf.SignalExpression is not null && SignalExpressions.ToInfo(target.SignalExpression) != SignalExpressions.ToInfo(signal))
