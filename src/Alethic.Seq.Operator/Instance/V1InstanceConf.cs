@@ -1,4 +1,5 @@
-﻿using System.Text.Json.Serialization;
+﻿using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Alethic.Seq.Operator.Instance
 {
@@ -72,25 +73,47 @@ namespace Alethic.Seq.Operator.Instance
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public long? MinimumFreeStorageSpace { get; set; }
 
-        //[JsonPropertyName("newUserPreferences")]
-        //[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        //public Dictionary<string, string>? NewUserPreferences { get; set; }
+        /// <summary>
+        /// The preferences a new user starts with, by key. These replace Seq's whole map, so a key left out is removed.
+        /// </summary>
+        [JsonPropertyName("newUserPreferences")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, string>? NewUserPreferences { get; set; }
 
-        //[JsonPropertyName("newUserRoleIds")]
-        //[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        //public string[]? NewUserRoleIds { get; set; }
+        /// <summary>
+        /// The IDs of the roles a new user is given.
+        /// </summary>
+        [JsonPropertyName("newUserRoleIds")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string[]? NewUserRoleIds { get; set; }
 
-        //[JsonPropertyName("newUserShowSignalIds")]
-        //[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        //public string[]? NewUserShowSignalIds { get; set; }
+        /// <summary>
+        /// The IDs of the shared signals in a new user's workspace.
+        /// </summary>
+        [JsonPropertyName("newUserShowSignalIds")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string[]? NewUserShowSignalIds { get; set; }
 
-        //[JsonPropertyName("newUserShowQueryIds")]
-        //[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        //public string[]? NewUserShowQueryIds { get; set; }
+        /// <summary>
+        /// The IDs of the shared SQL queries in a new user's workspace.
+        /// </summary>
+        [JsonPropertyName("newUserShowQueryIds")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string[]? NewUserShowQueryIds { get; set; }
 
-        //[JsonPropertyName("newUserShowDashboardIds")]
-        //[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        //public string[]? NewUserShowDashboardIds { get; set; }
+        /// <summary>
+        /// The IDs of the shared dashboards in a new user's workspace.
+        /// </summary>
+        [JsonPropertyName("newUserShowDashboardIds")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string[]? NewUserShowDashboardIds { get; set; }
+
+        /// <summary>
+        /// The IDs of the shared metrics views in a new user's workspace. Needs Seq 2026.2 or later.
+        /// </summary>
+        [JsonPropertyName("newUserShowViewIds")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string[]? NewUserShowViewIds { get; set; }
 
         /// <summary>
         /// Whether Seq accepts events only when they are sent with an API key.
@@ -114,6 +137,20 @@ namespace Alethic.Seq.Operator.Instance
         public long? RawPayloadMaximumContentLength { get; set; }
 
         /// <summary>
+        /// How far back, in seconds, a search looks by default. Needs Seq 2026.2 or later.
+        /// </summary>
+        [JsonPropertyName("searchDurationSeconds")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public long? SearchDurationSeconds { get; set; }
+
+        /// <summary>
+        /// The expression that names the service an event or span belongs to. Needs Seq 2026.2 or later.
+        /// </summary>
+        [JsonPropertyName("serviceNameExpression")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ServiceNameExpression { get; set; }
+
+        /// <summary>
         /// Seq's target replica count setting.
         /// </summary>
         [JsonPropertyName("targetReplicaCount")]
@@ -126,6 +163,13 @@ namespace Alethic.Seq.Operator.Instance
         [JsonPropertyName("themeStyles")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ThemeStyles { get; set; }
+
+        /// <summary>
+        /// Whether Seq shows users' avatars from Gravatar. Needs Seq 2026.2 or later.
+        /// </summary>
+        [JsonPropertyName("useGravatar")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? UseGravatar { get; set; }
 
         /// <summary>
         /// The license to apply to Seq.

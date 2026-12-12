@@ -144,7 +144,8 @@ since its password may be the only one Seq's data volume accepts.
 
 The `deployment` section adjusts the deployment. It accepts the usual pod settings: `image`, `resources`,
 `env`, `affinity`, `nodeSelector`, `tolerations`, `topologySpreadConstraints`, `imagePullSecrets`, the three
-probe types, `annotations` and `labels`. It also takes `persistence`, `service` and `canonicalUri`:
+probe types, `annotations` and `labels`. It also takes `persistence`, `service`, `canonicalUri` and
+`workloadIdentity`:
 
 ```yaml
 apiVersion: seq.k8s.datalust.co/v1
@@ -212,6 +213,40 @@ it without it, whatever port it listens on. The `restricted` standard allows add
 
 `fsGroup` makes the data volume writable by that group. On a new volume that is all Seq needs. On an existing one,
 check that the storage driver applies `fsGroup` to the files already there before switching away from root.
+
+#### Signing in to Entra ID without a client secret
+
+Seq 2026.2 and later can prove who it is to Entra ID with a federated token instead of a client secret.
+`deployment.workloadIdentity` gives the Seq pod its ServiceAccount's token, projected for Entra ID's audience,
+`api://AzureADTokenExchange`, and sets `AZURE_FEDERATED_TOKEN_FILE` to its file. The kubelet replaces the token before
+it expires, and Seq reads it again at each sign-in. With `credentialType: SignedAssertionFile`, Seq sends that token in
+place of the client secret, so no client key is given:
+
+```yaml
+spec:
+  deployment:
+    image: datalust/seq:2026.2
+    canonicalUri: https://seq.example.com/
+    workloadIdentity: {}
+  conf:
+    auth:
+      entra:
+        tenantId: 00000000-0000-0000-0000-000000000000
+        clientId: 00000000-0000-0000-0000-000000000000
+        credentialType: SignedAssertionFile
+```
+
+The app registration then needs a federated identity credential for the pod's ServiceAccount:
+
+- **Issuer:** the cluster's service account issuer, which Entra ID must be able to reach.
+- **Subject:** `system:serviceaccount:<namespace>:<serviceAccountName>`, where the ServiceAccount is
+  `<instance name>-server` unless `deployment.serviceAccountName` names another.
+- **Audience:** `api://AzureADTokenExchange`.
+
+This needs nothing from the cluster but that issuer, so it works on any cluster, not only on AKS. Don't also label the
+pod for the Azure Workload Identity webhook: it would mount a token of its own and set `AZURE_FEDERATED_TOKEN_FILE` a
+second time. `workloadIdentity.audience` gives a token for another audience, and `workloadIdentity.expirationSeconds`
+sets how long each token lasts: an hour by default, and at least 600 seconds.
 
 ### Connecting to an existing Seq server
 
@@ -315,8 +350,27 @@ spec:
 
 `auth` accepts at most one of `local`, `activeDirectory`, `entra` or `oidc`; an Instance that sets more is rejected.
 An `auth` section that names none leaves Seq's authentication as it is: it never turns authentication off.
-`automaticallyProvisionAuthenticatedUsers` applies on its own. `oidc.scopes` is a list in the spec; Seq stores it
-as one comma-separated string.
+`automaticallyProvisionAuthenticatedUsers` and `scimEnabled` apply on their own. `oidc.scopes` is a list in the
+spec; Seq stores it as one comma-separated string. So do the `newUser...Ids` lists, which name the roles a new user is
+given and the shared signals, queries, dashboards and metrics views in their workspace. `newUserPreferences` replaces
+Seq's whole map of preferences for new users.
+
+`entra.credentialType` chooses how Seq proves who it is to Entra ID:
+
+| `credentialType` | What Seq presents |
+| --- | --- |
+| `ClientSecret` | The client key, `clientKeyRef`. Seq's default |
+| `SignedAssertionFile` | The token in the file `AZURE_FEDERATED_TOKEN_FILE` names, such as the one `deployment.workloadIdentity` gives a deployed Seq |
+| `SignedAssertionFromManagedIdentity` | A token for the managed identity `managedIdentityClientId` names, or the system-assigned identity without it |
+| `CertificateFile` | A client certificate from the Seq server's certificates folder |
+| `CertificateThumbprint`, `CertificateSubject` | A client certificate from the Windows certificate store, found by `clientCertificateThumbprint` or `clientCertificateSubject` |
+
+Only `ClientSecret` uses a client key.
+
+The settings Seq 2026.2 added are `entra.credentialType` and the settings that go with it, `oidc.endSessionRedirectUri`,
+`local.minimumPasswordLength`, `local.passwordRequiredCharacterClasses`, `scimEnabled`, `searchDurationSeconds`,
+`serviceNameExpression`, `useGravatar` and `newUserShowViewIds`. An older Seq doesn't have them. The operator still
+manages it, and its status leaves them out, but an Instance that sets one of them reports the error Seq gives.
 
 Give the OIDC client secret as `clientSecretRef`, and the Entra client key as `clientKeyRef`. Each is a key of a
 Secret in the Instance's namespace. The plain-text `clientSecret` and `clientKey` fields still work but are

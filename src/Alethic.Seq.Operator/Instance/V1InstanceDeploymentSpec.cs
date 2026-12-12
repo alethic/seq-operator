@@ -92,6 +92,14 @@ namespace Alethic.Seq.Operator.Instance
         public string? ServiceAccountName { get; set; }
 
         /// <summary>
+        /// Gives Seq its ServiceAccount's token for workload identity federation, for Entra ID's
+        /// <c>SignedAssertionFile</c> credential type. Without it, the pod has no such token.
+        /// </summary>
+        [JsonPropertyName("workloadIdentity")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public V1InstanceDeploymentWorkloadIdentitySpec? WorkloadIdentity { get; set; }
+
+        /// <summary>
         /// Termination grace period of the Seq pod, in seconds.
         /// </summary>
         [JsonPropertyName("terminationGracePeriodSeconds")]

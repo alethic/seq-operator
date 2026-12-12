@@ -109,6 +109,13 @@ namespace Alethic.Seq.Operator.Instance
         public string[]? NewUserShowDashboardIds { get; set; }
 
         /// <summary>
+        /// The IDs of the shared metrics views in a new user's workspace, from a Seq that has the setting.
+        /// </summary>
+        [JsonPropertyName("newUserShowViewIds")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string[]? NewUserShowViewIds { get; set; }
+
+        /// <summary>
         /// Whether Seq accepts events only when they are sent with an API key.
         /// </summary>
         [JsonPropertyName("requireApiKeyForWritingEvents")]
@@ -130,6 +137,20 @@ namespace Alethic.Seq.Operator.Instance
         public long? RawPayloadMaximumContentLength { get; set; }
 
         /// <summary>
+        /// How far back, in seconds, a search looks by default, from a Seq that has the setting.
+        /// </summary>
+        [JsonPropertyName("searchDurationSeconds")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public long? SearchDurationSeconds { get; set; }
+
+        /// <summary>
+        /// The expression that names the service an event or span belongs to, from a Seq that has the setting.
+        /// </summary>
+        [JsonPropertyName("serviceNameExpression")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ServiceNameExpression { get; set; }
+
+        /// <summary>
         /// Seq's target replica count setting.
         /// </summary>
         [JsonPropertyName("targetReplicaCount")]
@@ -142,6 +163,13 @@ namespace Alethic.Seq.Operator.Instance
         [JsonPropertyName("themeStyles")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ThemeStyles { get; set; }
+
+        /// <summary>
+        /// Whether Seq shows users' avatars from Gravatar, from a Seq that has the setting.
+        /// </summary>
+        [JsonPropertyName("useGravatar")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? UseGravatar { get; set; }
 
         /// <summary>
         /// The license Seq currently has, or <c>null</c> if it has none.

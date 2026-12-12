@@ -146,6 +146,83 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
+        /// Workload identity projects the ServiceAccount's token for Entra ID's audience, for an hour, and names its file
+        /// in <c>AZURE_FEDERATED_TOKEN_FILE</c>.
+        /// </summary>
+        [TestMethod]
+        public void WorkloadIdentityProjectsTheToken()
+        {
+            V1PodSpec? pod = null;
+            var container = Container(Controller(), new V1InstanceDeploymentSpec() { WorkloadIdentity = new V1InstanceDeploymentWorkloadIdentitySpec() }, inspect: i => pod = i);
+
+            var volume = pod!.Volumes.Single(i => i.Name == "workload-identity-token");
+            var token = volume.Projected.Sources.Single().ServiceAccountToken;
+            Assert.AreEqual("api://AzureADTokenExchange", token.Audience);
+            Assert.AreEqual(3600, token.ExpirationSeconds);
+            Assert.AreEqual("azure-identity-token", token.Path);
+
+            var mount = container.VolumeMounts.Single(i => i.Name == "workload-identity-token");
+            Assert.AreEqual("/var/run/secrets/azure/tokens", mount.MountPath);
+            Assert.IsTrue(mount.ReadOnlyProperty);
+
+            Assert.AreEqual("/var/run/secrets/azure/tokens/azure-identity-token", Env(container, "AZURE_FEDERATED_TOKEN_FILE"));
+        }
+
+        /// <summary>
+        /// The audience and lifetime of the token are the ones given.
+        /// </summary>
+        [TestMethod]
+        public void WorkloadIdentityTakesTheAudienceAndLifetimeGiven()
+        {
+            V1PodSpec? pod = null;
+            Container(Controller(), new V1InstanceDeploymentSpec() { WorkloadIdentity = new V1InstanceDeploymentWorkloadIdentitySpec() { Audience = "sts.example.com", ExpirationSeconds = 7200 } }, inspect: i => pod = i);
+
+            var token = pod!.Volumes.Single().Projected.Sources.Single().ServiceAccountToken;
+            Assert.AreEqual("sts.example.com", token.Audience);
+            Assert.AreEqual(7200, token.ExpirationSeconds);
+        }
+
+        /// <summary>
+        /// Without workload identity, the pod has no token volume and no <c>AZURE_FEDERATED_TOKEN_FILE</c>.
+        /// </summary>
+        [TestMethod]
+        public void NoWorkloadIdentityNoToken()
+        {
+            V1PodSpec? pod = null;
+            var container = Container(Controller(), new V1InstanceDeploymentSpec(), inspect: i => pod = i);
+
+            Assert.IsNull(pod!.Volumes);
+            Assert.IsFalse(container.VolumeMounts.Any(i => i.Name == "workload-identity-token"));
+            Assert.IsNull(Env(container, "AZURE_FEDERATED_TOKEN_FILE"));
+        }
+
+        /// <summary>
+        /// Applying workload identity again keeps one token volume, and taking it away removes the volume, its mount
+        /// and the variable.
+        /// </summary>
+        [TestMethod]
+        public void WorkloadIdentityIsReappliedAndRemoved()
+        {
+            var controller = Controller();
+            var instance = Instance();
+            var service = V1InstanceController.ApplyDeploymentService(instance, new V1InstanceDeploymentSpec(), new V1Service() { Metadata = new V1ObjectMeta() { NamespaceProperty = "logging", Name = "seq" } });
+            var secret = LoginSecret(("username", "admin"), ("password", "p"), ("firstRun", "f"));
+            var account = new V1ServiceAccount() { Metadata = new V1ObjectMeta() { NamespaceProperty = "logging", Name = "seq-server" } };
+            var set = new V1StatefulSet() { Metadata = new V1ObjectMeta() { NamespaceProperty = "logging", Name = "seq-server" } };
+            var withIdentity = new V1InstanceDeploymentSpec() { WorkloadIdentity = new V1InstanceDeploymentWorkloadIdentitySpec() };
+
+            controller.ApplyDeploymentStatefulSet(instance, withIdentity, set, secret, account, service);
+            controller.ApplyDeploymentStatefulSet(instance, withIdentity, set, secret, account, service);
+            Assert.AreEqual(1, set.Spec.Template.Spec.Volumes.Count(i => i.Name == "workload-identity-token"));
+
+            controller.ApplyDeploymentStatefulSet(instance, new V1InstanceDeploymentSpec(), set, secret, account, service);
+            var container = set.Spec.Template.Spec.Containers.Single(i => i.Name == "seq");
+            Assert.IsNull(set.Spec.Template.Spec.Volumes);
+            Assert.IsFalse(container.VolumeMounts.Any(i => i.Name == "workload-identity-token"));
+            Assert.IsNull(Env(container, "AZURE_FEDERATED_TOKEN_FILE"));
+        }
+
+        /// <summary>
         /// The Service's port, whatever it is, leads to the container's UI port.
         /// </summary>
         [TestMethod]
