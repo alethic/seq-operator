@@ -1006,7 +1006,7 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="instance"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        async Task<List<string>> ListDeletingReferencesAsync(V1Instance instance, CancellationToken cancellationToken)
+        internal async Task<List<string>> ListDeletingReferencesAsync(V1Instance instance, CancellationToken cancellationToken)
         {
             var result = new List<string>();
             await AddDeletingReferencesAsync<V1ApiKey>(result, "ApiKey", instance, i => i.Spec.InstanceRef, cancellationToken);
@@ -1017,6 +1017,11 @@ namespace Alethic.Seq.Operator.Instance
             await AddDeletingReferencesAsync<Apps.V1App>(result, "App", instance, i => i.Spec.InstanceRef, cancellationToken);
             await AddDeletingReferencesAsync<AppInstances.V1AppInstance>(result, "AppInstance", instance, i => i.Spec.InstanceRef, cancellationToken);
             await AddDeletingReferencesAsync<Dashboards.V1Dashboard>(result, "Dashboard", instance, i => i.Spec.InstanceRef, cancellationToken);
+            await AddDeletingReferencesAsync<SqlQueries.V1SqlQuery>(result, "SqlQuery", instance, i => i.Spec.InstanceRef, cancellationToken);
+            await AddDeletingReferencesAsync<MetricsViews.V1MetricsView>(result, "MetricsView", instance, i => i.Spec.InstanceRef, cancellationToken);
+            await AddDeletingReferencesAsync<Workspaces.V1Workspace>(result, "Workspace", instance, i => i.Spec.InstanceRef, cancellationToken);
+            await AddDeletingReferencesAsync<ExpressionIndexes.V1ExpressionIndex>(result, "ExpressionIndex", instance, i => i.Spec.InstanceRef, cancellationToken);
+            await AddDeletingReferencesAsync<Users.V1User>(result, "User", instance, i => i.Spec.InstanceRef, cancellationToken);
             return result;
         }
 

@@ -53,7 +53,8 @@ namespace Alethic.Seq.Operator.Users
 
         /// <summary>
         /// If <c>true</c>, the user must change their password the next time they sign in. Seq sets this for a new
-        /// user unless told otherwise.
+        /// user unless told otherwise. It is applied when the user is created and whenever the password is sent, not on
+        /// every reconcile: Seq clears it once the user has changed their password.
         /// </summary>
         [JsonPropertyName("mustChangePassword")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

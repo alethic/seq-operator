@@ -25,7 +25,8 @@ namespace Alethic.Seq.Operator.MetricsViews
         public string? Name { get; set; }
 
         /// <summary>
-        /// The kind of data the metric records, such as <c>sum</c>, <c>gauge</c> or <c>histogram</c>.
+        /// The kind of data the metric records: <c>Sum</c>, <c>Gauge</c> or <c>Histogram</c>, as Seq writes them; these
+        /// three are accepted in any case. Required.
         /// </summary>
         [JsonPropertyName("kind")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

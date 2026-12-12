@@ -1,6 +1,9 @@
-﻿using Alethic.Seq.Operator.MetricsViews;
+﻿using System.Linq;
+
+using Alethic.Seq.Operator.MetricsViews;
 using Alethic.Seq.Operator.Shared;
 
+using k8s;
 using k8s.Models;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -21,7 +24,7 @@ namespace Alethic.Seq.Operator.Tests
         /// <summary>
         /// The condition Seq derives for <c>http.server.request.duration</c> as a histogram in seconds.
         /// </summary>
-        const string DurationCondition = "@Definitions['http.server.request.duration'].kind = 'histogram' and @Definitions['http.server.request.duration'].unit = 's'";
+        const string DurationCondition = "@Definitions['http.server.request.duration'].kind = 'Histogram' and @Definitions['http.server.request.duration'].unit = 's'";
 
         /// <summary>
         /// A shared view as Seq might return it, with one pinned metric.
@@ -37,7 +40,7 @@ namespace Alethic.Seq.Operator.Tests
             [
                 new StandaloneMetricPart
                 {
-                    Metric = new MetricPart { Accessor = "http.server.request.duration", Name = "http.server.request.duration", Kind = "histogram", Unit = "s", GroupKey = [], Condition = DurationCondition },
+                    Metric = new MetricPart { Accessor = "http.server.request.duration", Name = "http.server.request.duration", Kind = "Histogram", Unit = "s", GroupKey = [], Condition = DurationCondition },
                     GroupKeyExpressions = [],
                     ShowZero = true,
                     AggregationPreference = MetricAggregationPreference.Percentiles,
@@ -59,10 +62,16 @@ namespace Alethic.Seq.Operator.Tests
                 Title = "HTTP",
                 GroupKeyExpressions = ["service.name"],
                 Filters = [new V1DescriptiveFilter { Filter = "Environment = 'production'" }],
-                DimensionFilters = [new V1MetricsDimensionFilter { Accessor = "http.response.status_code", Value = 500 }],
-                PinnedMetrics = [new V1MetricsViewPinnedMetric { Metric = new() { Accessor = "http.server.request.duration" }, ShowZero = true, DisplayGroupKeyExpressions = ["http.route"] }],
+                DimensionFilters = [new V1MetricsDimensionFilter { Accessor = "http.response.status_code", Value = V1MetricsDimensionValue.Integer(500) }],
+                PinnedMetrics = [new V1MetricsViewPinnedMetric { Metric = new() { Accessor = "http.server.request.duration", Kind = "histogram" }, ShowZero = true, DisplayGroupKeyExpressions = ["http.route"] }],
             };
+            Assert.IsNull(conf.Validate());
             Assert.IsFalse(V1MetricsViewController.ApplyToApi(Existing(), conf));
+
+            // Seq leaves out a name that is the accessor
+            var unnamed = Existing();
+            unnamed.PinnedMetrics[0].Metric.Name = null;
+            Assert.IsFalse(V1MetricsViewController.ApplyToApi(unnamed, conf));
         }
 
         /// <summary>
@@ -84,7 +93,7 @@ namespace Alethic.Seq.Operator.Tests
             var other = new V1MetricsViewConf { PinnedMetrics = [new V1MetricsViewPinnedMetric { Metric = new() { Accessor = "http.server.request.duration", Unit = "ms" } }] };
             Assert.IsTrue(V1MetricsViewController.ApplyToApi(view, other));
             Assert.AreEqual("ms", view.PinnedMetrics[0].Metric.Unit);
-            Assert.AreEqual("histogram", view.PinnedMetrics[0].Metric.Kind);
+            Assert.AreEqual("Histogram", view.PinnedMetrics[0].Metric.Kind);
             Assert.IsNull(view.PinnedMetrics[0].Metric.Condition);
         }
 
@@ -106,6 +115,7 @@ namespace Alethic.Seq.Operator.Tests
             };
             Assert.IsTrue(V1MetricsViewController.ApplyToApi(view, conf));
             Assert.AreEqual("process.cpu.time", view.PinnedMetrics[0].Metric.Name);
+            Assert.AreEqual("Sum", view.PinnedMetrics[0].Metric.Kind);
             Assert.IsNull(view.PinnedMetrics[0].Metric.Condition);
             Assert.IsFalse(view.PinnedMetrics[0].ShowZero);
             Assert.AreEqual(MetricAggregationPreference.Sum, view.PinnedMetrics[0].AggregationPreference);
@@ -114,18 +124,62 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// A dimension filter's value is sent as a number when it is all digits, and as a string otherwise; <c>Has</c>
-        /// sends none; status shows the values back as given.
+        /// A pinned metric whose group key expressions or non-grouping condition change, with the same kind and unit,
+        /// drops the condition and group key Seq worked out for it, so that Seq works them out again.
+        /// </summary>
+        [TestMethod]
+        public void PinnedMetricConditionFollowsItsGrouping()
+        {
+            var view = Existing();
+            var grouped = new V1MetricsViewConf { PinnedMetrics = [new V1MetricsViewPinnedMetric { Metric = new() { Accessor = "http.server.request.duration", Kind = "Histogram" }, GroupKeyExpressions = ["service.name"] }] };
+            Assert.IsTrue(V1MetricsViewController.ApplyToApi(view, grouped));
+            Assert.IsNull(view.PinnedMetrics[0].Metric.Condition);
+            Assert.AreEqual(0, view.PinnedMetrics[0].Metric.GroupKey.Count);
+
+            view = Existing();
+            var narrowed = new V1MetricsViewConf { PinnedMetrics = [new V1MetricsViewPinnedMetric { Metric = new() { Accessor = "http.server.request.duration", Kind = "Histogram" }, NonGroupingCondition = "service.name = 'api'" }] };
+            Assert.IsTrue(V1MetricsViewController.ApplyToApi(view, narrowed));
+            Assert.IsNull(view.PinnedMetrics[0].Metric.Condition);
+        }
+
+        /// <summary>
+        /// The three kinds Seq has are written as Seq writes them, in whatever case they're given; others are left
+        /// alone.
+        /// </summary>
+        [TestMethod]
+        public void KindsAreWrittenAsSeqWritesThem()
+        {
+            Assert.AreEqual("Histogram", V1MetricsViewController.ToApiKind("histogram"));
+            Assert.AreEqual("Sum", V1MetricsViewController.ToApiKind("SUM"));
+            Assert.AreEqual("Gauge", V1MetricsViewController.ToApiKind("Gauge"));
+            Assert.AreEqual("Summary", V1MetricsViewController.ToApiKind("Summary"));
+            Assert.IsNull(V1MetricsViewController.ToApiKind(null));
+        }
+
+        /// <summary>
+        /// A dimension filter's value is read as it is written, an integer or a string, and sent to Seq the same way: a
+        /// string stays a string, digits and all; <c>Has</c> sends none; status shows the values back as given.
         /// </summary>
         [TestMethod]
         public void DimensionFilterValues()
         {
-            Assert.AreEqual(500L, V1MetricsViewController.ToApi((IntOrString)"500"));
-            Assert.AreEqual("GET", V1MetricsViewController.ToApi((IntOrString)"GET"));
+            var read = KubernetesJson.Deserialize<V1MetricsViewConf>("""{"dimensionFilters":[{"accessor":"a","value":500},{"accessor":"b","value":"500"},{"accessor":"c","value":"02134"},{"accessor":"d","value":"GET"}]}""");
+            var values = read.DimensionFilters!.Select(i => V1MetricsViewController.ToApi(i.Value)).ToArray();
+            CollectionAssert.AreEqual(new object[] { 500L, "500", "02134", "GET" }, values);
             Assert.IsNull(V1MetricsViewController.ToApi(null));
-            Assert.AreEqual("500", V1MetricsViewController.ToInfo(500L)?.Value);
-            Assert.AreEqual("GET", V1MetricsViewController.ToInfo("GET")?.Value);
+            StringAssert.Contains(KubernetesJson.Serialize(read), "\"value\":500}");
+            StringAssert.Contains(KubernetesJson.Serialize(read), "\"value\":\"500\"");
+
+            Assert.AreEqual("500", KubernetesJson.Serialize(new V1MetricsDimensionFilter { Value = V1MetricsViewController.ToInfo(500L) }).Split(':')[1].TrimEnd('}'));
+            Assert.AreEqual("\"500\"", KubernetesJson.Serialize(new V1MetricsDimensionFilter { Value = V1MetricsViewController.ToInfo("500") }).Split(':')[1].TrimEnd('}'));
             Assert.AreEqual("true", V1MetricsViewController.ToInfo(true)?.Value);
+
+            // a string filter on digits, as Seq has it, is left as it is, and a number replaces it
+            var strings = Existing();
+            strings.DimensionFilters[0].Value = "500";
+            Assert.IsFalse(V1MetricsViewController.ApplyToApi(strings, new V1MetricsViewConf { DimensionFilters = [new V1MetricsDimensionFilter { Accessor = "http.response.status_code", Value = "500" }] }));
+            Assert.IsTrue(V1MetricsViewController.ApplyToApi(strings, new V1MetricsViewConf { DimensionFilters = [new V1MetricsDimensionFilter { Accessor = "http.response.status_code", Value = V1MetricsDimensionValue.Integer(500) }] }));
+            Assert.AreEqual(500L, strings.DimensionFilters[0].Value);
 
             var view = Existing();
             var conf = new V1MetricsViewConf { DimensionFilters = [new V1MetricsDimensionFilter { Accessor = "http.method", Operator = V1MetricsDimensionFilterOperator.Has, Value = "ignored" }] };
@@ -155,15 +209,21 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// A pinned metric without an accessor, a dimension filter without one, or a filter without an expression is
+        /// A pinned metric without an accessor or kind, a dimension filter without an accessor, or without a value
+        /// unless it is <c>Has</c>, or with a value that is not a plain value, or a filter without an expression is
         /// refused.
         /// </summary>
         [TestMethod]
         public void InvalidConfIsRefused()
         {
-            Assert.IsNull(new V1MetricsViewConf { Title = "HTTP", PinnedMetrics = [new() { Metric = new() { Accessor = "a" } }] }.Validate());
+            Assert.IsNull(new V1MetricsViewConf { Title = "HTTP", PinnedMetrics = [new() { Metric = new() { Accessor = "a", Kind = "Sum" } }] }.Validate());
             Assert.IsNotNull(new V1MetricsViewConf { PinnedMetrics = [new() { Metric = new() }] }.Validate());
-            Assert.IsNotNull(new V1MetricsViewConf { PinnedMetrics = [new() { Metric = new() { Accessor = "a" }, DisplayDimensionFilters = [new()] }] }.Validate());
+            Assert.AreEqual("pinnedMetrics[0].metric.kind is required", new V1MetricsViewConf { PinnedMetrics = [new() { Metric = new() { Accessor = "a" } }] }.Validate());
+            Assert.IsNotNull(new V1MetricsViewConf { PinnedMetrics = [new() { Metric = new() { Accessor = "a", Kind = "Sum" }, DisplayDimensionFilters = [new()] }] }.Validate());
+            Assert.AreEqual("dimensionFilters[0].value is required unless operator is Has", new V1MetricsViewConf { DimensionFilters = [new() { Accessor = "http.route" }] }.Validate());
+            Assert.IsNotNull(new V1MetricsViewConf { DimensionFilters = [new() { Accessor = "http.route", Operator = V1MetricsDimensionFilterOperator.Exclude }] }.Validate());
+            Assert.IsNull(new V1MetricsViewConf { DimensionFilters = [new() { Accessor = "http.route", Operator = V1MetricsDimensionFilterOperator.Has }] }.Validate());
+
             Assert.IsNotNull(new V1MetricsViewConf { DimensionFilters = [new() { Value = "GET" }] }.Validate());
             Assert.IsNotNull(new V1MetricsViewConf { Filters = [new() { Description = "no filter" }] }.Validate());
             Assert.IsNotNull(new V1MetricsViewConf { GroupKeyExpressions = [""] }.Validate());

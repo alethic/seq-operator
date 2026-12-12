@@ -23,8 +23,8 @@ namespace Alethic.Seq.Operator.Tests
 
     /// <summary>
     /// Pins how each kind is versioned. Both versions are served from one CustomResourceDefinition. Kinds whose schemas
-    /// are identical use <c>conversion: None</c>, which <see cref="V1alpha1SchemaTests"/> checks; Alert and Instance,
-    /// whose v1 has grown past the frozen v1alpha1, convert through the operator's webhook.
+    /// are identical use <c>conversion: None</c>, which <see cref="V1alpha1SchemaTests"/> checks; Alert, Instance and
+    /// RetentionPolicy, whose v1 has grown past the frozen v1alpha1, convert through the operator's webhook.
     /// </summary>
     [TestClass]
     [RequiresPreviewFeatures]
@@ -50,6 +50,7 @@ namespace Alethic.Seq.Operator.Tests
         {
             yield return (typeof(V1Alert), typeof(V1alpha1Alert), typeof(AlertConverter));
             yield return (typeof(V1Instance), typeof(V1alpha1Instance), typeof(InstanceConverter));
+            yield return (typeof(V1RetentionPolicy), typeof(V1alpha1RetentionPolicy), typeof(RetentionPolicyConverter));
         }
 
         /// <summary>

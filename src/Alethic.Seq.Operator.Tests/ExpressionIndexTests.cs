@@ -71,6 +71,20 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsNotNull(new V1ExpressionIndexConf { Expression = " " }.Validate());
         }
 
+        /// <summary>
+        /// An index the resource asked Seq for without recording it is taken back when the resource asks for the same
+        /// expression again, and never otherwise: not with no record, and not for another expression.
+        /// </summary>
+        [TestMethod]
+        public void OnlyAnUnrecordedIndexIsTakenBack()
+        {
+            ExpressionIndexEntity[] indexes = [Existing(), new() { Id = "expressionindex-2", Expression = "Tenant" }];
+            Assert.AreEqual("expressionindex-2", V1ExpressionIndexController.TakeBack(indexes, "Tenant", "Tenant")?.Id);
+            Assert.IsNull(V1ExpressionIndexController.TakeBack(indexes, null, "Tenant"));
+            Assert.IsNull(V1ExpressionIndexController.TakeBack(indexes, "Tenant", "Application"));
+            Assert.IsNull(V1ExpressionIndexController.TakeBack(indexes, "Region", "Region"));
+        }
+
     }
 
 }

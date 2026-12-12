@@ -125,7 +125,9 @@ namespace Alethic.Seq.Operator.Shared
         }
 
         /// <summary>
-        /// Applies a filter, and returns whether anything changed. Fields the source leaves out are left as they are.
+        /// Applies a filter, and returns whether anything changed. Fields the source leaves out are left as they are,
+        /// except the text the filter was typed as, which is cleared when the filter changes and the source gives none:
+        /// Seq would otherwise show the old text for the new filter, as a list of filters does.
         /// </summary>
         /// <param name="target"></param>
         /// <param name="source"></param>
@@ -150,6 +152,9 @@ namespace Alethic.Seq.Operator.Shared
             {
                 target.Filter = filter;
                 changed = true;
+
+                if (source.FilterNonStrict is null && target.FilterNonStrict is not null)
+                    target.FilterNonStrict = null;
             }
 
             if (source.FilterNonStrict is string filterNonStrict && target.FilterNonStrict != filterNonStrict)

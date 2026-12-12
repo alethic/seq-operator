@@ -708,7 +708,8 @@ AppInstance's `streamedSignalExpression` works the same way.
 `dataSource` is what the alert's query reads: `Stream`, the log events and trace spans, which is Seq's default, or
 `Series`, the metrics. `joins` adds lateral joins to its `from` clause, each a `setFunctionCall` such as
 `unnest(@Resource)` and an `alias`, as a Dashboard query's do (see [Dashboards](#dashboards)). A Seq version without
-them drops them; the Alert then reports an error rather than rewriting the alert on every reconcile.
+them drops them. The operator still sends them on every reconcile, but the Alert then reports an error saying Seq
+didn't keep them, rather than reporting success.
 
 `notificationProperties` are attached to every notification the alert sends, for apps to route or label on. A value
 can be any JSON value, not just a string: `Count: 3`, `Paging: true` or a nested object all reach Seq with their
@@ -877,16 +878,18 @@ spec:
 ```
 
 `groupKeyExpressions` and `filters` apply to the whole view. A `dimensionFilters` entry keeps (`Include`) or drops
-(`Exclude`) the series whose dimension `accessor` has `value`, which may be a number or text, or keeps those that
-have the dimension at all (`Has`, which takes no value).
+(`Exclude`) the series whose dimension `accessor` has `value`, or keeps those that have the dimension at all (`Has`,
+which takes no value). `value` is required with `Include` and `Exclude`, and is sent as written: `500` is a number,
+and `"500"` is text, for a dimension recorded as text.
 
-Each of `pinnedMetrics` names its metric by `accessor`, with the `kind` and `unit` it is recorded with. The metric's
-`name` defaults to its accessor. Pinned metrics are matched to the ones Seq has by accessor, so a pinned metric
-keeps any field the spec leaves out, and the condition and group key Seq works out for it, as long as its `kind`
-and `unit` stay the same. A pinned metric can also set its own `groupKeyExpressions`, `nonGroupingCondition`,
-`useLogarithmicScale`, `showZero` and `aggregationPreference` (`Total`, `Sum`, `BucketSum`, `Min`, `Mean`, `Max` or
-`Percentiles`), and the `displayExpressionFilters`,
-`displayGroupKeyExpressions` and `displayDimensionFilters` it is drawn with.
+Each of `pinnedMetrics` names its metric by `accessor`, with the `kind` (`Sum`, `Gauge` or `Histogram`, required)
+and `unit` it is recorded with. The metric's `name` defaults to its accessor. Pinned metrics are matched to the ones
+Seq has by accessor, so a pinned metric keeps any field the spec leaves out. It keeps the condition and group key
+Seq works out for it as long as its `kind`, `unit`, `groupKeyExpressions` and `nonGroupingCondition` stay the same,
+and Seq works them out again when any of those changes. A pinned metric can also set its own `groupKeyExpressions`,
+`nonGroupingCondition`, `useLogarithmicScale`, `showZero` and `aggregationPreference` (`Total`, `Sum`, `BucketSum`,
+`Min`, `Mean`, `Max` or `Percentiles`), and the `displayExpressionFilters`, `displayGroupKeyExpressions` and
+`displayDimensionFilters` it is drawn with.
 
 `groupKeyExpressions`, `filters`, `dimensionFilters` and `pinnedMetrics` replace what Seq has when they're set; an
 empty list clears it. `protected` works as on a SqlQuery.
@@ -951,7 +954,8 @@ spec:
 Seq can't change an index once it is made, so any change to `conf` replaces it: an index for a new expression is
 built before the old one is removed, while a new `description` for the same expression removes the old index first,
 as Seq allows only one index per expression. Seq builds a new index in the background. Seq also refuses a second
-index for an expression it already indexes, so an ExpressionIndex for one of those reports an error.
+index for an expression it already indexes, so an ExpressionIndex for one of those reports an error. If the operator
+stops after asking Seq for an index and before recording it, it takes that index back when it starts again.
 
 ### Users
 
@@ -985,8 +989,9 @@ reported in the status, with the roles it does have.
 `passwordRef` gives the password the user signs in with when Seq uses its own authentication. Seq never returns it,
 so, as with an AppInstance's sensitive settings, the operator sends it when the Secret changes, and otherwise leaves
 it alone, so a user can change it in Seq. `mustChangePassword` is set by Seq for a new user unless the spec says
-otherwise. Where Seq signs users in through another provider, `authenticationProvider` and
-`authenticationProviderUniqueIdentifier` link the user to their identity there.
+otherwise. The operator applies it only when it creates the user and when it sends the password, since Seq clears it
+once the user has changed their password. Where Seq signs users in through another provider,
+`authenticationProvider` and `authenticationProviderUniqueIdentifier` link the user to their identity there.
 
 `viewFilter` is a filter applied to everything the user searches and queries; one with an empty `filter` removes it.
 `deactivated: true` stops the user signing in, ends their sessions and stops the API keys they own from working,

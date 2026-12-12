@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
@@ -83,9 +85,11 @@ namespace Alethic.Seq.Operator.ExpressionIndexes
                 throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} has no conf.");
 
             Logger.LogInformation("{EntityTypeName} creating expression index in Seq.", EntityTypeName);
-            var self = await api.ExpressionIndexes.AddAsync(ToApi(conf, null), cancellationToken);
+            var self = await AddAsync(entity, api, ToApi(conf, null), cancellationToken);
             Logger.LogInformation("{EntityTypeName} successfully created expression index in Seq with id: {Id}", EntityTypeName, self.Id);
 
+            // recorded with the ID by the caller
+            entity.Status.PendingExpression = null;
             return self.Id;
         }
 
@@ -111,14 +115,14 @@ namespace Alethic.Seq.Operator.ExpressionIndexes
             }
 
             Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} creating expression index in Seq to replace {Id}.", EntityTypeName, entity.Namespace(), entity.Name(), id);
-            var self = await api.ExpressionIndexes.AddAsync(replacement, cancellationToken);
+            var self = await AddAsync(entity, api, replacement, cancellationToken);
 
             // the new ID is the only link to the new index, so record it before anything else can fail
             entity.Status.Id = self.Id;
+            entity.Status.PendingExpression = null;
             try
             {
-                var updated = await Kube.UpdateStatusAsync(entity, cancellationToken);
-                entity.Metadata.ResourceVersion = updated.Metadata.ResourceVersion;
+                await SaveStatusAsync(entity, cancellationToken);
             }
             catch (Exception e)
             {
@@ -144,6 +148,76 @@ namespace Alethic.Seq.Operator.ExpressionIndexes
                     Logger.LogError(e, "{EntityTypeName} {Namespace}/{Name} could not remove the expression index {Id} it replaced; it is now orphaned and must be removed by hand.", EntityTypeName, entity.Namespace(), entity.Name(), id);
                 }
             }
+        }
+
+        /// <summary>
+        /// Asks Seq for <paramref name="index"/>, having first recorded its expression in the status, so that an index
+        /// made just before the operator stops, or whose ID could not be saved, is taken back rather than asked for
+        /// again, which Seq would refuse. Seq refusing it because it already indexes the expression, with no such record,
+        /// clears the record: that index is not this resource's to take.
+        /// </summary>
+        /// <param name="entity"></param>
+        /// <param name="api"></param>
+        /// <param name="index"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task<ExpressionIndexEntity> AddAsync(V1ExpressionIndex entity, SeqConnection api, ExpressionIndexEntity index, CancellationToken cancellationToken)
+        {
+            if (entity.Status.PendingExpression is { } pending)
+            {
+                var indexes = await api.ExpressionIndexes.ListAsync(cancellationToken);
+                if (TakeBack(indexes, pending, index.Expression) is { } made)
+                {
+                    Logger.LogInformation("{EntityTypeName} {Namespace}/{Name} taking back expression index {Id}, which it asked Seq for before it could record it.", EntityTypeName, entity.Namespace(), entity.Name(), made.Id);
+                    return made;
+                }
+
+                if (TakeBack(indexes, pending, pending) is { } orphan)
+                    Logger.LogWarning("{EntityTypeName} {Namespace}/{Name} asked Seq for expression index {Id} on {Expression} without recording it, and now asks for another expression; that index is orphaned and must be removed by hand.", EntityTypeName, entity.Namespace(), entity.Name(), orphan.Id, pending);
+            }
+
+            entity.Status.PendingExpression = index.Expression;
+            await SaveStatusAsync(entity, cancellationToken);
+
+            try
+            {
+                return await api.ExpressionIndexes.AddAsync(index, cancellationToken);
+            }
+            catch (SeqApiException e) when (e.StatusCode == HttpStatusCode.Conflict)
+            {
+                entity.Status.PendingExpression = null;
+                await SaveStatusAsync(entity, cancellationToken);
+                throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: Seq already has an index on {index.Expression}, which this resource did not create.", e);
+            }
+        }
+
+        /// <summary>
+        /// Saves the status of <paramref name="entity"/>, keeping its resource version current for the next save.
+        /// </summary>
+        /// <param name="entity"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task SaveStatusAsync(V1ExpressionIndex entity, CancellationToken cancellationToken)
+        {
+            var updated = await Kube.UpdateStatusAsync(entity, cancellationToken);
+            entity.Metadata.ResourceVersion = updated.Metadata.ResourceVersion;
+        }
+
+        /// <summary>
+        /// Returns the index in <paramref name="indexes"/> that the resource may take back instead of asking Seq for an
+        /// index on <paramref name="expression"/>: the one on <paramref name="pendingExpression"/>, the expression of an
+        /// index it asked for without recording its ID, if that is the same expression. Otherwise <c>null</c>.
+        /// </summary>
+        /// <param name="indexes"></param>
+        /// <param name="pendingExpression"></param>
+        /// <param name="expression"></param>
+        /// <returns></returns>
+        internal static ExpressionIndexEntity? TakeBack(IEnumerable<ExpressionIndexEntity> indexes, string? pendingExpression, string? expression)
+        {
+            if (pendingExpression is null || pendingExpression != expression)
+                return null;
+
+            return indexes.FirstOrDefault(i => i.Expression == pendingExpression);
         }
 
         /// <inheritdoc />

@@ -87,6 +87,10 @@ namespace Alethic.Seq.Operator.MetricsViews
             if (string.IsNullOrWhiteSpace(Metric?.Accessor))
                 return $"{path}.metric.accessor is required";
 
+            // part of what identifies the metric: Seq would otherwise pin one of no kind, which matches no samples
+            if (string.IsNullOrWhiteSpace(Metric.Kind))
+                return $"{path}.metric.kind is required";
+
             if (DescriptiveFilters.Validate(DisplayExpressionFilters, $"{path}.displayExpressionFilters") is string filterMessage)
                 return filterMessage;
 
