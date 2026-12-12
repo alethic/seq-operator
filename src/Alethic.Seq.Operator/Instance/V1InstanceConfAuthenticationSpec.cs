@@ -19,7 +19,20 @@ namespace Alethic.Seq.Operator.Instance
         public class LocalAuth
         {
 
+            /// <summary>
+            /// The shortest password Seq accepts for its own users.
+            /// </summary>
+            [JsonPropertyName("minimumPasswordLength")]
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public long? MinimumPasswordLength { get; set; }
 
+            /// <summary>
+            /// The kinds of character a password of Seq's own users must include, as a string of any of <c>a</c> (a
+            /// lowercase letter), <c>A</c> (an uppercase letter), <c>0</c> (a digit) and <c>!</c> (punctuation).
+            /// </summary>
+            [JsonPropertyName("passwordRequiredCharacterClasses")]
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public string? PasswordRequiredCharacterClasses { get; set; }
 
         }
 
@@ -59,6 +72,44 @@ namespace Alethic.Seq.Operator.Instance
             public string? ClientId { get; set; }
 
             /// <summary>
+            /// How Seq proves who it is to Entra ID: <c>ClientSecret</c>, the client key, which is Seq's default;
+            /// <c>SignedAssertionFile</c>, a signed token read from the file named by the
+            /// <c>AZURE_FEDERATED_TOKEN_FILE</c> environment variable, such as the one the Azure Workload Identity
+            /// webhook gives a pod;
+            /// <c>SignedAssertionFromManagedIdentity</c>, a token for the managed identity named by
+            /// <see cref="ManagedIdentityClientId"/>; <c>CertificateFile</c>, a client certificate from the Seq server's
+            /// certificates folder; or <c>CertificateThumbprint</c> or <c>CertificateSubject</c>, a client certificate
+            /// from the Windows certificate store. Needs Seq 2026.2 or later.
+            /// </summary>
+            [JsonPropertyName("credentialType")]
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public string? CredentialType { get; set; }
+
+            /// <summary>
+            /// The client ID of the user-assigned managed identity the app registration trusts, for the
+            /// <c>SignedAssertionFromManagedIdentity</c> credential type. Without it, the system-assigned identity is
+            /// used.
+            /// </summary>
+            [JsonPropertyName("managedIdentityClientId")]
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public string? ManagedIdentityClientId { get; set; }
+
+            /// <summary>
+            /// The SHA-1 thumbprint of the client certificate, for the <c>CertificateThumbprint</c> credential type.
+            /// </summary>
+            [JsonPropertyName("clientCertificateThumbprint")]
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public string? ClientCertificateThumbprint { get; set; }
+
+            /// <summary>
+            /// The subject common name or distinguished name of the client certificate, for the
+            /// <c>CertificateSubject</c> credential type.
+            /// </summary>
+            [JsonPropertyName("clientCertificateSubject")]
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public string? ClientCertificateSubject { get; set; }
+
+            /// <summary>
             /// The client key in plain text. Deprecated: anyone who can read the Instance can read it. Use
             /// <see cref="ClientKeyRef"/>.
             /// </summary>
@@ -67,7 +118,8 @@ namespace Alethic.Seq.Operator.Instance
             public string? ClientKey { get; set; }
 
             /// <summary>
-            /// A key of a Secret in the Instance's namespace holding the client key.
+            /// A key of a Secret in the Instance's namespace holding the client key. Only the <c>ClientSecret</c>
+            /// credential type uses one.
             /// </summary>
             [JsonPropertyName("clientKeyRef")]
             [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -131,6 +183,13 @@ namespace Alethic.Seq.Operator.Instance
             [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
             public string? MetadataAddress { get; set; }
 
+            /// <summary>
+            /// Where the provider sends people after they sign out of Seq. Needs Seq 2026.2 or later.
+            /// </summary>
+            [JsonPropertyName("endSessionRedirectUri")]
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public string? EndSessionRedirectUri { get; set; }
+
         }
 
         /// <summary>
@@ -168,6 +227,14 @@ namespace Alethic.Seq.Operator.Instance
         [JsonPropertyName("automaticallyProvisionAuthenticatedUsers")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? AutomaticallyProvisionAuthenticatedUsers { get; set; }
+
+        /// <summary>
+        /// Whether Seq serves the SCIM 2.0 user provisioning endpoints under <c>/scim/v2</c>, which work only while
+        /// authentication is on. Needs Seq 2026.2 or later.
+        /// </summary>
+        [JsonPropertyName("scimEnabled")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? ScimEnabled { get; set; }
 
     }
 

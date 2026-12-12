@@ -146,6 +146,86 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
+        /// Pod labels and annotations go on the pod alone, beside the deployment's own, which every object gets.
+        /// </summary>
+        [TestMethod]
+        public void PodLabelsAndAnnotationsGoOnThePod()
+        {
+            var deployment = new V1InstanceDeploymentSpec()
+            {
+                Labels = new Dictionary<string, string>() { ["team"] = "logging" },
+                PodLabels = new Dictionary<string, string>() { ["azure.workload.identity/use"] = "true" },
+                PodAnnotations = new Dictionary<string, string>() { ["azure.workload.identity/service-account-token-expiration"] = "3600" },
+            };
+
+            var controller = Controller();
+            var pod = controller.ApplyDeploymentResource(Instance(), deployment, "pod", new V1PodTemplateSpec());
+            Assert.AreEqual("true", pod.Metadata.Labels["azure.workload.identity/use"]);
+            Assert.AreEqual("logging", pod.Metadata.Labels["team"]);
+            Assert.AreEqual("3600", pod.Metadata.Annotations["azure.workload.identity/service-account-token-expiration"]);
+
+            var service = controller.ApplyDeploymentResource(Instance(), deployment, "service", new V1Service());
+            Assert.IsFalse(service.Metadata.Labels.ContainsKey("azure.workload.identity/use"));
+            Assert.IsFalse(service.Metadata.Annotations.ContainsKey("azure.workload.identity/service-account-token-expiration"));
+            Assert.AreEqual("logging", service.Metadata.Labels["team"]);
+        }
+
+        /// <summary>
+        /// A pod label can't replace the labels the StatefulSet selects the pod by.
+        /// </summary>
+        [TestMethod]
+        public void PodLabelsKeepTheSelectorLabels()
+        {
+            var deployment = new V1InstanceDeploymentSpec()
+            {
+                PodLabels = new Dictionary<string, string>() { ["seq.k8s.datalust.co/instance"] = "other", ["seq.k8s.datalust.co/resource"] = "other" },
+            };
+
+            var pod = Controller().ApplyDeploymentResource(Instance(), deployment, "pod", new V1PodTemplateSpec());
+            Assert.AreEqual("seq", pod.Metadata.Labels["seq.k8s.datalust.co/instance"]);
+            Assert.AreEqual("pod", pod.Metadata.Labels["seq.k8s.datalust.co/resource"]);
+        }
+
+        /// <summary>
+        /// ServiceAccount annotations go on the ServiceAccount alone.
+        /// </summary>
+        [TestMethod]
+        public void ServiceAccountAnnotationsGoOnTheServiceAccount()
+        {
+            var deployment = new V1InstanceDeploymentSpec()
+            {
+                ServiceAccountAnnotations = new Dictionary<string, string>() { ["azure.workload.identity/client-id"] = "00000000-0000-0000-0000-000000000001" },
+            };
+
+            var controller = Controller();
+            var account = controller.ApplyDeploymentResource(Instance(), deployment, "service-account", new V1ServiceAccount());
+            Assert.AreEqual("00000000-0000-0000-0000-000000000001", account.Metadata.Annotations["azure.workload.identity/client-id"]);
+
+            var pod = controller.ApplyDeploymentResource(Instance(), deployment, "pod", new V1PodTemplateSpec());
+            Assert.IsFalse(pod.Metadata.Annotations.ContainsKey("azure.workload.identity/client-id"));
+        }
+
+        /// <summary>
+        /// The pod labels reach the StatefulSet's pod template.
+        /// </summary>
+        [TestMethod]
+        public void PodLabelsReachThePodTemplate()
+        {
+            var deployment = new V1InstanceDeploymentSpec() { PodLabels = new Dictionary<string, string>() { ["azure.workload.identity/use"] = "true" } };
+            var service = V1InstanceController.ApplyDeploymentService(Instance(), deployment, new V1Service() { Metadata = new V1ObjectMeta() { NamespaceProperty = "logging", Name = "seq" } });
+            var set = Controller().ApplyDeploymentStatefulSet(
+                Instance(),
+                deployment,
+                new V1StatefulSet() { Metadata = new V1ObjectMeta() { NamespaceProperty = "logging", Name = "seq-server" } },
+                LoginSecret(("username", "admin"), ("password", "p"), ("firstRun", "f")),
+                new V1ServiceAccount() { Metadata = new V1ObjectMeta() { NamespaceProperty = "logging", Name = "seq-server" } },
+                service);
+
+            Assert.AreEqual("true", set.Spec.Template.Metadata.Labels["azure.workload.identity/use"]);
+            Assert.IsFalse(set.Metadata.Labels?.ContainsKey("azure.workload.identity/use") ?? false);
+        }
+
+        /// <summary>
         /// The Service's port, whatever it is, leads to the container's UI port.
         /// </summary>
         [TestMethod]

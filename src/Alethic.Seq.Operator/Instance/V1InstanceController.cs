@@ -924,7 +924,7 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="resource"></param>
         /// <param name="entity"></param>
         /// <returns></returns>
-        T ApplyDeploymentResource<T>(V1Instance instance, V1InstanceDeploymentSpec deployment, string resource, T entity)
+        internal T ApplyDeploymentResource<T>(V1Instance instance, V1InstanceDeploymentSpec deployment, string resource, T entity)
             where T : IMetadata<V1ObjectMeta>
         {
             var m = entity.EnsureMetadata();
@@ -939,6 +939,19 @@ namespace Alethic.Seq.Operator.Instance
             // apply deployment annotations
             if (deployment.Annotations is { } deploymentAnnotations)
                 foreach (var kvp in deploymentAnnotations)
+                    a[kvp.Key] = kvp.Value;
+
+            // apply the labels and annotations meant for this object alone
+            if (resource == "service-account" && deployment.ServiceAccountAnnotations is { } serviceAccountAnnotations)
+                foreach (var kvp in serviceAccountAnnotations)
+                    a[kvp.Key] = kvp.Value;
+
+            if (resource == "pod" && deployment.PodLabels is { } podLabels)
+                foreach (var kvp in podLabels)
+                    l[kvp.Key] = kvp.Value;
+
+            if (resource == "pod" && deployment.PodAnnotations is { } podAnnotations)
+                foreach (var kvp in podAnnotations)
                     a[kvp.Key] = kvp.Value;
 
             // apply component labels
@@ -1069,6 +1082,28 @@ namespace Alethic.Seq.Operator.Instance
         }
 
         /// <summary>
+        /// Gets the value of a setting that older versions of Seq don't have, or the default where Seq doesn't have it,
+        /// so that an Instance on an older Seq still reconciles. Setting it there fails as any other write does.
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        /// <param name="api"></param>
+        /// <param name="name"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task<T?> GetOptionalSettingValueAsync<T>(SeqConnection api, SettingName name, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var setting = await api.Settings.FindNamedAsync(name, cancellationToken);
+                return setting is null ? default : InstanceSettings.ConvertValue<T>(setting.Value);
+            }
+            catch (SeqApiException e) when (e.StatusCode == HttpStatusCode.NotFound)
+            {
+                return default;
+            }
+        }
+
+        /// <summary>
         /// Gets the various info for the entity from the API.
         /// </summary>
         /// <param name="api"></param>
@@ -1088,15 +1123,19 @@ namespace Alethic.Seq.Operator.Instance
             info.InstanceTitle = await GetSettingValueAsync<string>(api, SettingName.InstanceTitle, cancellationToken);
             info.MinimumFreeStorageSpace = await GetSettingValueAsync<long>(api, SettingName.MinimumFreeStorageSpace, cancellationToken);
             info.NewUserPreferences = await GetSettingValueAsync<Dictionary<string, string>>(api, SettingName.NewUserPreferences, cancellationToken);
-            info.NewUserRoleIds = (await GetSettingValueAsync<string>(api, SettingName.NewUserRoleIds, cancellationToken))?.Split(",");
-            info.NewUserShowSignalIds = (await GetSettingValueAsync<string>(api, SettingName.NewUserShowSignalIds, cancellationToken))?.Split(",");
-            info.NewUserShowQueryIds = (await GetSettingValueAsync<string>(api, SettingName.NewUserShowQueryIds, cancellationToken))?.Split(",");
-            info.NewUserShowDashboardIds = (await GetSettingValueAsync<string>(api, SettingName.NewUserShowDashboardIds, cancellationToken))?.Split(",");
+            info.NewUserRoleIds = InstanceSettings.IdsFromSetting(await GetSettingValueAsync<string>(api, SettingName.NewUserRoleIds, cancellationToken));
+            info.NewUserShowSignalIds = InstanceSettings.IdsFromSetting(await GetSettingValueAsync<string>(api, SettingName.NewUserShowSignalIds, cancellationToken));
+            info.NewUserShowQueryIds = InstanceSettings.IdsFromSetting(await GetSettingValueAsync<string>(api, SettingName.NewUserShowQueryIds, cancellationToken));
+            info.NewUserShowDashboardIds = InstanceSettings.IdsFromSetting(await GetSettingValueAsync<string>(api, SettingName.NewUserShowDashboardIds, cancellationToken));
+            info.NewUserShowViewIds = InstanceSettings.IdsFromSetting(await GetOptionalSettingValueAsync<string>(api, SettingName.NewUserShowViewIds, cancellationToken));
             info.RequireApiKeyForWritingEvents = await GetSettingValueAsync<bool>(api, SettingName.RequireApiKeyForWritingEvents, cancellationToken);
             info.RawEventMaximumContentLength = await GetSettingValueAsync<long>(api, SettingName.RawEventMaximumContentLength, cancellationToken);
             info.RawPayloadMaximumContentLength = await GetSettingValueAsync<long>(api, SettingName.RawPayloadMaximumContentLength, cancellationToken);
+            info.SearchDurationSeconds = await GetOptionalSettingValueAsync<long?>(api, SettingName.SearchDurationSeconds, cancellationToken);
+            info.ServiceNameExpression = await GetOptionalSettingValueAsync<string>(api, SettingName.ServiceNameExpression, cancellationToken);
             info.TargetReplicaCount = await GetSettingValueAsync<long>(api, SettingName.TargetReplicaCount, cancellationToken);
             info.ThemeStyles = await GetSettingValueAsync<string>(api, SettingName.ThemeStyles, cancellationToken);
+            info.UseGravatar = await GetOptionalSettingValueAsync<bool?>(api, SettingName.UseGravatar, cancellationToken);
             info.License = await GetLicenseInfoAsync(api, cancellationToken);
             return info;
         }
@@ -1140,6 +1179,7 @@ namespace Alethic.Seq.Operator.Instance
         {
             // read whatever the provider, so that setting it with Seq's own users is not rewritten on every reconcile
             info.AutomaticallyProvisionAuthenticatedUsers = await GetSettingValueAsync<bool?>(api, SettingName.AutomaticallyProvisionAuthenticatedUsers, cancellationToken);
+            info.ScimEnabled = await GetOptionalSettingValueAsync<bool?>(api, SettingName.ScimEnabled, cancellationToken);
 
             if (await GetSettingValueAsync<bool?>(api, SettingName.IsAuthenticationEnabled, cancellationToken) == true)
             {
@@ -1147,6 +1187,8 @@ namespace Alethic.Seq.Operator.Instance
                 {
                     case null:
                         info.Local = new V1InstanceConfAuthenticationSpec.LocalAuth();
+                        info.Local.MinimumPasswordLength = await GetOptionalSettingValueAsync<long?>(api, SettingName.MinimumPasswordLength, cancellationToken);
+                        info.Local.PasswordRequiredCharacterClasses = await GetOptionalSettingValueAsync<string>(api, SettingName.PasswordRequiredCharacterClasses, cancellationToken);
                         break;
                     case "Active Directory":
                         info.ActiveDirectory = new V1InstanceConfAuthenticationSpec.ActiveDirectoryAuth();
@@ -1158,6 +1200,10 @@ namespace Alethic.Seq.Operator.Instance
                         info.Entra.TenantId = await GetSettingValueAsync<string>(api, SettingName.EntraIdTenantId, cancellationToken);
                         info.Entra.ClientId = await GetSettingValueAsync<string>(api, SettingName.EntraIdClientId, cancellationToken);
                         info.Entra.ClientKey = await GetSettingValueAsync<string>(api, SettingName.EntraIdClientKey, cancellationToken);
+                        info.Entra.CredentialType = await GetOptionalSettingValueAsync<string>(api, SettingName.EntraIdCredentialType, cancellationToken);
+                        info.Entra.ManagedIdentityClientId = await GetOptionalSettingValueAsync<string>(api, SettingName.EntraIdManagedIdentityClientId, cancellationToken);
+                        info.Entra.ClientCertificateThumbprint = await GetOptionalSettingValueAsync<string>(api, SettingName.EntraIdClientCertificateThumbprint, cancellationToken);
+                        info.Entra.ClientCertificateSubject = await GetOptionalSettingValueAsync<string>(api, SettingName.EntraIdClientCertificateSubject, cancellationToken);
                         return;
                     case "OpenID Connect":
                         info.Oidc = new V1InstanceConfAuthenticationSpec.OidcAuth();
@@ -1166,6 +1212,7 @@ namespace Alethic.Seq.Operator.Instance
                         info.Oidc.ClientSecret = await GetSettingValueAsync<string>(api, SettingName.OpenIdConnectClientSecret, cancellationToken);
                         info.Oidc.Scopes = InstanceSettings.ScopesFromSetting(await GetSettingValueAsync<string>(api, SettingName.OpenIdConnectScopes, cancellationToken));
                         info.Oidc.MetadataAddress = await GetSettingValueAsync<string>(api, SettingName.OpenIdConnectMetadataAddress, cancellationToken);
+                        info.Oidc.EndSessionRedirectUri = await GetOptionalSettingValueAsync<string>(api, SettingName.OpenIdConnectEndSessionRedirectUri, cancellationToken);
                         break;
                 }
             }
@@ -1347,25 +1394,17 @@ namespace Alethic.Seq.Operator.Instance
                     if (info == null || info.MinimumFreeStorageSpace != minimumFreeStorageSpace)
                         await PutSettingValueAsync(instance, api, SettingName.MinimumFreeStorageSpace, minimumFreeStorageSpace, cancellationToken);
 
-                //if (conf.NewUserPreferences is long newUserPreferences)
-                //    if (info == null ||  info.NewUserPreferences != newUserPreferences)
-                //        await PutSettingValueAsync(instance, api, SettingName.NewUserPreferences, newUserPreferences, cancellationToken);
+                // Seq keeps the preferences as a JSON object, and replaces the whole of it
+                if (conf.NewUserPreferences is { } newUserPreferences)
+                    if (info == null || InstanceSettings.MapEqual(info.NewUserPreferences, newUserPreferences) == false)
+                        await PutSettingValueAsync(instance, api, SettingName.NewUserPreferences, newUserPreferences, cancellationToken);
 
-                //if (conf.NewUserRoleIds is long newUserRoleIds)
-                //    if (info == null ||  info.NewUserRoleIds != newUserRoleIds)
-                //        await PutSettingValueAsync(instance, api, SettingName.NewUserRoleIds, newUserRoleIds, cancellationToken);
-
-                //if (conf.NewUserShowSignalIds is long newUserShowSignalIds)
-                //    if (info == null ||  info.NewUserShowSignalIds != newUserShowSignalIds)
-                //        await PutSettingValueAsync(instance, api, SettingName.NewUserShowSignalIds, newUserShowSignalIds, cancellationToken);
-
-                //if (conf.NewUserShowQueryIds is long newUserShowQueryIds)
-                //    if (info == null ||  info.NewUserShowQueryIds != newUserShowQueryIds)
-                //        await PutSettingValueAsync(instance, api, SettingName.NewUserShowQueryIds, newUserShowQueryIds, cancellationToken);
-
-                //if (conf.NewUserShowDashboardIds is long newUserShowDashboardIds)
-                //    if (info == null ||  info.NewUserShowDashboardIds != newUserShowDashboardIds)
-                //        await PutSettingValueAsync(instance, api, SettingName.NewUserShowDashboardIds, newUserShowDashboardIds, cancellationToken);
+                // Seq keeps each list of IDs as one comma-separated string
+                await PutIdsSettingAsync(instance, api, SettingName.NewUserRoleIds, info?.NewUserRoleIds, conf.NewUserRoleIds, info == null, cancellationToken);
+                await PutIdsSettingAsync(instance, api, SettingName.NewUserShowSignalIds, info?.NewUserShowSignalIds, conf.NewUserShowSignalIds, info == null, cancellationToken);
+                await PutIdsSettingAsync(instance, api, SettingName.NewUserShowQueryIds, info?.NewUserShowQueryIds, conf.NewUserShowQueryIds, info == null, cancellationToken);
+                await PutIdsSettingAsync(instance, api, SettingName.NewUserShowDashboardIds, info?.NewUserShowDashboardIds, conf.NewUserShowDashboardIds, info == null, cancellationToken);
+                await PutIdsSettingAsync(instance, api, SettingName.NewUserShowViewIds, info?.NewUserShowViewIds, conf.NewUserShowViewIds, info == null, cancellationToken);
 
                 if (conf.RequireApiKeyForWritingEvents is bool requireApiKeyForWritingEvents)
                     if (info == null || info.RequireApiKeyForWritingEvents != requireApiKeyForWritingEvents)
@@ -1379,6 +1418,14 @@ namespace Alethic.Seq.Operator.Instance
                     if (info == null || info.RawPayloadMaximumContentLength != rawPayloadMaximumContentLength)
                         await PutSettingValueAsync(instance, api, SettingName.RawPayloadMaximumContentLength, rawPayloadMaximumContentLength, cancellationToken);
 
+                if (conf.SearchDurationSeconds is long searchDurationSeconds)
+                    if (info == null || info.SearchDurationSeconds != searchDurationSeconds)
+                        await PutSettingValueAsync(instance, api, SettingName.SearchDurationSeconds, searchDurationSeconds, cancellationToken);
+
+                if (conf.ServiceNameExpression is string serviceNameExpression)
+                    if (info == null || info.ServiceNameExpression != serviceNameExpression)
+                        await PutSettingValueAsync(instance, api, SettingName.ServiceNameExpression, serviceNameExpression, cancellationToken);
+
                 if (conf.TargetReplicaCount is long targetReplicaCount)
                     if (info == null || info.TargetReplicaCount != targetReplicaCount)
                         await PutSettingValueAsync(instance, api, SettingName.TargetReplicaCount, targetReplicaCount, cancellationToken);
@@ -1386,6 +1433,10 @@ namespace Alethic.Seq.Operator.Instance
                 if (conf.ThemeStyles is string themeStyles)
                     if (info == null || info.ThemeStyles != themeStyles)
                         await PutSettingValueAsync(instance, api, SettingName.ThemeStyles, themeStyles, cancellationToken);
+
+                if (conf.UseGravatar is bool useGravatar)
+                    if (info == null || info.UseGravatar != useGravatar)
+                        await PutSettingValueAsync(instance, api, SettingName.UseGravatar, useGravatar, cancellationToken);
 
                 if (conf.License is { } license)
                 {
@@ -1441,6 +1492,17 @@ namespace Alethic.Seq.Operator.Instance
             // Each provider's own settings are written before the provider is switched to: Seq checks them as it
             // switches, and refuses a provider whose settings are incomplete.
 
+            if (conf.Local is { } local)
+            {
+                if (local.MinimumPasswordLength is long minimumPasswordLength)
+                    if (info?.Local?.MinimumPasswordLength != minimumPasswordLength)
+                        await PutSettingValueAsync(instance, api, SettingName.MinimumPasswordLength, minimumPasswordLength, cancellationToken);
+
+                if (local.PasswordRequiredCharacterClasses is not null)
+                    if (info?.Local?.PasswordRequiredCharacterClasses != local.PasswordRequiredCharacterClasses)
+                        await PutSettingValueAsync(instance, api, SettingName.PasswordRequiredCharacterClasses, local.PasswordRequiredCharacterClasses, cancellationToken);
+            }
+
             if (conf.ActiveDirectory is { } activeDirectory)
             {
                 if (activeDirectory.AutomaticAccessADGroup is not null)
@@ -1461,6 +1523,22 @@ namespace Alethic.Seq.Operator.Instance
                 if (entra.ClientId is not null)
                     if (info?.Entra?.ClientId != entra.ClientId)
                         await PutSettingValueAsync(instance, api, SettingName.EntraIdClientId, entra.ClientId, cancellationToken);
+
+                if (entra.CredentialType is not null)
+                    if (info?.Entra?.CredentialType != entra.CredentialType)
+                        await PutSettingValueAsync(instance, api, SettingName.EntraIdCredentialType, entra.CredentialType, cancellationToken);
+
+                if (entra.ManagedIdentityClientId is not null)
+                    if (info?.Entra?.ManagedIdentityClientId != entra.ManagedIdentityClientId)
+                        await PutSettingValueAsync(instance, api, SettingName.EntraIdManagedIdentityClientId, entra.ManagedIdentityClientId, cancellationToken);
+
+                if (entra.ClientCertificateThumbprint is not null)
+                    if (info?.Entra?.ClientCertificateThumbprint != entra.ClientCertificateThumbprint)
+                        await PutSettingValueAsync(instance, api, SettingName.EntraIdClientCertificateThumbprint, entra.ClientCertificateThumbprint, cancellationToken);
+
+                if (entra.ClientCertificateSubject is not null)
+                    if (info?.Entra?.ClientCertificateSubject != entra.ClientCertificateSubject)
+                        await PutSettingValueAsync(instance, api, SettingName.EntraIdClientCertificateSubject, entra.ClientCertificateSubject, cancellationToken);
 
                 // Seq never returns the client key, so it is sent when its source has changed since it was last sent
                 var (clientKey, clientKeyHash) = await ResolveSecretSettingAsync(instance, EntraClientKeyHashName, entra.ClientKey, entra.ClientKeyRef, cancellationToken);
@@ -1495,6 +1573,10 @@ namespace Alethic.Seq.Operator.Instance
                     if (info?.Oidc?.MetadataAddress != oidc.MetadataAddress)
                         await PutSettingValueAsync(instance, api, SettingName.OpenIdConnectMetadataAddress, oidc.MetadataAddress, cancellationToken);
 
+                if (oidc.EndSessionRedirectUri is not null)
+                    if (info?.Oidc?.EndSessionRedirectUri != oidc.EndSessionRedirectUri)
+                        await PutSettingValueAsync(instance, api, SettingName.OpenIdConnectEndSessionRedirectUri, oidc.EndSessionRedirectUri, cancellationToken);
+
                 // Seq keeps the scopes as one comma-separated string
                 if (oidc.Scopes is not null)
                     if (SetEqual(info?.Oidc?.Scopes, InstanceSettings.ScopesFromSetting(InstanceSettings.ScopesToSetting(oidc.Scopes))) == false)
@@ -1519,6 +1601,32 @@ namespace Alethic.Seq.Operator.Instance
             if (conf.AutomaticallyProvisionAuthenticatedUsers is not null)
                 if (info?.AutomaticallyProvisionAuthenticatedUsers != conf.AutomaticallyProvisionAuthenticatedUsers)
                     await PutSettingValueAsync(instance, api, SettingName.AutomaticallyProvisionAuthenticatedUsers, conf.AutomaticallyProvisionAuthenticatedUsers, cancellationToken);
+
+            if (conf.ScimEnabled is not null)
+                if (info?.ScimEnabled != conf.ScimEnabled)
+                    await PutSettingValueAsync(instance, api, SettingName.ScimEnabled, conf.ScimEnabled, cancellationToken);
+        }
+
+        /// <summary>
+        /// Puts a list of IDs to a setting that keeps it as one comma-separated string, unless Seq already has the same
+        /// IDs in the same order, or the spec leaves it out.
+        /// </summary>
+        /// <param name="instance"></param>
+        /// <param name="api"></param>
+        /// <param name="name"></param>
+        /// <param name="current"></param>
+        /// <param name="desired"></param>
+        /// <param name="force"></param>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
+        async Task PutIdsSettingAsync(V1Instance instance, SeqConnection api, SettingName name, string[]? current, string[]? desired, bool force, CancellationToken cancellationToken)
+        {
+            if (desired is null)
+                return;
+
+            var value = InstanceSettings.IdsToSetting(desired);
+            if (force || current is null || current.SequenceEqual(InstanceSettings.IdsFromSetting(value)!) == false)
+                await PutSettingValueAsync(instance, api, name, value, cancellationToken);
         }
 
         /// <summary>

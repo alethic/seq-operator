@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -69,6 +69,43 @@ namespace Alethic.Seq.Operator.Instance
         /// <param name="setting"></param>
         /// <returns></returns>
         public static string[]? ScopesFromSetting(string? setting) => setting is null ? null : setting.Split(ScopeSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        /// <summary>
+        /// Gives a list of IDs as Seq's settings that hold one keep it: a single comma-separated string, such as
+        /// <c>NewUserRoleIds</c>.
+        /// </summary>
+        /// <param name="ids"></param>
+        /// <returns></returns>
+        public static string IdsToSetting(IEnumerable<string> ids) => string.Join(',', ids.Select(i => i.Trim()).Where(i => i.Length > 0));
+
+        /// <summary>
+        /// Reads a list of IDs from a setting that holds one as a comma-separated string, or <c>null</c> if it is not
+        /// set. An empty setting is an empty list, not a list of one empty ID.
+        /// </summary>
+        /// <param name="setting"></param>
+        /// <returns></returns>
+        public static string[]? IdsFromSetting(string? setting) => setting is null ? null : setting.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        /// <summary>
+        /// Returns <c>true</c> if the maps hold the same keys with the same values.
+        /// </summary>
+        /// <param name="a"></param>
+        /// <param name="b"></param>
+        /// <returns></returns>
+        public static bool MapEqual(IReadOnlyDictionary<string, string>? a, IReadOnlyDictionary<string, string>? b)
+        {
+            if (ReferenceEquals(a, b))
+                return true;
+
+            if (a is null || b is null || a.Count != b.Count)
+                return false;
+
+            foreach (var (key, value) in a)
+                if (b.TryGetValue(key, out var other) == false || other != value)
+                    return false;
+
+            return true;
+        }
 
         /// <summary>
         /// Returns why <paramref name="auth"/> is invalid, or <c>null</c> if it is valid. At most one provider may be

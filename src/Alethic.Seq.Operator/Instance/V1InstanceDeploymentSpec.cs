@@ -92,6 +92,28 @@ namespace Alethic.Seq.Operator.Instance
         public string? ServiceAccountName { get; set; }
 
         /// <summary>
+        /// Annotations added to the ServiceAccount the operator creates for the Seq pod, such as those a workload
+        /// identity implementation reads to tie the ServiceAccount to an identity.
+        /// </summary>
+        [JsonPropertyName("serviceAccountAnnotations")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IDictionary<string, string>? ServiceAccountAnnotations { get; set; }
+
+        /// <summary>
+        /// Labels added to the Seq pod only. They can't replace the labels the operator selects the pod by.
+        /// </summary>
+        [JsonPropertyName("podLabels")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IDictionary<string, string>? PodLabels { get; set; }
+
+        /// <summary>
+        /// Annotations added to the Seq pod only.
+        /// </summary>
+        [JsonPropertyName("podAnnotations")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IDictionary<string, string>? PodAnnotations { get; set; }
+
+        /// <summary>
         /// Termination grace period of the Seq pod, in seconds.
         /// </summary>
         [JsonPropertyName("terminationGracePeriodSeconds")]

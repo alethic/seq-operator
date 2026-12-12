@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 using Alethic.Seq.Operator.Instance;
@@ -76,6 +77,41 @@ namespace Alethic.Seq.Operator.Tests
         {
             CollectionAssert.AreEqual(new[] { "openid", "profile", "email" }, InstanceSettings.ScopesFromSetting("openid, profile,,email"));
             Assert.IsNull(InstanceSettings.ScopesFromSetting(null));
+        }
+
+        /// <summary>
+        /// Seq keeps a list of IDs, such as the new user's roles, as one comma-separated string.
+        /// </summary>
+        [TestMethod]
+        public void WritesIdsCommaSeparated()
+        {
+            Assert.AreEqual("role-user,role-ro", InstanceSettings.IdsToSetting(["role-user", " role-ro ", ""]));
+            Assert.AreEqual("", InstanceSettings.IdsToSetting([]));
+        }
+
+        /// <summary>
+        /// IDs read back are split on commas and trimmed; an empty setting is no IDs rather than one empty ID, so an empty
+        /// list in the spec matches it, and an unset setting reads as <c>null</c>.
+        /// </summary>
+        [TestMethod]
+        public void ReadsIdsCommaSeparated()
+        {
+            CollectionAssert.AreEqual(new[] { "role-user", "role-ro" }, InstanceSettings.IdsFromSetting("role-user, role-ro,"));
+            CollectionAssert.AreEqual(Array.Empty<string>(), InstanceSettings.IdsFromSetting(""));
+            Assert.IsNull(InstanceSettings.IdsFromSetting(null));
+        }
+
+        /// <summary>
+        /// Maps are equal when they hold the same keys with the same values, in any order.
+        /// </summary>
+        [TestMethod]
+        public void ComparesMaps()
+        {
+            Assert.IsTrue(InstanceSettings.MapEqual(new Dictionary<string, string>() { ["a"] = "1", ["b"] = "2" }, new Dictionary<string, string>() { ["b"] = "2", ["a"] = "1" }));
+            Assert.IsFalse(InstanceSettings.MapEqual(new Dictionary<string, string>() { ["a"] = "1" }, new Dictionary<string, string>() { ["a"] = "2" }));
+            Assert.IsFalse(InstanceSettings.MapEqual(new Dictionary<string, string>() { ["a"] = "1" }, new Dictionary<string, string>() { ["a"] = "1", ["b"] = "2" }));
+            Assert.IsFalse(InstanceSettings.MapEqual(null, new Dictionary<string, string>()));
+            Assert.IsTrue(InstanceSettings.MapEqual(null, null));
         }
 
         /// <summary>
