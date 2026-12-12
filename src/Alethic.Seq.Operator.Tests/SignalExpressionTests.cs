@@ -96,8 +96,8 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// Every Signal reference in the expression is listed, however deep, with its namespace if it gives one, and
-        /// Signals given by ID are not.
+        /// Every signal reference in the expression is listed, however deep, with its namespace if it gives one, and
+        /// signals given by ID too, so that they can be checked against ReferenceGrants.
         /// </summary>
         [TestMethod]
         public void ReferencesAreListed()
@@ -111,7 +111,7 @@ namespace Alethic.Seq.Operator.Tests
                 ],
             };
 
-            CollectionAssert.AreEqual(new[] { "/errors", "shop/orders" }, expression.References().Select(i => i.ToString()).ToArray());
+            CollectionAssert.AreEqual(new[] { "/errors", "shop/orders", "signal-1" }, expression.References().Select(i => i.Id ?? i.ToString()).ToArray());
         }
 
         /// <summary>

@@ -71,7 +71,7 @@ namespace Alethic.Seq.Operator.Dashboards
         }
 
         /// <summary>
-        /// Returns every Signal resource the configuration references by name, in the dashboard's, its charts' and
+        /// Returns every signal reference in the configuration, by name or by ID, in the dashboard's, its charts' and
         /// their queries' signal expressions.
         /// </summary>
         /// <returns></returns>

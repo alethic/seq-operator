@@ -179,7 +179,7 @@ namespace Alethic.Seq.Operator.AppInstances
         async Task<string?> ResolveAppIdAsync(V1Instance instance, V1AppInstance entity, V1AppInstanceConf conf, CancellationToken cancellationToken)
         {
             if (conf.AppRef is { } appRef)
-                return await ResolveReferenceIdAsync<V1App>(instance, entity, "App", appRef, i => i.Spec.InstanceRef, i => i.Status?.Id, cancellationToken);
+                return await ResolveReferenceIdAsync<V1App>(instance, entity, "App", appRef, i => i.Spec.InstanceRef, i => i.Status?.Id, i => i.Status?.Server, cancellationToken);
 
             return null;
         }

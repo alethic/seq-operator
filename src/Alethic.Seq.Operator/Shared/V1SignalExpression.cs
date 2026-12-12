@@ -52,7 +52,7 @@ namespace Alethic.Seq.Operator.Shared
         }
 
         /// <summary>
-        /// Returns every Signal resource the expression references by name.
+        /// Returns every signal reference in the expression, by name or by ID, so that each can be checked and resolved.
         /// </summary>
         /// <returns></returns>
         public IEnumerable<V1EntityReference> References()
@@ -114,7 +114,7 @@ namespace Alethic.Seq.Operator.Shared
         }
 
         /// <summary>
-        /// Returns every Signal resource the operand references by name.
+        /// Returns every signal reference in the operand, by name or by ID.
         /// </summary>
         /// <returns></returns>
         internal IEnumerable<V1EntityReference> References()
@@ -162,12 +162,12 @@ namespace Alethic.Seq.Operator.Shared
         }
 
         /// <summary>
-        /// Returns the Signal resource the signal references by name, if any.
+        /// Returns the signal reference of the signal, by name or by ID, if any.
         /// </summary>
         /// <returns></returns>
         internal IEnumerable<V1EntityReference> References()
         {
-            return SignalRef is { Id: null } ? [SignalRef] : [];
+            return SignalRef is not null ? [SignalRef] : [];
         }
 
         /// <summary>
@@ -232,8 +232,9 @@ namespace Alethic.Seq.Operator.Shared
         }
 
         /// <summary>
-        /// Returns the Signal resource one level of an expression references by name, if any, followed by those its
-        /// operands reference by name. A reference by ID needs no resolving.
+        /// Returns the signal reference of one level of an expression, by name or by ID, if any, followed by those of its
+        /// operands. A reference by ID is returned too: it needs no resolving, but it does need checking against the
+        /// ReferenceGrants of the namespace that manages the signal.
         /// </summary>
         /// <typeparam name="T">The type of the operands of a union or intersection.</typeparam>
         /// <param name="signalRef"></param>
@@ -243,7 +244,7 @@ namespace Alethic.Seq.Operator.Shared
         /// <returns></returns>
         internal static IEnumerable<V1EntityReference> References<T>(V1EntityReference? signalRef, IList<T>? union, IList<T>? intersection, Func<T, IEnumerable<V1EntityReference>> references)
         {
-            if (signalRef is { Id: null })
+            if (signalRef is not null)
                 yield return signalRef;
 
             foreach (var operand in (union ?? []).Concat(intersection ?? []))

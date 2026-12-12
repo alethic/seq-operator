@@ -1106,15 +1106,19 @@ referenced namespace's owner decides who may use its resources. A grant never le
 permissions don't allow, and the referenced resource must be on the same Instance as the one referencing it.
 
 A ReferenceGrant allows a reference when any entry in `from` matches the referencing resource and any entry in `to`
-matches the referenced one. Kinds are written as in `kind:`, such as `Alert`, `Signal` or `AppInstance`.
+matches the referenced one. Kinds are written as in `kind:`, such as `Alert`, `Signal` or `AppInstance`. Only a
+`kind` or `name` left out matches any; the API server refuses an empty one.
 
 - Without a grant, the referencing resource goes to `Ready=False` with the grant it needs in its status, and is no
   longer applied to Seq; what it applied before stays. The operator checks for a grant before it looks the
   referenced resource up, so the status reads the same whether or not that resource exists.
-- An `id` needs a grant too when the object it names is managed only by resources in other namespaces, on the same
-  Instance: the grant must cover one of those resources. Otherwise copying an ID out of another namespace would get
-  around its grants. An ID no resource manages, such as that of the built-in Errors signal or an object created in
-  Seq by hand, needs none.
+- An `id` needs a grant too, wherever it is written, signals in signal expressions included, when the object it
+  names is managed only by resources in other namespaces: the grant must cover one of those resources. Otherwise
+  copying an ID out of another namespace would get around its grants. A resource manages an ID while its status
+  records that ID on the same Seq server, through any Instance that reaches it, and it is not being deleted. An ID no
+  resource manages, such as that of the built-in Errors signal or an object created in Seq by hand, needs none.
+- The refusal of an `id` doesn't say which namespace manages it. Whether an `id` is refused at all does still tell
+  the referencing namespace that some other namespace manages that object.
 - A grant is checked each time the referencing resource is reconciled. Adding one takes effect on its next retry,
   within `options.reconciliation.retryInterval`; removing one, at its next reconcile, within
   `options.reconciliation.interval`.
@@ -1125,9 +1129,9 @@ matches the referenced one. Kinds are written as in `kind:`, such as `Alert`, `S
 
 ### Deletion
 
-Each resource carries a finalizer. Deleting any resource other than an Instance deletes the matching object in
-Seq: an App is uninstalled. If Seq can't be reached, the operator keeps retrying, so a brief outage doesn't leave objects
-behind in Seq.
+Each resource carries a finalizer, except a ReferenceGrant, which has no object in Seq. Deleting any resource other
+than an Instance or a ReferenceGrant deletes the matching object in Seq: an App is uninstalled. If Seq can't be
+reached, the operator keeps retrying, so a brief outage doesn't leave objects behind in Seq.
 
 The operator also lets the resource go without deleting its object, and logs a warning, if the Instance no longer
 permits the resource's namespace to use it (see above), or if `instanceRef` names a different Instance from the one

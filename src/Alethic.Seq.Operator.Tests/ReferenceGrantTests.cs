@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 
 using Alethic.Seq.Operator.Instance;
 using Alethic.Seq.Operator.ReferenceGrants;
+using Alethic.Seq.Operator.Shared;
 using Alethic.Seq.Operator.Signals;
 using Alethic.Seq.Operator.Workspaces;
 
@@ -36,11 +37,16 @@ namespace Alethic.Seq.Operator.Tests
         /// </summary>
         static readonly V1Workspace Workspace = new() { Metadata = new V1ObjectMeta { Name = "orders", NamespaceProperty = "orders" } };
 
-        static V1Signal Signal(string ns, string name, string? id, string instanceName = "seq") => new()
+        /// <summary>
+        /// The server <see cref="Instance"/> reaches, as a resource records it in <c>status.server</c>.
+        /// </summary>
+        const string Server = "deployed logging/seq";
+
+        static V1Signal Signal(string ns, string name, string? id, string instanceName = "seq", string? server = Server, bool deleting = false) => new()
         {
-            Metadata = new V1ObjectMeta { Name = name, NamespaceProperty = ns },
+            Metadata = new V1ObjectMeta { Name = name, NamespaceProperty = ns, DeletionTimestamp = deleting ? new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) : null },
             Spec = new V1SignalSpec { InstanceRef = new V1InstanceReference { Name = instanceName, Namespace = "logging" } },
-            Status = new V1SignalStatus { Id = id },
+            Status = new V1SignalStatus { Id = id, Server = server },
         };
 
         static V1ReferenceGrant Grant(string ns, string fromNamespace, string? fromKind, string toKind, string? toName) => new()
@@ -66,11 +72,11 @@ namespace Alethic.Seq.Operator.Tests
             (type, ns) => objects.OfType<k8s.IKubernetesObject<V1ObjectMeta>>().Where(i => i.GetType() == type && (ns is null || i.Namespace() == ns)));
 
         static Task<string> Resolve(IKubernetesClient kube, V1EntityReference reference) =>
-            References.ResolveIdAsync<V1Signal>(kube, Instance, Workspace, "Workspace", "Signal", reference, i => i.Spec.InstanceRef, i => i.Status?.Id, CancellationToken.None);
+            References.ResolveIdAsync<V1Signal>(kube, Instance, Workspace, "Workspace", "Signal", reference, i => i.Spec.InstanceRef, i => i.Status?.Id, i => i.Status?.Server, CancellationToken.None);
 
         /// <summary>
         /// A grant matches on the referencing namespace, and on the kinds and name it gives; a kind or name left out
-        /// matches any.
+        /// matches any, and an empty one none.
         /// </summary>
         [TestMethod]
         public void GrantsMatchWhatTheyName()
@@ -84,6 +90,8 @@ namespace Alethic.Seq.Operator.Tests
             Assert.IsFalse(References.IsGranted([Grant("payments", "orders", "Workspace", "Signal", "payments")], "orders", "Workspace", "Signal", "refunds"));
             Assert.IsFalse(References.IsGranted([], "orders", "Workspace", "Signal", "payments"));
             Assert.IsFalse(References.IsGranted([new V1ReferenceGrant { Spec = new V1ReferenceGrantSpec() }], "orders", "Workspace", "Signal", "payments"));
+            Assert.IsFalse(References.IsGranted([Grant("payments", "orders", "", "Signal", null)], "orders", "Workspace", "Signal", "payments"));
+            Assert.IsFalse(References.IsGranted([Grant("payments", "orders", null, "Signal", "")], "orders", "Workspace", "Signal", "payments"));
         }
 
         /// <summary>
@@ -119,14 +127,14 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// An ID no resource manages, or one a resource of another Seq instance manages, needs no grant.
+        /// An ID no resource manages, or one a resource on another Seq server manages, needs no grant.
         /// </summary>
         [TestMethod]
         public async Task UnmanagedIdNeedsNoGrant()
         {
             var reads = new List<string>();
             Assert.AreEqual("signal-m33301", await Resolve(Kube(reads), new V1EntityReference { Id = "signal-m33301" }));
-            Assert.AreEqual("signal-2", await Resolve(Kube(reads, Signal("payments", "payments", "signal-2", instanceName: "other")), new V1EntityReference { Id = "signal-2" }));
+            Assert.AreEqual("signal-2", await Resolve(Kube(reads, Signal("payments", "payments", "signal-2", instanceName: "other", server: "deployed logging/other")), new V1EntityReference { Id = "signal-2" }));
         }
 
         /// <summary>
@@ -140,13 +148,73 @@ namespace Alethic.Seq.Operator.Tests
             var reference = new V1EntityReference { Id = "signal-2" };
 
             var refused = await Assert.ThrowsExactlyAsync<RetryException>(() => Resolve(Kube(reads, Signal("payments", "payments", "signal-2")), reference));
-            StringAssert.Contains(refused.Message, "managed in namespace payments");
+            Assert.IsFalse(refused.Message.Contains("payments"), "the refusal names the namespace that manages the ID");
 
             // a grant for another resource of the namespace does not cover it
             await Assert.ThrowsExactlyAsync<RetryException>(() => Resolve(Kube(reads, Signal("payments", "payments", "signal-2"), Grant("payments", "orders", null, "Signal", "refunds")), reference));
 
             Assert.AreEqual("signal-2", await Resolve(Kube(reads, Signal("payments", "payments", "signal-2"), Grant("payments", "orders", null, "Signal", "payments")), reference));
             Assert.AreEqual("signal-2", await Resolve(Kube(reads, Signal("payments", "payments", "signal-2"), Signal("orders", "adopted", "signal-2")), reference));
+        }
+
+        /// <summary>
+        /// Who manages an ID is decided by the server recorded with it: a resource of the referencing namespace whose
+        /// status still holds the ID from another server does not count, nor does one being deleted, while one reaching
+        /// the same server through another Instance does, and one that recorded no server counts if it is on the same
+        /// Instance.
+        /// </summary>
+        [TestMethod]
+        public async Task IdOwnersAreThoseOnTheSameServer()
+        {
+            var reads = new List<string>();
+            var reference = new V1EntityReference { Id = "signal-2" };
+            var managed = Signal("payments", "payments", "signal-2");
+
+            // a stale ID from another server, or a resource on its way out, gets no one around the grant
+            await Assert.ThrowsExactlyAsync<RetryException>(() => Resolve(Kube(reads, managed, Signal("orders", "stale", "signal-2", server: "remote http://other")), reference));
+            await Assert.ThrowsExactlyAsync<RetryException>(() => Resolve(Kube(reads, managed, Signal("orders", "leaving", "signal-2", deleting: true)), reference));
+
+            // another Instance reaching the same server manages the same objects
+            await Assert.ThrowsExactlyAsync<RetryException>(() => Resolve(Kube(reads, Signal("payments", "payments", "signal-2", instanceName: "other")), reference));
+
+            // an owner that recorded no server counts where it uses the same Instance, and not where it does not
+            await Assert.ThrowsExactlyAsync<RetryException>(() => Resolve(Kube(reads, Signal("payments", "payments", "signal-2", server: null)), reference));
+            Assert.AreEqual("signal-2", await Resolve(Kube(reads, Signal("payments", "payments", "signal-2", instanceName: "other", server: null)), reference));
+
+            // the only owner being deleted leaves the ID unmanaged
+            Assert.AreEqual("signal-2", await Resolve(Kube(reads, Signal("payments", "payments", "signal-2", deleting: true)), reference));
+        }
+
+        /// <summary>
+        /// Signal expressions, and a Workspace's and Dashboard's signal references, hand over their references by ID as
+        /// well as by name, so that an ID managed in another namespace needs a grant there however it is written.
+        /// </summary>
+        [TestMethod]
+        public async Task SignalIdsInExpressionsNeedAGrant()
+        {
+            var reads = new List<string>();
+            var expression = new V1SignalExpression
+            {
+                Union =
+                [
+                    new V1SignalExpressionOperand { SignalRef = new V1EntityReference { Name = "orders" } },
+                    new V1SignalExpressionOperand { SignalRef = new V1EntityReference { Id = "signal-2" } },
+                ],
+            };
+            var kube = Kube(reads, Signal("orders", "orders", "signal-1"), Signal("payments", "payments", "signal-2"));
+
+            await Assert.ThrowsExactlyAsync<RetryException>(() => References.ResolveSignalsAsync(kube, Instance, Workspace, "Workspace", expression.References(), CancellationToken.None));
+
+            var workspace = new V1WorkspaceConf { DefaultSignalExpression = new V1SignalExpression { SignalRef = new V1EntityReference { Id = "signal-2" } } };
+            CollectionAssert.Contains(workspace.SignalReferences().Select(i => i.Id).ToList(), "signal-2");
+            workspace = new V1WorkspaceConf { Content = new V1WorkspaceContent { SignalRefs = [new V1EntityReference { Id = "signal-2" }] } };
+            CollectionAssert.Contains(workspace.SignalReferences().Select(i => i.Id).ToList(), "signal-2");
+            var dashboard = new Dashboards.V1DashboardConf { SignalExpression = new V1SignalExpression { SignalRef = new V1EntityReference { Id = "signal-2" } } };
+            CollectionAssert.Contains(dashboard.SignalReferences().Select(i => i.Id).ToList(), "signal-2");
+
+            var granted = Kube(reads, Signal("orders", "orders", "signal-1"), Signal("payments", "payments", "signal-2"), Grant("payments", "orders", "Workspace", "Signal", "payments"));
+            var idOf = await References.ResolveSignalsAsync(granted, Instance, Workspace, "Workspace", expression.References(), CancellationToken.None);
+            Assert.AreEqual("signal-1~signal-2", expression.ToApi(idOf)!.ToString().Replace("(", "").Replace(")", "").Replace(" ", ""));
         }
 
     }

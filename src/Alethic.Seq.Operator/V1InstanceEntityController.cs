@@ -244,16 +244,17 @@ namespace Alethic.Seq.Operator
         /// <param name="reference">The reference, valid by <see cref="V1EntityReference.Validate"/>.</param>
         /// <param name="instanceRefOf">Gives the Seq instance of the referenced resource.</param>
         /// <param name="idOf">Gives the Seq ID of the referenced resource.</param>
+        /// <param name="serverOf">Gives the Seq server the referenced resource recorded with its ID.</param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        protected Task<string> ResolveReferenceIdAsync<TTarget>(V1Instance instance, TEntity entity, string kind, V1EntityReference reference, Func<TTarget, V1InstanceReference?> instanceRefOf, Func<TTarget, string?> idOf, CancellationToken cancellationToken)
+        protected Task<string> ResolveReferenceIdAsync<TTarget>(V1Instance instance, TEntity entity, string kind, V1EntityReference reference, Func<TTarget, V1InstanceReference?> instanceRefOf, Func<TTarget, string?> idOf, Func<TTarget, string?> serverOf, CancellationToken cancellationToken)
             where TTarget : IKubernetesObject<V1ObjectMeta>
         {
-            return References.ResolveIdAsync(Kube, instance, entity, EntityTypeName, kind, reference, instanceRefOf, idOf, cancellationToken);
+            return References.ResolveIdAsync(Kube, instance, entity, EntityTypeName, kind, reference, instanceRefOf, idOf, serverOf, cancellationToken);
         }
 
         /// <summary>
-        /// Resolves the Signal resources a signal expression references, and builds the expression Seq uses, or
+        /// Resolves the signals a signal expression references, by name or by ID, and builds the expression Seq uses, or
         /// <c>null</c> for no signals.
         /// </summary>
         /// <param name="instance"></param>
@@ -263,16 +264,7 @@ namespace Alethic.Seq.Operator
         /// <returns></returns>
         protected async Task<SignalExpressionPart?> ResolveSignalExpressionAsync(V1Instance instance, TEntity entity, V1SignalExpression expression, CancellationToken cancellationToken)
         {
-            var ids = new Dictionary<(string Namespace, string Name), string>();
-
-            foreach (var reference in expression.References())
-            {
-                var key = (reference.Namespace ?? entity.Namespace(), reference.Name ?? "");
-                if (ids.ContainsKey(key) == false)
-                    ids[key] = await ResolveReferenceIdAsync<V1Signal>(instance, entity, "Signal", reference, i => i.Spec.InstanceRef, i => i.Status?.Id, cancellationToken);
-            }
-
-            return expression.ToApi(reference => ids[(reference.Namespace ?? entity.Namespace(), reference.Name ?? "")]);
+            return expression.ToApi(await References.ResolveSignalsAsync(Kube, instance, entity, EntityTypeName, expression.References(), cancellationToken));
         }
 
         /// <summary>

@@ -9,6 +9,7 @@ using Alethic.Seq.Operator.Dashboards;
 using Alethic.Seq.Operator.Instance;
 using Alethic.Seq.Operator.MetricsViews;
 using Alethic.Seq.Operator.Options;
+using Alethic.Seq.Operator.ReferenceGrants;
 using Alethic.Seq.Operator.Shared;
 using Alethic.Seq.Operator.Signals;
 using Alethic.Seq.Operator.SqlQueries;
@@ -171,22 +172,12 @@ namespace Alethic.Seq.Operator.Workspaces
         /// <returns></returns>
         async Task<(Func<V1EntityReference, string> SignalIdOf, ResolvedContent? Content)> ResolveAsync(V1Instance instance, V1Workspace entity, V1WorkspaceConf conf, CancellationToken cancellationToken)
         {
-            var ns = entity.Namespace();
-            var signalIds = new Dictionary<(string Namespace, string Name), string>();
-
-            foreach (var reference in conf.SignalReferences())
-            {
-                var key = (reference.Namespace ?? ns, reference.Name ?? "");
-                if (signalIds.ContainsKey(key) == false)
-                    signalIds[key] = await ResolveReferenceIdAsync<V1Signal>(instance, entity, "Signal", reference, i => i.Spec.InstanceRef, i => i.Status?.Id, cancellationToken);
-            }
-
-            string SignalIdOf(V1EntityReference reference) => reference.Id ?? signalIds[(reference.Namespace ?? ns, reference.Name ?? "")];
+            var signalIdOf = await References.ResolveSignalsAsync(Kube, instance, entity, EntityTypeName, conf.SignalReferences(), cancellationToken);
 
             if (conf.Content is not { } content)
-                return (SignalIdOf, null);
+                return (signalIdOf, null);
 
-            async Task<List<string>?> ResolveAllAsync<TTarget>(IList<V1EntityReference>? references, string kind, Func<TTarget, V1InstanceReference?> instanceRefOf, Func<TTarget, string?> idOf)
+            async Task<List<string>?> ResolveAllAsync<TTarget>(IList<V1EntityReference>? references, string kind, Func<TTarget, V1InstanceReference?> instanceRefOf, Func<TTarget, string?> idOf, Func<TTarget, string?> serverOf)
                 where TTarget : k8s.IKubernetesObject<V1ObjectMeta>
             {
                 if (references is null)
@@ -194,18 +185,18 @@ namespace Alethic.Seq.Operator.Workspaces
 
                 var ids = new List<string>(references.Count);
                 foreach (var reference in references)
-                    ids.Add(await ResolveReferenceIdAsync(instance, entity, kind, reference, instanceRefOf, idOf, cancellationToken));
+                    ids.Add(await ResolveReferenceIdAsync(instance, entity, kind, reference, instanceRefOf, idOf, serverOf, cancellationToken));
 
                 return ids;
             }
 
             var resolved = new ResolvedContent(
-                content.SignalRefs?.Select(SignalIdOf).ToList(),
-                await ResolveAllAsync<V1SqlQuery>(content.SqlQueryRefs, "SqlQuery", i => i.Spec.InstanceRef, i => i.Status?.Id),
-                await ResolveAllAsync<V1Dashboard>(content.DashboardRefs, "Dashboard", i => i.Spec.InstanceRef, i => i.Status?.Id),
-                await ResolveAllAsync<V1MetricsView>(content.MetricsViewRefs, "MetricsView", i => i.Spec.InstanceRef, i => i.Status?.Id));
+                content.SignalRefs?.Select(signalIdOf).ToList(),
+                await ResolveAllAsync<V1SqlQuery>(content.SqlQueryRefs, "SqlQuery", i => i.Spec.InstanceRef, i => i.Status?.Id, i => i.Status?.Server),
+                await ResolveAllAsync<V1Dashboard>(content.DashboardRefs, "Dashboard", i => i.Spec.InstanceRef, i => i.Status?.Id, i => i.Status?.Server),
+                await ResolveAllAsync<V1MetricsView>(content.MetricsViewRefs, "MetricsView", i => i.Spec.InstanceRef, i => i.Status?.Id, i => i.Status?.Server));
 
-            return (SignalIdOf, resolved);
+            return (signalIdOf, resolved);
         }
 
         /// <summary>

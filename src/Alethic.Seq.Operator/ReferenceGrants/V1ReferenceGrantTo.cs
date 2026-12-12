@@ -16,6 +16,7 @@ namespace Alethic.Seq.Operator.ReferenceGrants
         /// </summary>
         [JsonPropertyName("kind")]
         [Required]
+        [Length(1, -1)]
         public string? Kind { get; set; }
 
         /// <summary>
@@ -23,6 +24,7 @@ namespace Alethic.Seq.Operator.ReferenceGrants
         /// </summary>
         [JsonPropertyName("name")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [Length(1, -1)]
         public string? Name { get; set; }
 
     }

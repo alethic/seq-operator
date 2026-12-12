@@ -143,7 +143,7 @@ namespace Alethic.Seq.Operator.Apps
         async Task<string> ResolveFeedIdAsync(V1Instance instance, V1App entity, SeqConnection api, V1AppConf conf, CancellationToken cancellationToken)
         {
             if (conf.FeedRef is { } feedRef)
-                return await ResolveReferenceIdAsync<V1NuGetFeed>(instance, entity, "NuGetFeed", feedRef, i => i.Spec.InstanceRef, i => i.Status?.Id, cancellationToken);
+                return await ResolveReferenceIdAsync<V1NuGetFeed>(instance, entity, "NuGetFeed", feedRef, i => i.Spec.InstanceRef, i => i.Status?.Id, i => i.Status?.Server, cancellationToken);
 
             var feeds = await api.Feeds.ListAsync(cancellationToken);
             return feeds.FirstOrDefault(i => V1NuGetFeedController.IsSameLocation(i.Location, NuGetOrgLocation))?.Id
