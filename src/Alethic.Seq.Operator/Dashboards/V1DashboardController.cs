@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 
 using Alethic.Seq.Operator.Instance;
 using Alethic.Seq.Operator.Options;
+using Alethic.Seq.Operator.ReferenceGrants;
 using Alethic.Seq.Operator.Shared;
 using Alethic.Seq.Operator.Signals;
 
@@ -177,17 +178,7 @@ namespace Alethic.Seq.Operator.Dashboards
         /// <returns></returns>
         async Task<Func<V1EntityReference, string>> ResolveSignalsAsync(V1Instance instance, V1Dashboard entity, V1DashboardConf conf, CancellationToken cancellationToken)
         {
-            var ns = entity.Namespace();
-            var ids = new Dictionary<(string Namespace, string Name), string>();
-
-            foreach (var reference in conf.SignalReferences())
-            {
-                var key = (reference.Namespace ?? ns, reference.Name ?? "");
-                if (ids.ContainsKey(key) == false)
-                    ids[key] = await ResolveReferenceIdAsync<V1Signal>(instance, entity, "Signal", reference, i => i.Spec.InstanceRef, i => i.Status?.Id, cancellationToken);
-            }
-
-            return reference => ids[(reference.Namespace ?? ns, reference.Name ?? "")];
+            return await References.ResolveSignalsAsync(Kube, instance, entity, EntityTypeName, conf.SignalReferences(), cancellationToken);
         }
 
         /// <summary>

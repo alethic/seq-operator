@@ -156,8 +156,8 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// The Signal resources referenced by name are gathered from the dashboard, its charts and their queries; those
-        /// referenced by ID need no resolving.
+        /// The signal references are gathered from the dashboard, its charts and their queries, by name and by ID: an ID
+        /// needs no resolving, but does need checking against ReferenceGrants.
         /// </summary>
         [TestMethod]
         public void SignalReferencesComeFromEveryLevel()
@@ -172,8 +172,8 @@ namespace Alethic.Seq.Operator.Tests
                 ],
             };
 
-            CollectionAssert.AreEqual(new[] { "orders", "payments", "checkout" }, conf.SignalReferences().Select(i => i.Name).ToArray());
-            Assert.AreEqual("shop", conf.SignalReferences().ElementAt(1).Namespace);
+            CollectionAssert.AreEqual(new[] { "orders", "signal-1", "payments", "checkout" }, conf.SignalReferences().Select(i => i.Name ?? i.Id).ToArray());
+            Assert.AreEqual("shop", conf.SignalReferences().ElementAt(2).Namespace);
         }
 
     }

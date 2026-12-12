@@ -181,7 +181,7 @@ namespace Alethic.Seq.Operator.Alerts
                 channels = new List<ResolvedNotificationChannel>(sources.Count);
                 foreach (var channel in sources)
                 {
-                    var appInstanceId = await ResolveReferenceIdAsync<V1AppInstance>(instance, entity, "AppInstance", channel.AppInstanceRef!, i => i.Spec.InstanceRef, i => i.Status?.Id, cancellationToken);
+                    var appInstanceId = await ResolveReferenceIdAsync<V1AppInstance>(instance, entity, "AppInstance", channel.AppInstanceRef!, i => i.Spec.InstanceRef, i => i.Status?.Id, i => i.Status?.Server, cancellationToken);
                     var overrides = channel.AppSettingOverrides is { } o ? await ResolveSettingsAsync(entity, o, cancellationToken) : null;
                     channels.Add(new ResolvedNotificationChannel(appInstanceId, overrides));
                 }

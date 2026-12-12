@@ -87,7 +87,8 @@ namespace Alethic.Seq.Operator.Tests
         }
 
         /// <summary>
-        /// Signals referenced by name in the default expression and the content are both resolved; those by ID are not.
+        /// Signals referenced in the default expression and the content are all listed, by name and by ID, so that each
+        /// is resolved or checked against ReferenceGrants.
         /// </summary>
         [TestMethod]
         public void SignalReferencesCoverExpressionAndContent()
@@ -97,7 +98,7 @@ namespace Alethic.Seq.Operator.Tests
                 DefaultSignalExpression = new() { SignalRef = new() { Name = "orders" } },
                 Content = new() { SignalRefs = [new() { Name = "errors" }, new() { Id = "signal-m33301" }] },
             };
-            CollectionAssert.AreEqual(new[] { "orders", "errors" }, conf.SignalReferences().Select(i => i.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "orders", "errors", "signal-m33301" }, conf.SignalReferences().Select(i => i.Name ?? i.Id).ToArray());
         }
 
         /// <summary>

@@ -68,14 +68,14 @@ namespace Alethic.Seq.Operator.Workspaces
         }
 
         /// <summary>
-        /// Returns every Signal resource the configuration references by name, in its default signal expression and its
+        /// Returns every signal reference in the configuration, by name or by ID, in its default signal expression and its
         /// content.
         /// </summary>
         /// <returns></returns>
         public IEnumerable<V1EntityReference> SignalReferences()
         {
             var expression = DefaultSignalExpression?.References() ?? [];
-            var content = (Content?.SignalRefs ?? []).Where(i => i is { Id: null });
+            var content = (Content?.SignalRefs ?? []).Where(i => i is not null);
             return expression.Concat(content);
         }
 
