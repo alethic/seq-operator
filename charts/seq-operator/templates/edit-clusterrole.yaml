@@ -29,6 +29,7 @@ rules:
   - expressionindexes
   - metricsviews
   - users
+  - referencegrants
   verbs:
   - get
   - list

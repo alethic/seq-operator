@@ -6,12 +6,14 @@ using System.Threading.Tasks;
 
 using Alethic.Seq.Operator.Instance;
 using Alethic.Seq.Operator.Options;
+using Alethic.Seq.Operator.ReferenceGrants;
 using Alethic.Seq.Operator.Shared;
 using Alethic.Seq.Operator.Signals;
 
 using k8s;
 using k8s.Models;
 
+using KubeOps.Abstractions.Rbac;
 using KubeOps.Abstractions.Reconciliation;
 using KubeOps.KubernetesClient;
 
@@ -36,6 +38,7 @@ namespace Alethic.Seq.Operator
     /// <typeparam name="TStatus">The type of the resource's status.</typeparam>
     /// <typeparam name="TConf">The type of the configuration in the spec that is applied to Seq.</typeparam>
     /// <typeparam name="TInfo">The type of the information read back from Seq and shown in status.</typeparam>
+    [EntityRbac(typeof(V1ReferenceGrant), Verbs = RbacVerb.List | RbacVerb.Get)]
     public abstract class V1InstanceEntityController<TEntity, TSpec, TStatus, TConf, TInfo> :
         V1Controller<TEntity, TSpec, TStatus, TConf, TInfo>
         where TEntity : IKubernetesObject<V1ObjectMeta>, V1InstanceEntity<TSpec, TStatus, TConf, TInfo>
@@ -231,45 +234,22 @@ namespace Alethic.Seq.Operator
 
         /// <summary>
         /// Resolves a reference to the ID of the object in Seq: the ID it gives, or that of the object the resource it
-        /// names created in Seq. The resource must belong to the same Seq instance; one that does not exist, or has not
-        /// been created in Seq yet, is retried.
+        /// names created in Seq. A reference into another namespace needs a ReferenceGrant there; see
+        /// <see cref="References.ResolveIdAsync"/>.
         /// </summary>
         /// <typeparam name="TTarget"></typeparam>
         /// <param name="instance">The Seq instance of <paramref name="entity"/>.</param>
         /// <param name="entity">The resource holding the reference.</param>
-        /// <param name="kind">The kind of the referenced resource, for messages.</param>
+        /// <param name="kind">The kind of the referenced resource.</param>
         /// <param name="reference">The reference, valid by <see cref="V1EntityReference.Validate"/>.</param>
         /// <param name="instanceRefOf">Gives the Seq instance of the referenced resource.</param>
         /// <param name="idOf">Gives the Seq ID of the referenced resource.</param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        protected async Task<string> ResolveReferenceIdAsync<TTarget>(V1Instance instance, TEntity entity, string kind, V1EntityReference reference, Func<TTarget, V1InstanceReference?> instanceRefOf, Func<TTarget, string?> idOf, CancellationToken cancellationToken)
+        protected Task<string> ResolveReferenceIdAsync<TTarget>(V1Instance instance, TEntity entity, string kind, V1EntityReference reference, Func<TTarget, V1InstanceReference?> instanceRefOf, Func<TTarget, string?> idOf, CancellationToken cancellationToken)
             where TTarget : IKubernetesObject<V1ObjectMeta>
         {
-            if (reference.Id is { Length: > 0 } referenceId)
-                return referenceId;
-
-            if (string.IsNullOrWhiteSpace(reference.Name))
-                throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: a {kind} reference has no name.");
-
-            var ns = reference.Namespace ?? entity.Namespace();
-
-            // read past the lookup cache: the ID appears in the status of the resource only once it has been created in Seq
-            var target = await Kube.GetAsync<TTarget>(reference.Name, ns, cancellationToken: cancellationToken);
-            if (target is null)
-                throw new RetryException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} references {kind} {ns}/{reference.Name}, which does not exist.");
-
-            // an ID means nothing to any other Seq server
-            var targetInstanceRef = instanceRefOf(target);
-            var targetInstanceName = targetInstanceRef?.Name;
-            var targetInstanceNamespace = targetInstanceRef?.Namespace ?? target.Namespace();
-            if (targetInstanceName != instance.Name() || targetInstanceNamespace != instance.Namespace())
-                throw new InvalidOperationException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} is invalid: {kind} {ns}/{reference.Name} belongs to Seq instance {targetInstanceNamespace}/{targetInstanceName}, not {instance.Namespace()}/{instance.Name()}.");
-
-            if (idOf(target) is not { Length: > 0 } id)
-                throw new RetryException($"{EntityTypeName} {entity.Namespace()}/{entity.Name()} references {kind} {ns}/{reference.Name}, which has not been created in Seq yet.");
-
-            return id;
+            return References.ResolveIdAsync(Kube, instance, entity, EntityTypeName, kind, reference, instanceRefOf, idOf, cancellationToken);
         }
 
         /// <summary>

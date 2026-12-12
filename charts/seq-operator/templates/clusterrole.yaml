@@ -29,6 +29,13 @@ rules:
   verbs:
   - '*'
 - apiGroups:
+  - seq.k8s.datalust.co
+  resources:
+  - referencegrants
+  verbs:
+  - get
+  - list
+- apiGroups:
   - ''
   resources:
   - secrets

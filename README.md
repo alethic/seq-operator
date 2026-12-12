@@ -96,15 +96,17 @@ All resources are in the `seq.k8s.datalust.co/v1` API group.
 | `Workspace` | `seqworkspace` | A shared Seq workspace: a set of signals, queries, dashboards and metrics views. |
 | `ExpressionIndex` | `seqexpressionindex` | A Seq index on an expression, to speed up searches that use it. |
 | `User` | `sequser` | A Seq user account. |
+| `ReferenceGrant` | `seqreferencegrant` | Lets resources in other namespaces reference resources in this one. Not a Seq object. |
 
-Everything other than `Instance` points at an Instance with `spec.instanceRef`, and puts the settings it
-manages under `spec.conf`. A resource records in `status.server` which Seq server its object is on: the endpoint of a
-remote Instance, or the namespace and name of a deployed one, so an Instance deleted and created again under the same
-name, which keeps its data volume, is still the same server. If the resource's Instance comes to reach a different
-server, because `instanceRef` names another Instance, or the Instance moves between deployed and `remote` or to
-another endpoint, the resource creates or adopts its object on the new server, and leaves the one on the old server
-where it is; delete that by hand if it is no longer wanted. Moving a remote Instance to another address for the same
-server counts as a different server too, so kinds that cannot adopt an existing object create a second one.
+Everything other than `Instance` and `ReferenceGrant` points at an Instance with `spec.instanceRef`, and puts the
+settings it manages under `spec.conf`. A resource records in `status.server` which Seq server its object is on: the
+endpoint of a remote Instance, or the namespace and name of a deployed one, so an Instance deleted and created again
+under the same name, which keeps its data volume, is still the same server. If the resource's Instance comes to
+reach a different server, because `instanceRef` names another Instance, or the Instance moves between deployed and
+`remote` or to another endpoint, the resource creates or adopts its object on the new server, and leaves the one on
+the old server where it is; delete that by hand if it is no longer wanted. Moving a remote Instance to another
+address for the same server counts as a different server too, so kinds that cannot adopt an existing object create a
+second one.
 
 ### Deploying Seq
 
@@ -923,7 +925,9 @@ spec:
       - name: http
 ```
 
-Each entry in `content` gives a resource by `name`, or an object already in Seq by `id`. Each list replaces what the
+Each entry in `content` gives a resource by `name`, or an object already in Seq by `id`. A resource in another
+namespace, given with `namespace`, needs a ReferenceGrant there (see
+[References across namespaces](#references-across-namespaces)). Each list replaces what the
 workspace has when it's set, and an empty list clears it; a list left out is not changed. A resource the workspace
 names must have been created in Seq first, so a new Workspace waits, with the reason in its status, until they are.
 `defaultSignalExpression`, the signals selected when the workspace is opened, is written as an Alert's
@@ -1070,6 +1074,55 @@ The permissions are checked on every reconcile, not only when the object is firs
 Instance stops permitting a namespace to create or attach a kind, that namespace's resources of that kind go to
 `Ready=False` and are no longer applied to Seq, and deleting one leaves its object in Seq.
 
+### References across namespaces
+
+A resource can reference another: an Alert its signals and the app instances it notifies through, a Dashboard,
+AppInstance or RetentionPolicy its signals, an AppInstance its App, an App its NuGetFeed, and a Workspace its
+signals, SQL queries, dashboards and metrics views. A reference gives a resource by `name`, and by `namespace` if it is
+in another one, or an object in Seq by `id`.
+
+A resource may always reference one in its own namespace. To reference one in another namespace, that namespace has
+to allow it with a ReferenceGrant, so the team that owns a resource decides who may use it:
+
+```yaml
+apiVersion: seq.k8s.datalust.co/v1
+kind: ReferenceGrant
+metadata:
+  name: orders-may-use-payments
+  namespace: payments            # the namespace being referenced
+spec:
+  from:
+  - namespace: orders            # the namespace referencing
+    kind: Workspace              # every kind if left out
+  to:
+  - kind: Signal
+    name: payments               # every Signal in payments if left out
+  - kind: SqlQuery
+```
+
+A ReferenceGrant and an Instance's `spec.permissions` answer different questions, and a reference into another
+namespace needs both. The Instance's owner decides which namespaces may use the Seq server, and for which kinds; the
+referenced namespace's owner decides who may use its resources. A grant never lets a namespace use an Instance its
+permissions don't allow, and the referenced resource must be on the same Instance as the one referencing it.
+
+A ReferenceGrant allows a reference when any entry in `from` matches the referencing resource and any entry in `to`
+matches the referenced one. Kinds are written as in `kind:`, such as `Alert`, `Signal` or `AppInstance`.
+
+- Without a grant, the referencing resource goes to `Ready=False` with the grant it needs in its status, and is no
+  longer applied to Seq; what it applied before stays. The operator checks for a grant before it looks the
+  referenced resource up, so the status reads the same whether or not that resource exists.
+- An `id` needs a grant too when the object it names is managed only by resources in other namespaces, on the same
+  Instance: the grant must cover one of those resources. Otherwise copying an ID out of another namespace would get
+  around its grants. An ID no resource manages, such as that of the built-in Errors signal or an object created in
+  Seq by hand, needs none.
+- A grant is checked each time the referencing resource is reconciled. Adding one takes effect on its next retry,
+  within `options.reconciliation.retryInterval`; removing one, at its next reconcile, within
+  `options.reconciliation.interval`.
+- Creating a ReferenceGrant needs the same rights as creating any other Seq resource in its namespace: the chart's
+  edit role grants both. The operator itself only reads ReferenceGrants.
+- Gateway API also has a kind named `ReferenceGrant`. Where both are installed, write
+  `kubectl get referencegrants.seq.k8s.datalust.co`, or the short name `seqreferencegrant`.
+
 ### Deletion
 
 Each resource carries a finalizer. Deleting any resource other than an Instance deletes the matching object in
@@ -1090,6 +1143,21 @@ Resources that use the Instance but aren't being deleted are not waited for. The
 objects stay in Seq.
 
 ## Upgrading
+
+### References across namespaces need a ReferenceGrant
+
+A resource could reference a resource in any namespace, given its `namespace`, or the object it manages in Seq by
+`id`. An Alert could, for example, send its notifications through another team's AppInstance, and override its
+settings, such as the address an email goes to. Such a reference now needs a ReferenceGrant in the referenced
+namespace; see [References across namespaces](#references-across-namespaces). References within a namespace, and IDs
+of objects no resource manages, are not affected.
+
+- Before upgrading, look for references with a `namespace` other than their own, and for `id`s of objects other
+  namespaces manage, in Alerts, Dashboards, AppInstances, Apps, RetentionPolicies and Workspaces, and create the
+  ReferenceGrants they need. Without one, the resource goes to `Ready=False` and is no longer applied to Seq, though
+  what it applied stays in Seq.
+- If you manage the CRDs yourself (`crds.enabled: false`), apply the new `referencegrants` CRD before upgrading the
+  operator. The operator's ClusterRole now reads ReferenceGrants, and the chart's edit and view roles include them.
 
 ### SQL queries, metrics views, workspaces, expression indexes and users
 
