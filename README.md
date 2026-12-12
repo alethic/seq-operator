@@ -379,10 +379,9 @@ Seq's whole map of preferences for new users.
 
 Only `ClientSecret` uses a client key.
 
-The settings Seq 2026.2 added are `entra.credentialType` and the settings that go with it, `oidc.endSessionRedirectUri`,
-`local.minimumPasswordLength`, `local.passwordRequiredCharacterClasses`, `scimEnabled`, `searchDurationSeconds`,
-`serviceNameExpression`, `useGravatar` and `newUserShowViewIds`. An older Seq doesn't have them. The operator still
-manages it, and its status leaves them out, but an Instance that sets one of them reports the error Seq gives.
+`entra.credentialType` and the settings that go with it, `scimEnabled` and `useGravatar` need Seq 2026.2 or later, and
+`newUserShowViewIds` Seq 2026.1 or later. An older Seq doesn't have them. The operator still manages it, and its
+status leaves them out, but an Instance that sets one of them fails, naming the setting Seq doesn't have.
 
 Give the OIDC client secret as `clientSecretRef`, and the Entra client key as `clientKeyRef`. Each is a key of a
 Secret in the Instance's namespace. The plain-text `clientSecret` and `clientKey` fields still work but are

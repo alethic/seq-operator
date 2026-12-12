@@ -1083,7 +1083,8 @@ namespace Alethic.Seq.Operator.Instance
 
         /// <summary>
         /// Gets the value of a setting that older versions of Seq don't have, or the default where Seq doesn't have it,
-        /// so that an Instance on an older Seq still reconciles. Setting it there fails as any other write does.
+        /// so that an Instance on an older Seq still reconciles. Seq.Api refuses a setting the server doesn't list before
+        /// asking for it, and a server that lists it may still answer that it has none.
         /// </summary>
         /// <typeparam name="T"></typeparam>
         /// <param name="api"></param>
@@ -1096,6 +1097,10 @@ namespace Alethic.Seq.Operator.Instance
             {
                 var setting = await api.Settings.FindNamedAsync(name, cancellationToken);
                 return setting is null ? default : InstanceSettings.ConvertValue<T>(setting.Value);
+            }
+            catch (NotSupportedException)
+            {
+                return default;
             }
             catch (SeqApiException e) when (e.StatusCode == HttpStatusCode.NotFound)
             {
@@ -1341,7 +1346,16 @@ namespace Alethic.Seq.Operator.Instance
         async Task PutSettingValueAsync<T>(V1Instance instance, SeqConnection api, SettingName name, T? value, CancellationToken cancellationToken)
         {
             Logger.LogDebug("{EntityTypeName} {EntityNamespace}/{EntityName} putting Seq setting {SettingName}.", EntityTypeName, instance.Namespace(), instance.Name(), name);
-            var setting = await api.Settings.FindNamedAsync(name, cancellationToken);
+            SettingEntity setting;
+            try
+            {
+                setting = await api.Settings.FindNamedAsync(name, cancellationToken);
+            }
+            catch (NotSupportedException e)
+            {
+                throw new InvalidOperationException($"Seq has no {name} setting. A version of Seq that has it is needed to set it.", e);
+            }
+
             setting.Value = value;
             await api.Settings.UpdateAsync(setting, cancellationToken);
         }
