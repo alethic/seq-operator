@@ -233,7 +233,7 @@ namespace Alethic.Seq.Operator
             }
 
             // create connection, disposed unless it is returned signed in
-            var connection = new SeqConnection(endpoint);
+            var connection = LoginConnection.Create(endpoint);
             try
             {
                 var result = await SignInAsync(instance, connection, secret.Data, usernameBuf, passwordBuf, cancellationToken);
